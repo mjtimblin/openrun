@@ -780,7 +780,11 @@ def generate_plan(req: PlanRequest) -> dict:
 
     final_vdot = weeks[-1].vdot
     return {
-        "name": req.name or f"Plan {req.goal} ({n_weeks} semanas)",
+        "name": req.name or _(
+            "Plan {goal} ({n} weeks)",
+            goal=_label(req.goal) if req.goal in RACE_ZONE else req.goal,
+            n=n_weeks,
+        ),
         "goal": req.goal,
         "level": req.level,
         "start_date": _week_dates(req.start_date, 0)[0].isoformat(),

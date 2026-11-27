@@ -52,7 +52,7 @@ SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "sam
 @app.middleware("http")
 async def access_control(request: Request, call_next):
     path = request.url.path
-    public = path in ("/api/health",) or path.startswith("/api/auth")
+    public = path in ("/api/health", "/api/manifest.webmanifest") or path.startswith("/api/auth")
     uid = auth.request_user(request) if path.startswith("/api/") else None
     ltok = i18n.set_request_lang(i18n.parse_accept_language(request.headers.get("accept-language")))
     if path.startswith("/api/") and not public and uid is None:
@@ -76,6 +76,32 @@ async def access_control(request: Request, call_next):
     if auth.is_https(request):
         resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return resp
+
+
+@app.get("/api/manifest.webmanifest", include_in_schema=False)
+def manifest_webmanifest():
+    """PWA install metadata in the reader's language (Chrome fetches this without a session)."""
+    return JSONResponse({
+        "name": "OpenRun",
+        "short_name": "OpenRun",
+        "description": _("Open-source running coach: plan, Garmin, HRV and AI coach"),
+        "lang": i18n.lang(),
+        "start_url": "/#hoy",
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#0B0D10",
+        "theme_color": "#0E9F8E",
+        "icons": [
+            {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+            {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+            {"src": "/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+            {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+        ],
+        "shortcuts": [
+            {"name": _("Today"), "url": "/#hoy"},
+            {"name": _("Coach"), "url": "/#coach"},
+        ],
+    }, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/health")
