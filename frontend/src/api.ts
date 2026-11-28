@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getLang, locale, t } from './i18n'
 
+export type GStatus = {
+  connected: boolean
+  state?: 'disconnected' | 'connected' | 'reconnect_required' | 'unavailable'
+  name?: string
+  needs_mfa?: boolean
+  error?: string
+  last_sync?: string | null
+}
+
 export type Step = {
   kind: 'warmup' | 'run' | 'recovery' | 'rest' | 'cooldown' | 'repeat'
   duration_type: 'distance' | 'time' | 'open'

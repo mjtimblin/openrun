@@ -10,7 +10,9 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import os
+from contextlib import nullcontext
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 from ..i18n import _
@@ -119,18 +121,48 @@ def cooling_down() -> bool:
     return time.time() < _cooldown["until"]
 
 
-def _secure(path: Path) -> None:
-    """Tokens are plain files (the library needs them so): keep them readable by this user only."""
-    try:
-        path.chmod(0o700)
-        for f in path.glob("*.json"):
-            f.chmod(0o600)
-    except OSError:
-        pass
-
-
 class GarminError(RuntimeError):
     pass
+
+
+def _failure_kind(error: BaseException) -> str:
+    """Profile loading wraps transport/rate-limit errors in authentication errors.
+
+    Prefer the underlying typed cause; never infer rejection from arbitrary error text.
+    A structurally invalid cache is a connection error at its outer boundary.
+    """
+    from garminconnect import (
+        GarminConnectAuthenticationError,
+        GarminConnectConnectionError,
+        GarminConnectTooManyRequestsError,
+    )
+
+    if isinstance(error, GarminConnectConnectionError):
+        return "unavailable"
+    seen = set()
+    kind = "unavailable"
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if isinstance(error, GarminConnectTooManyRequestsError):
+            return "rate_limit"
+        if isinstance(error, (GarminConnectConnectionError, OSError)):
+            return "unavailable"
+        if isinstance(error, GarminConnectAuthenticationError):
+            kind = "reconnect_required"
+        error = error.__cause__
+    return kind
+
+
+def auth_error_message(error: BaseException) -> str:
+    """Only controlled messages cross the API boundary (library errors may contain secrets)."""
+    if isinstance(error, GarminError):
+        return str(error)
+    kind = _failure_kind(error)
+    if kind == "rate_limit":
+        return _("Garmin is limiting requests. Wait a few minutes before retrying. Your saved session has been kept.")
+    if kind == "reconnect_required":
+        return _("Garmin rejected the login or saved session. Reconnect with your Garmin credentials; check your email and password or MFA code.")
+    return _("Garmin is temporarily unavailable. Check your network and try again. If this persists, check that the saved session is readable or reconnect.")
 
 
 class GarminService:
@@ -138,79 +170,126 @@ class GarminService:
         self.token_dir = token_dir
         self._client = None
         self._pending_mfa: tuple[Any, Any] | None = None
+        # Serialize only auth transitions, not workout/data traffic. Network completion
+        # cannot publish an older login after logout or a newer MFA/login attempt.
+        self._auth_lock = RLock()
 
     # --- auth
     def _new(self, email=None, password=None):
         from garminconnect import Garmin
         return Garmin(email=email, password=password, return_on_mfa=True)
 
+    def _connected(self) -> dict:
+        return {"connected": True, "state": "connected", "name": getattr(self._client, "full_name", None)}
+
     def status(self) -> dict:
-        if self._client:
-            return {"connected": True, "name": getattr(self._client, "full_name", None)}
-        if (self.token_dir / "garmin_tokens.json").exists():
+        with self._auth_lock:
             try:
+                if self._client:
+                    return self._connected()
+                try:
+                    (self.token_dir / "garmin_tokens.json").stat()
+                except FileNotFoundError:
+                    return {"connected": False, "state": "disconnected"}
                 self.client()
-                return {"connected": True, "name": getattr(self._client, "full_name", None)}
-            except Exception as e:  # noqa: BLE001
-                return {"connected": False, "error": str(e)}
-        return {"connected": False}
+                return self._connected()
+            except Exception as e:  # noqa: BLE001 - restoration never destroys the saved session
+                log.warning("Garmin session restoration failed (%s)", type(e).__name__)
+                state = "reconnect_required" if _failure_kind(e) == "reconnect_required" else "unavailable"
+                return {"connected": False, "state": state, "error": auth_error_message(e)}
 
     def login(self, email: str, password: str) -> dict:
-        self.token_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        g = self._new(email, password)
-        status, state = g.login(str(self.token_dir))
-        if status == "needs_mfa":
-            self._pending_mfa = (g, state)
-            return {"connected": False, "needs_mfa": True}
-        # With return_on_mfa=True the library returns early on a non-MFA login: it neither
-        # persists tokens nor loads the profile, so do both here.
-        self._persist(g)
-        self._client = g
-        return {"connected": True, "name": getattr(g, "full_name", None)}
+        with self._auth_lock:
+            self._pending_mfa = None
+            g = self._new(email, password)
+            try:
+                # Garmin.login(None) falls back to GARMINTOKENS. The pinned low-level
+                # credential API never loads a cache and retains return_on_mfa support.
+                status, state = g.client.login(email, password, return_on_mfa=True)
+            finally:
+                g.password = None
+            if status == "needs_mfa":
+                self._pending_mfa = (g, state)
+                return {"connected": False, "needs_mfa": True}
+            # Required authentication completion, not optional profile enrichment.
+            g._load_profile_and_settings()
+            self._activate(g)
+            return self._connected()
 
     def _persist(self, g) -> None:
         try:
+            self.token_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            # The library suppresses chmod errors; enforce directory protection before
+            # its atomic, owner-only file writer can replace the previous session.
+            self.token_dir.chmod(0o700)
             g.client.dump(str(self.token_dir))
-        except Exception:  # noqa: BLE001 - token persistence is best effort
-            log.warning("could not persist garmin tokens", exc_info=True)
-        _secure(self.token_dir)
-        if not getattr(g, "full_name", None) and hasattr(g, "_load_profile_and_settings"):
-            try:
-                g._load_profile_and_settings()
-            except Exception:  # noqa: BLE001
-                log.warning("could not load garmin profile", exc_info=True)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Garmin token persistence failed (%s)", type(e).__name__)
+            raise GarminError(_("Could not save the Garmin session. Check that the data directory is writable by the container user and has free space.")) from e
+
+    def _activate(self, g) -> None:
+        previous = self._client
+        # An old data request may still refresh its tokens: serialize that writer
+        # with replacement, then detach its persistence target before releasing it.
+        with previous.client._token_lock if previous else nullcontext():
+            self._persist(g)
+            if previous:
+                previous.client._tokenstore_path = None
+            # dump() alone does not set this target in garminconnect 0.3.20.
+            g.client._tokenstore_path = str(self.token_dir)
+            self._client = g
+            self._pending_mfa = None
 
     def submit_mfa(self, code: str) -> dict:
-        if not self._pending_mfa:
-            raise GarminError(_("No login waiting for MFA"))
-        g, state = self._pending_mfa
-        g.resume_login(state, code)
-        self._persist(g)
-        self._pending_mfa = None
-        self._client = g
-        return {"connected": True, "name": getattr(g, "full_name", None)}
+        with self._auth_lock:
+            if not self._pending_mfa:
+                raise GarminError(_("No login waiting for MFA"))
+            g, state = self._pending_mfa
+            try:
+                g.resume_login(state, code)
+            except Exception:
+                # A rejected code is retryable; a completed challenge whose profile
+                # failed is not. Never replay that obsolete challenge on another client.
+                if not g.client._mfa_pending:
+                    self._pending_mfa = None
+                raise
+            self._pending_mfa = None
+            self._activate(g)
+            return self._connected()
 
     def logout(self) -> None:
-        if self._client:
-            try:
-                self._client.logout()
-            except Exception:  # noqa: BLE001
-                pass
-        self._client = None
-        try:
-            (self.token_dir / "garmin_tokens.json").unlink()
-        except OSError:
-            pass
+        with self._auth_lock:
+            previous = self._client
+            self._client = None
+            self._pending_mfa = None
+            with previous.client._token_lock if previous else nullcontext():
+                if previous:
+                    # Do not call Garmin.logout(): its environment fallback could
+                    # remove a different user's cache. Only unlink our canonical file.
+                    previous.client._clear_auth_state()
+                try:
+                    (self.token_dir / "garmin_tokens.json").unlink(missing_ok=True)
+                except OSError as e:
+                    log.warning("Garmin token deletion failed (%s)", type(e).__name__)
+                    raise GarminError(_("Could not remove the saved Garmin session. Check that the data directory is writable, then retry Disconnect.")) from e
 
     def client(self):
-        if self._client is None:
-            if not (self.token_dir / "garmin_tokens.json").exists():
-                raise GarminError(_("Garmin is not connected"))
-            g = self._new()
-            g.login(str(self.token_dir))
-            _secure(self.token_dir)
-            self._client = g
-        return self._client
+        with self._auth_lock:
+            if self._client is None:
+                try:
+                    (self.token_dir / "garmin_tokens.json").stat()
+                except FileNotFoundError as e:
+                    raise GarminError(_("Garmin is not connected")) from e
+                g = self._new()
+                # Use the pinned loader directly: Garmin.login() swallows load errors
+                # and misreports unreadable/malformed files as missing credentials.
+                g.client.load(str(self.token_dir))
+                g.client._tokenstore_path = None
+                if g.client.di_refresh_token and g.client._token_expires_soon():
+                    g.client._refresh_session()
+                g._load_profile_and_settings()
+                self._activate(g)
+            return self._client
 
     # --- workouts
     def push_workout(self, workout: dict, schedule: bool = True) -> dict:
@@ -376,11 +455,13 @@ class _PerUser:
 
     def __init__(self) -> None:
         self._services: dict[int, GarminService] = {}
+        self._lock = RLock()
 
     def for_user(self, uid: int) -> GarminService:
-        if uid not in self._services:
-            self._services[uid] = GarminService(TOKEN_DIR if uid == 1 else TOKEN_DIR / "users" / str(uid))
-        return self._services[uid]
+        with self._lock:
+            if uid not in self._services:
+                self._services[uid] = GarminService(TOKEN_DIR if uid == 1 else TOKEN_DIR / "users" / str(uid))
+            return self._services[uid]
 
     def forget(self, uid: int) -> None:
         svc = self.for_user(uid)
