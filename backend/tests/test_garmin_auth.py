@@ -12,6 +12,9 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 from garminconnect.client import Client, _MFARequired
+from requests import Response
+
+CONNECTAPI = Client.connectapi
 
 os.environ.setdefault("OPENRUN_DB", os.path.join(tempfile.mkdtemp(), "garmin-auth.db"))
 os.environ["OPENRUN_SCHEDULER"] = "0"
@@ -382,3 +385,73 @@ def test_api_recovery_states_and_reset(api_client, monkeypatch):
     assert client.get("/api/garmin/status").json()["state"] == "reconnect_required"
     assert client.post("/api/garmin/logout").status_code == 200
     assert client.get("/api/garmin/status").json()["state"] == "disconnected"
+
+
+@pytest.mark.parametrize("http_status,state,message", [
+    (401, "reconnect_required", "rejected"),
+    (403, "reconnect_required", "rejected"),
+    (429, "unavailable", "limiting requests"),
+    (503, "unavailable", "temporarily unavailable"),
+])
+def test_restore_classifies_real_transport_responses(tmp_path, network, monkeypatch, http_status, state, message):
+    seed(tmp_path)
+    saved = (tmp_path / "garmin_tokens.json").read_bytes()
+    response = Response()
+    response.status_code = http_status
+    response._content = b'{"message": "sensitive-diagnostic"}'
+    monkeypatch.setattr(Client, "connectapi", CONNECTAPI)
+    monkeypatch.setattr("requests.Session.request", lambda *a, **kw: response)
+    monkeypatch.setattr(Client, "_refresh_session", lambda self: None)
+    monkeypatch.setattr("garminconnect.time.sleep", lambda _: None)
+    status = GarminService(tmp_path).status()
+    assert status["state"] == state
+    assert message in status["error"]
+    assert "sensitive-diagnostic" not in status["error"]
+    assert (tmp_path / "garmin_tokens.json").read_bytes() == saved
+
+
+@pytest.mark.parametrize("previous", ["none", "saved", "active"])
+def test_status_preserves_pending_mfa(tmp_path, network, monkeypatch, previous):
+    g = seed(tmp_path) if previous != "none" else GarminService(tmp_path)
+    if previous == "saved":
+        g = GarminService(tmp_path)
+    start_mfa(g, monkeypatch)
+    pending = g._pending_mfa
+    monkeypatch.setattr(Client, "connectapi", lambda *a, **kw: pytest.fail("MFA status must not restore old tokens"))
+    assert g.status() == {"connected": False, "needs_mfa": True}
+    assert g._pending_mfa is pending
+
+
+def test_lazy_data_restore_does_not_cancel_pending_mfa(tmp_path, network, monkeypatch):
+    seed(tmp_path)
+    g = GarminService(tmp_path)
+    start_mfa(g, monkeypatch)
+    pending = g._pending_mfa
+    assert g.client().client.di_token == "synthetic-session"
+    assert g._pending_mfa is pending
+    assert g.status()["needs_mfa"]
+    monkeypatch.setattr(Client, "_complete_mfa", lambda self, code: setattr(self, "di_token", "synthetic-mfa"))
+    assert g.submit_mfa("synthetic-code")["connected"]
+    assert g._pending_mfa is None
+    assert g.client().client.di_token == "synthetic-mfa"
+
+
+@pytest.mark.parametrize("failure", ["code", "profile", "persistence"])
+def test_api_status_reports_whether_mfa_is_retryable(api_client, monkeypatch, failure):
+    client, g = api_client
+    start_mfa(g, monkeypatch)
+    if failure == "code":
+        monkeypatch.setattr(Client, "_complete_mfa", lambda *a: (_ for _ in ()).throw(GarminConnectAuthenticationError("bad code")))
+    else:
+        monkeypatch.setattr(Client, "_complete_mfa", lambda self, code: setattr(self, "di_token", "synthetic-mfa"))
+        if failure == "profile":
+            monkeypatch.setattr(Client, "connectapi", lambda *a, **kw: (_ for _ in ()).throw(GarminConnectAuthenticationError("bad profile")))
+            monkeypatch.setattr("garminconnect.time.sleep", lambda _: None)
+        else:
+            monkeypatch.setattr(Client, "dump", lambda *a: (_ for _ in ()).throw(OSError("full")))
+    assert client.post("/api/garmin/mfa", json={"code": "synthetic-code"}).status_code == 400
+    status = client.get("/api/garmin/status").json()
+    assert bool(status.get("needs_mfa")) == (failure == "code")
+    assert not status["connected"]
+    if failure != "code":
+        assert status["state"] == "disconnected"
