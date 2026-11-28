@@ -9,6 +9,35 @@ Garmin's official API is only for approved companies, so OpenRun uses [python-ga
 - **Connect**: *Settings › Garmin*, email and password (the password is not stored, only the session tokens). Each user connects their own account; tokens live in the data folder.
 - It is an unofficial API: Garmin can change it without notice. Logging in from a datacenter IP can trigger extra verification; logging in at home and copying the tokens to the server avoids it ([self-hosting.md](self-hosting.md#moving-from-your-computer-to-a-server)).
 
+### Saved sessions and reconnect recovery
+
+Only session tokens are persisted, never your Garmin password. Healthy saved sessions restore
+without credentials or additional MFA after OpenRun restarts. The first user's session is
+`/data/garmin/garmin_tokens.json` in Docker; additional users have separate
+`/data/garmin/users/<id>/garmin_tokens.json` files. Directories are owner-only (`0700`) and
+token files are `0600`. Treat token files like passwords; do not paste them into logs or issues.
+
+In **Settings › Garmin**:
+
+- **Disconnected** means there is no active connection or saved session. Connect normally.
+- **Reconnect required** means Garmin rejected the saved session. Use **Reconnect with
+  credentials** for a fresh login, then complete MFA if requested. The old saved session is
+  retained until authentication and saving the replacement both succeed.
+- **Temporarily unavailable** means restoration failed, not that your account is unpaired.
+  Read the displayed reason. For network errors or throttling, wait and use **Retry saved
+  session**. For unreadable or malformed files, check the data volume and permissions;
+  reconnect if needed. Failed restoration never deletes the saved session.
+- **Disconnect** deliberately removes only your saved session and cancels pending MFA. It
+  also works when restoration fails. If removal fails, the error remains visible: correct
+  directory permissions and retry. A saved session left on disk can still restore after restart.
+
+A connection is only reported successful after its tokens have been saved. A save error means
+the replacement was not activated: fix storage permissions/free space and reconnect. Existing
+connections remain intact on failed reconnect. The indicator reports restoration state; it
+does not continuously validate an already active Garmin session on every status check.
+
+See [Docker storage troubleshooting](self-hosting.md#garmin-session-storage-troubleshooting).
+
 ## Any other watch, app or Strava
 
 - **Upload runs** in *Progress › Activities › Upload activity*: `.fit`, `.gpx`, `.tcx` (also `.gz`) from any device or app. FIT and TCX use the device's distance; GPX distance is computed from the track with light smoothing. Uploaded runs get a map, pace/HR/elevation charts and km splits, match the planned session of that day (or of the previous two days) and feed records, load and predictions.

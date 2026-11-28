@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, fmtDate, useApi } from '../api'
+import { api, fmtDate, useApi, type GStatus } from '../api'
 import type { Me } from '../App'
 import { DONATE_URL, REPO_URL } from '../project'
 import { Banner, Icon, Segmented, Sheet, type IconName } from '../ui'
@@ -9,7 +9,6 @@ import PrivacySheet from '../components/Privacy'
 import { InstallGuide } from '../components/Tour'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
-type GStatus = { connected: boolean; name?: string; needs_mfa?: boolean; error?: string; last_sync?: string | null }
 type CoachInfo = { provider: string; model: string; configured: boolean
   mcp: { remote: false; command: string; args: string[]; cwd: string } | { remote: true; url: string; image: string } }
 
@@ -46,21 +45,37 @@ function ConnHead({ icon, title, status, tone = 'good' }: { icon: IconName; titl
   )
 }
 
-export function GarminCard({ onChange, demo }: { onChange: () => void; demo?: boolean }) {
+export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChange: () => void; onAuthChange?: () => void; demo?: boolean }) {
   const [st, setSt] = useState<GStatus | null>(null)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [code, setCode] = useState('')
+  const [reconnecting, setReconnecting] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const load = () => api.get<GStatus>('/api/garmin/status').then(setSt).catch(() => {})
+  const load = () => api.get<GStatus>('/api/garmin/status').then(setSt).catch((e) => setMsg({ tone: 'bad', text: (e as Error).message }))
   useEffect(() => { load() }, [])
 
   const go = async (fn: () => Promise<GStatus>) => {
     setBusy(true)
     setMsg(null)
-    try { setSt(await fn()); onChange() } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
+    try {
+      const result = await fn()
+      setPw(''); setCode('')
+      setReconnecting(false)
+      if (result.needs_mfa) setSt((previous) => ({ ...previous, ...result }))
+      else setSt((previous) => ({ last_sync: previous?.last_sync, ...result }))
+    } catch (e) {
+      setPw(''); setCode('')
+      setMsg({ tone: 'bad', text: (e as Error).message })
+      if (!st?.needs_mfa) await load()
+    } finally { setBusy(false); onAuthChange() }
   }
+  const recovery = st?.state === 'reconnect_required' || st?.state === 'unavailable'
+  const label = st?.needs_mfa ? t('Verification code') : st?.connected ? t('Connected')
+    : st?.state === 'reconnect_required' ? t('Reconnect required')
+    : st?.state === 'unavailable' ? t('Temporarily unavailable') : t('Disconnected')
+  const disconnect = () => go(async () => { await api.post('/api/garmin/logout'); return { connected: false, state: 'disconnected' } })
 
   if (demo)
     return (
@@ -71,9 +86,15 @@ export function GarminCard({ onChange, demo }: { onChange: () => void; demo?: bo
     )
   return (
     <div className="card">
-      <ConnHead icon="watch" title="Garmin Connect" status={st ? (st.connected ? t('Connected') : t('Disconnected')) : null} tone={st?.connected ? 'good' : 'warn'} />
+      <ConnHead icon="watch" title="Garmin Connect" status={st ? label : null} tone={st?.connected ? 'good' : 'warn'} />
+      {st?.error && <div style={{ marginTop: 12 }}><Banner tone="bad">{st.error}</Banner></div>}
+      {(recovery || st?.needs_mfa) && <div className="row" style={{ marginTop: 12 }}>
+        {!st?.needs_mfa && <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('Retry saved session')}</button>}
+        <button className="btn" disabled={busy} onClick={() => { setReconnecting(true); setSt((previous) => previous ? { ...previous, needs_mfa: false } : previous); setCode(''); setMsg(null) }}>{t('Reconnect with credentials')}</button>
+        <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('Disconnect')}</button>
+      </div>}
       <div style={{ marginTop: 12 }}>
-        {st?.connected ? (
+        {!st ? <p className="small text-2">{t('Loading…')}</p> : st.connected && !reconnecting ? (
           <>
             <p className="small text-2">{t('Connected')}{st.name ? ` ${t('as {name}', { name: st.name })}` : ''}. {t('Last sync')}: {st.last_sync ? new Date(st.last_sync).toLocaleString(locale()) : t('never')}.</p>
             <div className="row">
@@ -86,7 +107,7 @@ export function GarminCard({ onChange, demo }: { onChange: () => void; demo?: bo
                   load(); onChange()
                 } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
               }}><Icon name="refresh" />{t('Sync full history')}</button>
-              <button className="btn btn-ghost" disabled={busy} onClick={() => go(async () => { await api.post('/api/garmin/logout'); return { connected: false } })}>{t('Disconnect')}</button>
+              <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('Disconnect')}</button>
             </div>
           </>
         ) : st?.needs_mfa ? (
@@ -97,7 +118,7 @@ export function GarminCard({ onChange, demo }: { onChange: () => void; demo?: bo
             </label>
             <button className="btn btn-primary" disabled={busy}>{t('Verify')}</button>
           </form>
-        ) : (
+        ) : (!recovery || reconnecting) && (
           <form onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/login', { email, password: pw })) }}>
             <p className="small text-2" style={{ marginTop: 0 }}>{t('Use the same email and password as in the Garmin Connect app. If Garmin sends you a code by email, you\'ll enter it in the next step.')}</p>
             <p className="small muted">{t('Your password is not stored: only the session tokens, in the server\'s data folder. Unofficial Garmin API.')}</p>
@@ -109,7 +130,7 @@ export function GarminCard({ onChange, demo }: { onChange: () => void; demo?: bo
                 <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" data-1p-ignore data-lpignore="true" required />
               </label>
             </div>
-            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? t('Connecting…') : t('Connect')}</button>
+            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? t('Connecting…') : reconnecting ? t('Reconnect with credentials') : t('Connect')}</button>
           </form>
         )}
       </div>
@@ -887,7 +908,7 @@ function Section({ title }: { title: string }) {
   return <h2 className="micro" style={{ margin: '12px 0 -4px', letterSpacing: '.06em' }}>{title}</h2>
 }
 
-export default function SettingsPage({ onChange, me, onMe }: { onChange: () => void; me: Me | null; onMe: () => void }) {
+export default function SettingsPage({ onChange, onGarminAuthChange, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; me: Me | null; onMe: () => void }) {
   const net = useApi<Net>('/api/network')
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
@@ -895,7 +916,7 @@ export default function SettingsPage({ onChange, me, onMe }: { onChange: () => v
     <div className="stack" style={{ maxWidth: 820 }}>
       {me && <AccountCard me={me} onMe={onMe} />}
       <Section title={t('Your data')} />
-      <GarminCard onChange={onChange} demo={!!me?.is_demo} />
+      <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} />
       <HistoryImportCard />
       <ImportCard />
       {'bluetooth' in navigator && <HelioCard />}

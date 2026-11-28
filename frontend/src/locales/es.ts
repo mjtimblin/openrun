@@ -831,4 +831,11 @@ export const es: Record<string, string> = {
   'Fill in your current km per week and your longest recent run.': 'Indica tus km semanales actuales y tu salida más larga reciente.',
   'Clear the race date': 'Quitar la fecha de carrera',
   'Set by the race date': 'Según la fecha de carrera',
+  "Reconnect required": "Es necesario volver a conectar",
+  "Temporarily unavailable": "No disponible temporalmente",
+  "Retry saved session": "Reintentar sesión guardada",
+  "Reconnect with credentials": "Volver a conectar con credenciales",
+  "Garmin temporarily unavailable": "Garmin no disponible temporalmente",
+  "Reconnect Garmin": "Volver a conectar Garmin",
+  "Loading…": "Cargando…",
 }
