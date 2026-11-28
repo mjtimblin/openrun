@@ -137,15 +137,21 @@ def _failure_kind(error: BaseException) -> str:
         GarminConnectTooManyRequestsError,
     )
 
-    if isinstance(error, GarminConnectConnectionError):
-        return "unavailable"
     seen = set()
     kind = "unavailable"
     while error is not None and id(error) not in seen:
         seen.add(id(error))
         if isinstance(error, GarminConnectTooManyRequestsError):
             return "rate_limit"
-        if isinstance(error, (GarminConnectConnectionError, OSError)):
+        if isinstance(error, GarminConnectConnectionError):
+            # The pinned transport uses connection errors for HTTP failures too.
+            status = getattr(getattr(error, "response", None), "status_code", None)
+            if status in (401, 403):
+                return "reconnect_required"
+            if status == 429:
+                return "rate_limit"
+            return "unavailable"
+        if isinstance(error, OSError):
             return "unavailable"
         if isinstance(error, GarminConnectAuthenticationError):
             kind = "reconnect_required"
@@ -185,6 +191,10 @@ class GarminService:
     def status(self) -> dict:
         with self._auth_lock:
             try:
+                # Polling must neither restore the old account nor cancel a fresh
+                # challenge. This also lets the UI recover after an MFA error.
+                if self._pending_mfa:
+                    return {"connected": False, "needs_mfa": True}
                 if self._client:
                     return self._connected()
                 try:
@@ -238,7 +248,8 @@ class GarminService:
             # dump() alone does not set this target in garminconnect 0.3.20.
             g.client._tokenstore_path = str(self.token_dir)
             self._client = g
-            self._pending_mfa = None
+            # Only explicit login/MFA/logout owns challenge lifetime. A lazy data
+            # request may restore the old client while a new login awaits MFA.
 
     def submit_mfa(self, code: str) -> dict:
         with self._auth_lock:

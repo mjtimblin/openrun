@@ -1,6 +1,7 @@
 // Spanish UI strings, keyed by the English text used in the code (see src/i18n.ts).
 export const es: Record<string, string> = {
   'Close': 'Cerrar',
+  'Retry': 'Reintentar',
   'Connect Garmin': 'Conectar Garmin',
   'Sync with Garmin': 'Sincronizar con Garmin',
   'Checking invitation…': 'Comprobando invitación…',

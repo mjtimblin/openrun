@@ -68,7 +68,9 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
     } catch (e) {
       setPw(''); setCode('')
       setMsg({ tone: 'bad', text: (e as Error).message })
-      if (!st?.needs_mfa) await load()
+      // Status distinguishes a retryable code from a challenge already consumed
+      // by authentication, even when profile loading or persistence then failed.
+      await load()
     } finally { setBusy(false); onAuthChange() }
   }
   const recovery = st?.state === 'reconnect_required' || st?.state === 'unavailable'
@@ -94,7 +96,9 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
         <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('Disconnect')}</button>
       </div>}
       <div style={{ marginTop: 12 }}>
-        {!st ? <p className="small text-2">{t('Loading…')}</p> : st.connected && !reconnecting ? (
+        {!st ? (msg
+          ? <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('Retry')}</button>
+          : <p className="small text-2">{t('Loading…')}</p>) : st.connected && !reconnecting ? (
           <>
             <p className="small text-2">{t('Connected')}{st.name ? ` ${t('as {name}', { name: st.name })}` : ''}. {t('Last sync')}: {st.last_sync ? new Date(st.last_sync).toLocaleString(locale()) : t('never')}.</p>
             <div className="row">
