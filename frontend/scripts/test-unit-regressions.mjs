@@ -211,3 +211,20 @@ test('rounded race presets and plan defaults save their exact canonical distance
   assert.equal(vm.runInContext("savedDistance('current_weekly_km')", plan), 21.0975)
   units.setUnitSystem('metric')
 })
+
+
+test('workout steps, profile tooltips, plan zones and lap targets render fastest first', () => {
+  const files = ['components/WorkoutDetail.tsx', 'components/StepProfile.tsx', 'pages/PlanPage.tsx', 'components/ActivityAnalysis.tsx']
+  for (const path of files) assert.ok(read(path).includes('fmtPaceRange('), path)
+  const context = vm.createContext({ React, exports: {}, ...units, t, ZONE_LABEL: {}, zoneLevel: () => 2, zoneVar: () => 'blue', KIND: {}, LAP_TYPE: {}, StatusChip: noop })
+  vm.runInContext(compile(declaration(ast('components/StepProfile.tsx'), 'flatten') + '\n' + declaration(ast('components/StepProfile.tsx'), 'stepSeconds') + '\n' + declaration(ast('components/ActivityAnalysis.tsx'), 'LapsTable')), context)
+  const step = { kind: 'run', duration_type: 'time', duration_value: 60, pace_slow: 435, pace_fast: 380 }
+  for (const mode of ['metric', 'imperial']) {
+    units.setUnitSystem(mode)
+    const expected = units.fmtPaceRange(435, 380, false)
+    assert.equal(context.exports.flatten([step])[0].pace, units.fmtPaceRange(435, 380))
+    const html = renderToStaticMarkup(context.exports.LapsTable({ laps: [{ i: 1, distance_m: 1000, pace: 400, target: [435, 380] }] }))
+    assert.equal(html.split(expected).length - 1, 2, html) // mobile and desktop
+  }
+  assert.equal(step.pace_slow, 435)
+})

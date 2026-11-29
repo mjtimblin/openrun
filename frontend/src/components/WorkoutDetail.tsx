@@ -1,6 +1,6 @@
-import { paceUnit, fmtDistance, fmtStepDuration } from '../units'
+import { fmtPaceRange, fmtDistance, fmtStepDuration } from '../units'
 import { useState } from 'react'
-import { api, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
+import { api, fmtDate, fmtDur, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
 import { ExerciseList, RoutineBlock } from './Exercises'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
@@ -30,7 +30,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
             <span className="stepbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />
             <div className="grow">
               <div><strong>{KIND[s.kind]}</strong> · {dur(s)}{s.zone ? <span className="muted"> · {ZONE_LABEL[s.zone] ?? s.zone}</span> : null}</div>
-              {s.pace_slow && s.pace_fast ? <div className="num" style={{ fontWeight: 600 }}>{fmtPace(s.pace_slow)}–{fmtPace(s.pace_fast)} {paceUnit()}</div> : null}
+              {s.pace_slow && s.pace_fast ? <div className="num" style={{ fontWeight: 600 }}>{fmtPaceRange(s.pace_slow, s.pace_fast)}</div> : null}
               {s.note ? <div className="muted small">{s.note}</div> : null}
             </div>
           </li>

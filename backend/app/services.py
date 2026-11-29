@@ -19,7 +19,7 @@ from .training import records as R
 from .training import workouts as W
 from .training.plan import TYPE_FAMILY, PlanRequest, _fit_native, alternatives, generate_plan, resolve_vdot
 from .training.vdot import RACE_DISTANCES_M, fmt_time, parse_time, race_predictions, training_paces, vdot_from_race
-from .units import METRIC_POLICY, MILE_M, elevation, pace, policy_for, validate_unit_system
+from .units import METRIC_POLICY, MILE_M, PACE_RANGE_INSTRUCTION, elevation, pace, policy_for, validate_unit_system
 from .units import distance as units_distance
 
 
@@ -542,7 +542,7 @@ def readiness_view(s: Session, explain: bool = False) -> dict:
         from .ai import coach
         facts = {"readiness": {k: r.get(k) for k in ("status", "score", "components", "reasons")},
                  "entreno_hoy": W.present_workout(pw.data, units).get("title") if pw else None, "propuesta": proposal}
-        text = coach.complete(READINESS_SYSTEM.format(language=language_name()) + f" Measurement preference: {units}. Numeric input measurements are canonical metric; convert human prose only.", json.dumps(facts, ensure_ascii=False, default=str), 300) if ai_allowed(s, "readiness") else None
+        text = coach.complete(PACE_RANGE_INSTRUCTION + "\n" + READINESS_SYSTEM.format(language=language_name()) + f" Measurement preference: {units}. Numeric input measurements are canonical metric; convert human prose only.", json.dumps(facts, ensure_ascii=False, default=str), 300) if ai_allowed(s, "readiness") else None
         text = text or _readiness_fallback(r, proposal, pw, units)
         meta_set(s, "readiness_explain", {"key": key, "text": text})
         out["explanation"] = text
@@ -1831,7 +1831,7 @@ def weekly_review(s: Session, week_start: str | None = None, regenerate: bool = 
     text = None
     if ai:
         from .ai import coach
-        text = None if not ai_allowed(s, "weekly") else coach.complete(REVIEW_SYSTEM.format(language=language_name()) + f" Human-facing measurements: {units}. Tool/data fields stay canonical metric; convert only in your prose.", json.dumps(facts, ensure_ascii=False, default=str))
+        text = None if not ai_allowed(s, "weekly") else coach.complete(PACE_RANGE_INSTRUCTION + "\n" + REVIEW_SYSTEM.format(language=language_name()) + f" Human-facing measurements: {units}. Tool/data fields stay canonical metric; convert only in your prose.", json.dumps(facts, ensure_ascii=False, default=str))
     review = {"week_start": key, "facts": facts, "comment": text or _fallback_comment(facts, units), "unit_system": units, "ai": bool(text), "lang": i18n.lang(),
               "created_at": dt.datetime.now().isoformat(timespec="seconds")}
     store[key] = review

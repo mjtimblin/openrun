@@ -61,3 +61,5 @@ Weather temperature and dew point use °F in imperial mode and °C in metric mod
 ### Distance display precision
 
 App-owned distance labels (including generated workout titles, summaries, steps, chart axes and tooltips) use at most two decimal places and omit trailing zeros. For example, an exact 0.125-mile prescription is shown as 0.13 mi. This rounding is presentation-only: native prescriptions, stored measurements, race distances, chart geometry, and Garmin executable distances retain their full precision. Hydrated plan fields and race presets show rounded values but submit the original canonical distance unless edited; explicitly typed distances are not rounded.
+
+Pace ranges are presented fastest first (lower seconds per distance), across workout details, zone tables, lap targets, profile tooltips, coach/MCP instructions and Garmin guide notes. Canonical named `pace_slow`/`pace_fast` fields and Garmin low-to-high speed targets are unchanged. Existing saved AI prose is not rewritten.

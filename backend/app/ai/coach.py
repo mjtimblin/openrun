@@ -20,12 +20,13 @@ from .. import services as S
 from ..db import ChatMessage
 from ..i18n import _, language_name
 from ..training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
+from ..units import PACE_RANGE_INSTRUCTION, pace_range
 
 MODEL = os.getenv("OPENRUN_MODEL", "claude-opus-5-5")
 EFFORT = os.getenv("OPENRUN_EFFORT", "medium")
 MAX_TOOL_ROUNDS = 12
 
-SYSTEM = """You are OpenRun's running coach. Direct and friendly.
+SYSTEM = PACE_RANGE_INSTRUCTION + "\n" + """You are OpenRun's running coach. Direct and friendly.
 
 Principles (mandatory, evidence-based):
 - ~80/20 intensity distribution (Seiler): at most 2 quality sessions per week + an easy long run.
@@ -324,7 +325,7 @@ def context_snapshot(s: Session) -> str:
     def athlete():
         a = S.athlete_profile(s)
         return {"vdot": a.get("vdot"), "fc_max": a.get("max_hr"), "fc_reposo": a.get("rest_hr"), "lthr": a.get("lthr"),
-                "ritmos_por_zona": {z: f"{p['slow_fmt']}-{p['fast_fmt']}" for z, p in (a.get("paces") or {}).items() if isinstance(p, dict)}}
+                "ritmos_por_zona": {z: pace_range(p["fast"], p["slow"], S.get_settings(s)["unit_system"]) for z, p in (a.get("paces") or {}).items() if isinstance(p, dict)}}
 
     def plan():
         p = S.plan_overview(s)

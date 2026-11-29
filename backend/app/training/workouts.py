@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 from ..i18n import _
-from ..units import METRIC_POLICY, DistancePolicy, distance, duration, elevation, pace, time_symbols
+from ..units import METRIC_POLICY, DistancePolicy, distance, duration, elevation, pace, pace_range, time_symbols
 from .vdot import TrainingPaces
 
 StepKind = Literal["warmup", "run", "recovery", "rest", "cooldown", "repeat"]
@@ -595,7 +595,7 @@ def describe_steps(steps: list[Step], indent: str = "", unit_system: str = "metr
             dur = duration(s.duration_value) if unit_system == "imperial" else f"{s.duration_value / 60:g} min"
         else:
             dur = "open"
-        tgt = f" @ {pace(s.pace_slow, unit_system)}-{pace(s.pace_fast, unit_system)} ({s.zone})" if s.pace_slow and s.pace_fast else ""
+        tgt = f" @ {pace_range(s.pace_slow, s.pace_fast, unit_system)} ({s.zone})" if s.pace_slow and s.pace_fast else ""
         if s.hr_low and s.hr_high:
             tgt += f" HR {s.hr_low}-{s.hr_high}"
         lines.append(f"{indent}- {s.kind}: {dur}{tgt}{' — ' + s.note if s.note else ''}")

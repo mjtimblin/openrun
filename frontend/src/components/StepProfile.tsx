@@ -1,6 +1,6 @@
-import { paceUnit, minuteSymbol, fmtDur } from '../units'
+import { fmtPaceRange, minuteSymbol, fmtDur } from '../units'
 import { useState } from 'react'
-import { fmtPace, levelLabel, ZONE_LABEL, zoneLevel, zoneVar, type Step } from '../api'
+import { levelLabel, ZONE_LABEL, zoneLevel, zoneVar, type Step } from '../api'
 import { t } from '../i18n'
 
 export const KIND: Record<string, string> = {
@@ -31,7 +31,7 @@ export function flatten(steps: Step[], prefix = '', group?: number): Segment[] {
     const level = s.kind === 'rest' ? 0 : s.zone ? zoneLevel(s.zone) : s.kind === 'recovery' ? 1 : 2
     out.push({
       sec: stepSeconds(s), level, kind: s.kind, zone: s.zone, path, group,
-      pace: s.pace_slow && s.pace_fast ? `${fmtPace(s.pace_slow)}–${fmtPace(s.pace_fast)}${paceUnit()}` : undefined,
+      pace: s.pace_slow && s.pace_fast ? fmtPaceRange(s.pace_slow, s.pace_fast) : undefined,
     })
   })
   return out

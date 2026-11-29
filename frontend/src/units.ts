@@ -27,7 +27,8 @@ export const fmtPace = (s?: number | null) => {
   const r = Math.round(s * (current === 'imperial' ? 1.609344 : 1))
   return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`
 }
-export const fmtPaceRange = (slow: number, fast: number) => `${fmtPace(slow)}–${fmtPace(fast)} ${paceUnit()}`
+// Lower seconds per distance means faster; accept endpoints in either order.
+export const fmtPaceRange = (a: number, b: number, withUnit = true) => `${fmtPace(Math.min(a, b))}–${fmtPace(Math.max(a, b))}${withUnit ? ` ${paceUnit()}` : ''}`
 
 export const fmtSmallLength = (cm: number) => `${+(current === 'imperial' ? cm / 2.54 : cm).toFixed(1)} ${current === 'imperial' ? 'in' : 'cm'}`
 
