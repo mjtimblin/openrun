@@ -1,4 +1,4 @@
-import { paceUnit, fmtDistance } from '../units'
+import { paceUnit, fmtDistance, fmtStepDuration } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
 import { ExerciseList, RoutineBlock } from './Exercises'
@@ -8,7 +8,7 @@ import { t } from '../i18n'
 
 function dur(s: Step) {
   if (s.duration_type === 'distance') return fmtDistance(s.duration_value)
-  if (s.duration_type === 'time') return s.duration_value >= 60 ? `${+(s.duration_value / 60).toFixed(1)}′` : `${s.duration_value}″`
+  if (s.duration_type === 'time') return fmtStepDuration(s.duration_value)
   return t('until lap button')
 }
 

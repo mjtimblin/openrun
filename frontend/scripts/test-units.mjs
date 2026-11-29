@@ -39,3 +39,21 @@ test('canonical round trips, exact intervals and account reset', () => {
   assert.equal(u.weightUnit(), 'kg')
   assert.equal(u.fmtDistance(5000), '5 km')
 })
+
+
+test('imperial duration symbols and metric notation remain account-scoped', () => {
+  u.setUnitSystem('metric')
+  assert.equal(u.fmtDur(25), '25′')
+  assert.equal(u.fmtStepDuration(30), '30″')
+  assert.equal(u.fmtStepDuration(90), '1.5′')
+  u.setUnitSystem('imperial')
+  assert.equal(u.fmtDur(25), '25 min')
+  assert.equal(u.fmtDur(65), '1 h 05 min')
+  assert.equal(u.fmtStepDuration(30), '30 s')
+  assert.equal(u.fmtStepDuration(90), '1 min 30 s')
+  assert.equal(u.fmtStepDuration(3600), '1 h')
+  assert.equal(u.fmtStepDuration(3665), '1 h 1 min 5 s')
+  assert.equal(u.fmtStepDuration(0), '0 s')
+  u.setUnitSystem('metric')
+  assert.equal(u.fmtDur(25), '25′')
+})

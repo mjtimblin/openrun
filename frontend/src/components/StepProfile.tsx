@@ -1,4 +1,4 @@
-import { paceUnit } from '../units'
+import { paceUnit, minuteSymbol, fmtDur } from '../units'
 import { useState } from 'react'
 import { fmtPace, levelLabel, ZONE_LABEL, zoneLevel, zoneVar, type Step } from '../api'
 import { t } from '../i18n'
@@ -65,7 +65,7 @@ export default function StepProfile({ steps, height = 72, legend = true, onHover
             <rect key={i} x={x + gap / 2} y={100 - h} width={Math.max(w - gap, 0.8)} height={h} rx={2}
               fill={zoneVar(s.level)} opacity={s.kind === 'warmup' || s.kind === 'cooldown' ? 0.7 : 1}
               onMouseEnter={() => {
-                setTip({ x: ((x + w / 2) / W) * 100, text: `${KIND[s.kind] ?? s.kind} ${Math.round(s.sec / 60) || '<1'}′${s.pace ? ` · ${s.pace}` : ''}${s.zone ? ` · ${ZONE_LABEL[s.zone] ?? s.zone}` : ''}` })
+                setTip({ x: ((x + w / 2) / W) * 100, text: `${KIND[s.kind] ?? s.kind} ${Math.round(s.sec / 60) || '<1'}${minuteSymbol()}${s.pace ? ` · ${s.pace}` : ''}${s.zone ? ` · ${ZONE_LABEL[s.zone] ?? s.zone}` : ''}` })
                 onHover?.(s.path)
               }} />
           )
@@ -74,9 +74,9 @@ export default function StepProfile({ steps, height = 72, legend = true, onHover
       {tip && <div className="tooltip" style={{ left: `${tip.x}%`, top: 0 }}>{tip.text}</div>}
       {legend && (
         <div className="profile-legend">
-          <span><b style={{ color: 'var(--text)' }}>{totalMin >= 60 ? `${Math.floor(totalMin / 60)} h ${totalMin % 60}′` : `${totalMin}′`}</b> {t('total')}</span>
+          <span><b style={{ color: 'var(--text)' }}>{fmtDur(totalMin)}</b> {t('total')}</span>
           {zoneMinutes(segs).map(([l, m]) => (
-            <span key={l}><i style={{ background: zoneVar(l) }} />{levelLabel(l)} {Math.round(m)}′</span>
+            <span key={l}><i style={{ background: zoneVar(l) }} />{levelLabel(l)} {Math.round(m)}{minuteSymbol()}</span>
           ))}
         </div>
       )}
