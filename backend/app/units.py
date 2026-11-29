@@ -33,6 +33,14 @@ def pace(seconds_per_km: float, units: str = "metric") -> str:
     return f"{s // 60}:{s % 60:02d}/{'mi' if units == 'imperial' else 'km'}"
 
 
+def pace_range(a: float, b: float, units: str = "metric") -> str:
+    """Human-facing range, fastest first; numeric slow/fast fields stay unchanged."""
+    return f"{pace(min(a, b), units)}–{pace(max(a, b), units)}"
+
+
+PACE_RANGE_INSTRUCTION = "Always write pace ranges fastest first (lower seconds per distance first), e.g. 6:20–7:15 min/km, never 7:15–6:20. Keep named numeric slow/fast fields unchanged."
+
+
 def elevation(meters: float, units: str = "metric") -> str:
     return f"{round(meters / FOOT_M)} ft" if units == "imperial" else f"{meters:g} m"
 

@@ -87,3 +87,15 @@ test('all distance labels have at most two decimals without rounding source data
   assert.equal(u.fmtDistanceValue(5), '5')
   u.setUnitSystem('metric')
 })
+
+
+test('pace ranges always show the faster endpoint first in either unit system', () => {
+  for (const mode of ['metric', 'imperial']) {
+    u.setUnitSystem(mode)
+    const expected = `${u.fmtPace(380)}–${u.fmtPace(435)}`
+    assert.equal(u.fmtPaceRange(435, 380), `${expected} ${u.paceUnit()}`)
+    assert.equal(u.fmtPaceRange(380, 435), `${expected} ${u.paceUnit()}`)
+    assert.equal(u.fmtPaceRange(435, 380, false), expected)
+    assert.equal(u.fmtPaceRange(380, 380), `${u.fmtPace(380)}–${u.fmtPace(380)} ${u.paceUnit()}`)
+  }
+})

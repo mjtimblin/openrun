@@ -436,3 +436,31 @@ def test_visible_distances_are_rounded_without_changing_canonical_values():
     original = workout.to_dict()
     assert "0.13 mi" in W.present_workout(original, "imperial")["title"]
     assert original == workout.to_dict()
+
+
+@pytest.mark.parametrize("units", ["metric", "imperial"])
+def test_pace_ranges_fastest_first_every_boundary(monkeypatch, units):
+    from app.ai import coach
+    from app.mcp_server import _instructions
+    from app.units import PACE_RANGE_INSTRUCTION, pace_range
+
+    fast, slow = 380, 435
+    expected = f"{pace(fast, units)}–{pace(slow, units)}"
+    assert pace_range(slow, fast, units) == expected
+    assert pace_range(fast, slow, units) == expected
+    step = W.Step("run", "time", 600, "threshold", slow, fast)
+    assert expected in W.describe_steps([step], unit_system=units)
+    wire = W.Workout("tempo", "Test", "", [step], "high").to_dict()
+    assert wire["steps"][0]["pace_slow"] == slow
+    hard = workout_to_garmin({**wire, "unit_system": units})["workoutSegments"][0]["workoutSteps"][0]
+    assert hard["targetValueOne"] == round(1000 / slow, 4)
+    assert hard["targetValueTwo"] == round(1000 / fast, 4)
+    wire["steps"][0]["zone"] = "easy"
+    easy = workout_to_garmin({**wire, "unit_system": units})["workoutSegments"][0]["workoutSteps"][0]
+    assert expected in easy["description"]
+    monkeypatch.setattr(S, "athlete_profile", lambda s: {"paces": {"easy": {"slow": slow, "fast": fast}}})
+    monkeypatch.setattr(S, "get_settings", lambda s: {"unit_system": units})
+    # Other missing snapshot sections are deliberately optional.
+    assert expected in coach.context_snapshot(None)
+    assert PACE_RANGE_INSTRUCTION in coach.system_prompt(None)
+    assert PACE_RANGE_INSTRUCTION in _instructions()
