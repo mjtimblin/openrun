@@ -4,6 +4,7 @@ import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, 
 import { api, fmtPace, fmtTime } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { t } from '../i18n'
+import type { Mark } from './RouteMap'
 
 const RouteMap = lazy(() => import('./RouteMap'))
 
@@ -69,6 +70,12 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   const [err, setErr] = useState<string | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const c = useMemo(() => tokens(), [])
+  // Keep map inputs stable while chart hover updates the highlighted point.
+  const marks = useMemo<Mark[]>(() => {
+    if (!d || d.coords.length < 2) return []
+    return loop(d.coords) ? [{ at: d.coords[0], label: t('Start and finish'), kind: 'start' }]
+      : [{ at: d.coords[0], label: t('Start point'), kind: 'start' }, { at: d.coords[d.coords.length - 1], label: t('Finish'), kind: 'finish' }]
+  }, [d])
   useEffect(() => {
     api.get<Detail>(`/api/activities/${activityId}/detail`).then(setD).catch((e) => setErr((e as Error).message))
   }, [activityId])
@@ -102,9 +109,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       {d.coords.length > 1 && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Skeleton h={240} />}>
-            <RouteMap coords={d.coords} height={240} highlight={coordIdx}
-              marks={loop(d.coords) ? [{ at: d.coords[0], label: t('Start and finish'), kind: 'start' }]
-                : [{ at: d.coords[0], label: t('Start point'), kind: 'start' }, { at: d.coords[d.coords.length - 1], label: t('Finish'), kind: 'finish' }]} />
+            <RouteMap coords={d.coords} height={240} highlight={coordIdx} marks={marks} />
           </Suspense>
         </div>
       )}

@@ -7,7 +7,9 @@ import { t } from '../i18n'
 // (km markers, start/finish). `highlight` is an index into coords drawn as a moving dot.
 export type Mark = { at: [number, number]; label: string; kind?: 'start' | 'finish' | 'km' }
 
-export default function RouteMap({ coords, marks = [], highlight, height = 280 }: {
+const EMPTY_MARKS: Mark[] = []
+
+export default function RouteMap({ coords, marks = EMPTY_MARKS, highlight, height = 280 }: {
   coords: [number, number][]; marks?: Mark[]; highlight?: number | null; height?: number
 }) {
   const el = useRef<HTMLDivElement>(null)
