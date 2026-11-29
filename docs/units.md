@@ -57,3 +57,7 @@ Run backend `python -m pytest`, frontend `npm run test:units`, `npm run test:gar
 Imperial duration labels use `h`, `min`, and `s` in step rows, summaries, profile legends/tooltips, and generated workout text (including Garmin exports). Metric prime notation and conventional colon-delimited pace/race clocks are unchanged. Custom prose is not rewritten. Export format 4 resynchronizes future workouts with the updated notation.
 
 Weather temperature and dew point use °F in imperial mode and °C in metric mode, on both Today and race strategy. API weather values and heat calculations remain Celsius; the explicitly labeled temperature-plus-dew-point heat index remains Fahrenheit.
+
+### Distance display precision
+
+App-owned distance labels (including generated workout titles, summaries, steps, chart axes and tooltips) use at most two decimal places and omit trailing zeros. For example, an exact 0.125-mile prescription is shown as 0.13 mi. This rounding is presentation-only: native prescriptions, stored measurements, race distances, chart geometry, and Garmin executable distances retain their full precision. Hydrated plan fields and race presets show rounded values but submit the original canonical distance unless edited; explicitly typed distances are not rounded.

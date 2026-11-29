@@ -166,3 +166,48 @@ test('Today and race strategy temperatures and dew points follow account units',
   assert.equal(weather.temp, 20)
   assert.equal(weather.dew, 10)
 })
+
+
+test('Today workout summaries and step distances have no more than two decimals', () => {
+  const file = ast('components/WorkoutDetail.tsx')
+  const context = vm.createContext({ React, exports: {}, ...units, t })
+  vm.runInContext(compile(declaration(file, 'WorkoutMeta') + '\n' + declaration(file, 'dur')), context)
+  const workout = { sport: 'running', distance_km: 12.3456789, duration_min: 60 }
+  for (const mode of ['metric', 'imperial']) {
+    units.setUnitSystem(mode)
+    const html = renderToStaticMarkup(context.exports.WorkoutMeta({ w: workout }))
+    assert.ok(html.includes(mode === 'imperial' ? '7.67 mi' : '12.35 km'), html)
+    assert.equal(context.dur({ duration_type: 'distance', duration_value: 201.168 }), mode === 'imperial' ? '0.13 mi' : '0.2 km')
+  }
+  assert.equal(workout.distance_km, 12.3456789)
+})
+
+test('rounded race presets and plan defaults save their exact canonical distances', async () => {
+  const locals = (file, name, variables) => {
+    const fn = file.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name)
+    return fn.body.statements.filter(ts.isVariableStatement).filter((n) => n.declarationList.declarations.some((d) => variables.includes(d.name.getText(file)))).map((n) => n.getText(file)).join('\n')
+  }
+  let submitted
+  const context = vm.createContext({
+    ...units, presetKm: null, form: { name: 'Half', date: '2027-01-01' }, sel: null,
+    setBusy: noop, setErr: noop, onAdded: noop,
+    api: { post: async (_url, body) => { submitted = body; return body } },
+  })
+  context.setPresetKm = (n) => { context.presetKm = n }
+  context.setForm = (fn) => { context.form = fn(context.form) }
+  units.setUnitSystem('imperial')
+  vm.runInContext(compile(locals(ast('pages/RacesPage.tsx'), 'AddRaceSheet', ['selectDistance', 'save'])), context)
+  await vm.runInContext('selectDistance(21.0975); save()', context)
+  assert.equal(context.form.km, '13.11')
+  assert.equal(submitted.distance_m, 21097.5)
+  context.presetKm = null
+  context.form.km = '0.125'
+  await vm.runInContext('save()', context)
+  assert.equal(submitted.distance_m, 201.168)
+
+  const plan = vm.createContext({ ...units, f: { current_weekly_km: 21.0975 }, distanceEdits: {}, num: Number })
+  vm.runInContext(compile(locals(ast('pages/PlanPage.tsx'), 'PlanForm', ['shownDistance', 'savedDistance'])), plan)
+  assert.equal(vm.runInContext("shownDistance('current_weekly_km')", plan), '13.11')
+  assert.equal(vm.runInContext("savedDistance('current_weekly_km')", plan), 21.0975)
+  units.setUnitSystem('metric')
+})
