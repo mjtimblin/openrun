@@ -1,5 +1,5 @@
-import { fmtPace } from '../units'
-import { distanceUnit, paceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
+import { fmtPaceRange } from '../units'
+import { distanceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
@@ -457,7 +457,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
           <div className="table-wrap"><table style={{ marginTop: 8 }}>
             <tbody>
               {paces.map(([k, p]) => (
-                <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{fmtPace(p.slow)}–{fmtPace(p.fast)} {paceUnit()}</td></tr>
+                <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{fmtPaceRange(p.slow, p.fast)}</td></tr>
               ))}
               {Object.entries(plan.predictions_start).map(([k, p]) => (
                 <tr key={k}><td>{t('Prediction')} {DIST_LABEL[k] ?? k}</td><td className="n">{p.time} → {plan.predictions_end[k]?.time}</td></tr>

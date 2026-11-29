@@ -1,4 +1,4 @@
-import { fmtDistance, paceUnit } from '../units'
+import { fmtDistance, fmtPaceRange, paceUnit } from '../units'
 import { useEffect, useState } from 'react'
 import { api, fmtPace, VERDICT, ZONE_LABEL, zoneLevel, zoneVar, type Analysis, type LapRow } from '../api'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
@@ -42,8 +42,8 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
                 {LAP_TYPE[l.type] ?? l.type}
               </span></td>
               <td className="n">{fmtDistance(l.distance_m)}</td>
-              <td className="n">{fmtPace(l.pace)}{l.target && <div className="small muted only-mobile">{fmtPace(l.target[0])}–{fmtPace(l.target[1])}</div>}</td>
-              <td className="n muted hide-sm">{l.target ? `${fmtPace(l.target[0])}–${fmtPace(l.target[1])}` : ''}</td>
+              <td className="n">{fmtPace(l.pace)}{l.target && <div className="small muted only-mobile">{fmtPaceRange(l.target[0], l.target[1], false)}</div>}</td>
+              <td className="n muted hide-sm">{l.target ? fmtPaceRange(l.target[0], l.target[1], false) : ''}</td>
               <td className="n">{l.avg_hr ?? ''}</td>
               <td className="n"><StatusChip r={l} /></td>
             </tr>
