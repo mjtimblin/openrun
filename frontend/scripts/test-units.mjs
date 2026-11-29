@@ -10,12 +10,12 @@ const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, `${a} != ${b}`)
 
 test('canonical round trips, exact intervals and account reset', () => {
   assert.equal(u.unitSystem(), 'metric')
-  assert.equal(u.fmtDistance(201.168), '0.2012 km')
+  assert.equal(u.fmtDistance(201.168), '0.2 km')
   assert.equal(u.fmtPace(300), '5:00')
   u.setUnitSystem('imperial')
-  assert.equal(u.fmtDistance(201.168), '0.125 mi')
+  assert.equal(u.fmtDistance(201.168), '0.13 mi')
   assert.equal(u.fmtDistance(96.56064), '0.06 mi')
-  assert.equal(u.fmtDistance(301.752), '0.1875 mi')
+  assert.equal(u.fmtDistance(301.752), '0.19 mi')
   assert.equal(u.fmtPace(300), '8:03')
   assert.equal(u.paceUnit(), '/mi')
   assert.equal(u.fmtElevation(30.48), '100 ft')
@@ -71,4 +71,19 @@ test('temperatures convert Celsius data only for imperial presentation', () => {
   assert.equal(u.temperatureUnit(), '°C')
   assert.equal(u.fmtTemperature(0), '0 °C')
   assert.equal(u.fmtTemperature(20), '20 °C')
+})
+
+test('all distance labels have at most two decimals without rounding source data', () => {
+  for (const system of ['metric', 'imperial']) {
+    u.setUnitSystem(system)
+    for (const meters of [0, 96.56064, 201.168, 301.752, 12345.6789, 42195]) {
+      for (const precision of [undefined, 1, 2, 3, 4]) {
+        assert.match(u.fmtDistance(meters, precision), /^-?\d+(?:\.\d{1,2})? (?:mi|km)$/)
+      }
+      close(u.distanceMeters(u.distanceValue(meters)), meters)
+    }
+  }
+  assert.equal(u.fmtDistanceValue(1.23456789), '1.23')
+  assert.equal(u.fmtDistanceValue(5), '5')
+  u.setUnitSystem('metric')
 })

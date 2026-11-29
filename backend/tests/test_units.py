@@ -21,10 +21,12 @@ from app.units import IMPERIAL_POLICY, METRIC_POLICY, MILE_M, DistancePolicy, di
 
 def test_formats_and_catalog():
     policy = DistancePolicy(IMPERIAL_POLICY)
+    labels = {100: "0.06", 200: "0.13", 300: "0.19", 400: "0.25", 600: "0.38",
+              800: "0.5", 1000: "0.63", 1200: "0.75", 1600: "1"}
     for meters, miles in [(100, .06), (200, .125), (300, .1875), (400, .25), (600, .375),
                           (800, .5), (1000, .625), (1200, .75), (1600, 1)]:
         assert policy.rep(meters) == pytest.approx(miles * MILE_M)
-        assert distance(policy.rep(meters), "imperial") == f"{miles:g} mi"
+        assert distance(policy.rep(meters), "imperial") == labels[meters] + " mi"
         assert DistancePolicy().rep(meters) == meters
     assert pace(300, "imperial") == "8:03/mi"
     assert pace(300) == "5:00/km"
@@ -171,7 +173,7 @@ def test_garmin_recursive_metadata_does_not_change_execution():
         assert a["preferredEndConditionUnit"] == {"unitKey": "mile", "factor": 160934.4}
         assert "preferredTargetUnit" not in a
         assert "targetValueUnit" not in a
-    assert "0.125 mi" in imperial["workoutName"]
+    assert "0.13 mi" in imperial["workoutName"]
     assert "/mi" in one[0]["description"]
     assert "/km" in two[0]["description"]
 
@@ -419,3 +421,18 @@ def test_generated_time_symbols_follow_presentation_not_prescription(policy):
     assert "30 s" in readable
     assert "1 min 30 s" in readable
     assert "1 h 1 min 5 s" in readable
+
+
+def test_visible_distances_are_rounded_without_changing_canonical_values():
+    from app.units import distance
+
+    for units in ("metric", "imperial"):
+        for meters in (96.56064, 201.168, 301.752, 12345.6789, 42195):
+            label = distance(meters, units).split()[0]
+            assert "." not in label or len(label.split(".")[1]) <= 2
+    assert distance(12345.6789) == "12.35 km"
+    assert distance(201.168, "imperial") == "0.13 mi"
+    workout = W.repetitions(training_paces(45, IMPERIAL_POLICY), 4, 200)
+    original = workout.to_dict()
+    assert "0.13 mi" in W.present_workout(original, "imperial")["title"]
+    assert original == workout.to_dict()

@@ -1,4 +1,4 @@
-import { fmtSmallLength, unitSystem, distanceUnit, paceUnit, elevationUnit, distanceValue, distanceMeters, elevationValue, fmtDistance, fmtElevation } from '../units'
+import { fmtDistanceValue, fmtSmallLength, unitSystem, distanceUnit, paceUnit, elevationUnit, distanceValue, distanceMeters, elevationValue, fmtDistance, fmtElevation } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmtPace, fmtTime } from '../api'
@@ -77,7 +77,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
     const s = d.streams
     const sp = smooth(s.speed ?? [], 6)
     return (s.d ?? []).map((dist, i) => ({
-      i, km: dist != null ? +distanceValue(dist).toFixed(3) : null,
+      i, km: dist != null ? distanceValue(dist) : null,
       pace: sp[i] && sp[i]! > 1.2 ? Math.min(1000 / sp[i]!, 600) : null,
       hr: s.hr?.[i] || null, ele: s.ele?.[i] ?? null,
     })).filter((r) => r.km != null)
@@ -94,7 +94,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   const paces = d.segments.map((x) => x.pace_s ?? 0).filter(Boolean)
   const best = paces.length ? Math.min(...paces) : 0
   const common = { syncId: `act-${activityId}`, margin: { top: 6, right: 8, left: 0, bottom: 0 }, onMouseMove: onMove, onMouseLeave: () => setHover(null) }
-  const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickCount={6} />
+  const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickFormatter={(v) => fmtDistanceValue(Number(v))} tickCount={6} />
 
   return (
     <div className="stack">
@@ -115,7 +115,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
             <AreaChart data={rows} {...common}>
               {xAxis}
               <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(v) => `${Math.round(elevationValue(v))}`} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
               <Area dataKey="ele" stroke={c.ele} fill={c.ele} fillOpacity={0.2} strokeWidth={1.5} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
@@ -127,7 +127,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
           <LineChart data={rows} {...common}>
             {xAxis}
             <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} reversed domain={['dataMin - 10', 'dataMax + 10']} tickFormatter={(v) => fmtPace(v)} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${fmtPace(Number(v))}${paceUnit()}`, t('Pace')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${fmtPace(Number(v))}${paceUnit()}`, t('Pace')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
             <Line dataKey="pace" stroke={c.accent} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
           </LineChart>
         </ResponsiveContainer>
@@ -139,7 +139,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
             <LineChart data={rows} {...common}>
               {xAxis}
               <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${t('bpm')}`, t('HR')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${t('bpm')}`, t('HR')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
               <Line dataKey="hr" stroke={c.hr} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
             </LineChart>
           </ResponsiveContainer>
@@ -152,7 +152,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
             <tbody>
               {d.segments.map((x) => (
                 <tr key={x.segment}>
-                  <td className="num">{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m, 3) : x.segment}</td>
+                  <td className="num">{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m) : x.segment}</td>
                   <td className="n">{fmtPace(x.pace_s)}</td>
                   <td style={{ width: '35%' }}><div className="progress"><span style={{ width: `${x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0}%` }} /></div></td>
                   <td className="n">{x.hr ?? ''}</td>

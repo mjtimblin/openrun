@@ -60,7 +60,7 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], ...initial,
   }))
   const [distanceEdits, setDistanceEdits] = useState<Record<string, string>>({})
-  const shownDistance = (key: 'current_weekly_km' | 'longest_recent_run_km' | 'max_weekly_km') => distanceEdits[key] ?? (f[key] === '' ? '' : String(+inputKm(+f[key]).toFixed(4)))
+  const shownDistance = (key: 'current_weekly_km' | 'longest_recent_run_km' | 'max_weekly_km') => distanceEdits[key] ?? (f[key] === '' ? '' : String(+inputKm(+f[key]).toFixed(2)))
   const savedDistance = (key: 'current_weekly_km' | 'longest_recent_run_km' | 'max_weekly_km') => key in distanceEdits ? (num(distanceEdits[key]) === undefined ? undefined : canonicalKm(num(distanceEdits[key])!)) : num(f[key])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)

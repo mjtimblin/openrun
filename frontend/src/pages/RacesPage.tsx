@@ -39,18 +39,25 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
   const [sel, setSel] = useState<CalItem | null>(null)
   const [ev, setEv] = useState<CalEvent | null>(null)
   const [form, setForm] = useState({ name: '', date: '', km: '', priority: 'B' as Prio, location: '', goal_time: '' })
+  const [presetKm, setPresetKm] = useState<number | null>(null)
+  const selectDistance = (km: number) => {
+    setPresetKm(km)
+    setForm((f) => ({ ...f, km: String(+inputKm(km).toFixed(2)) }))
+  }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }))
 
   const choose = async (it: CalItem) => {
+    setPresetKm(null)
     setSel(it)
     setEv(null)
     setForm((f) => ({ ...f, name: it.name, date: it.date ?? '', km: '' }))
     try {
       const e = await api.get<CalEvent>(`/api/race-calendar/${it.external_id.split(':')[1]}`)
       setEv(e)
-      setForm((f) => ({ ...f, km: e.distances_km[0] ? String(inputKm(e.distances_km[0])) : '', location: e.location ?? '' }))
+      if (e.distances_km[0]) selectDistance(e.distances_km[0])
+      setForm((f) => ({ ...f, location: e.location ?? '' }))
     } catch (e) { setErr((e as Error).message) }
   }
   const save = async () => {
@@ -58,7 +65,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     setErr(null)
     try {
       const r = await api.post<AddResult>('/api/races', {
-        name: form.name, date: form.date, distance_m: form.km ? distanceMeters(+form.km) : undefined, priority: form.priority,
+        name: form.name, date: form.date, distance_m: presetKm != null ? presetKm * 1000 : form.km ? distanceMeters(+form.km) : undefined, priority: form.priority,
         location: form.location || undefined, goal_time: form.goal_time || undefined,
         ...(sel ? { url: sel.url, source: 'orycron', external_id: sel.external_id } : { source: 'manual' }),
       })
@@ -105,14 +112,14 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
             <label className="field">{t('Name')}<input value={form.name} onChange={(e) => set('name', e.target.value)} /></label>
             <label className="field">{t('Date')}<input type="date" value={form.date} min={iso(new Date())} onChange={(e) => set('date', e.target.value)} /></label>
             <label className="field">{t('Distance ({unit})', { unit: distanceUnit() })}
-              <input type="number" step="any" inputMode="decimal" value={form.km} onChange={(e) => set('km', e.target.value)} />
+              <input type="number" step="any" inputMode="decimal" value={form.km} onChange={(e) => { setPresetKm(null); set('km', e.target.value) }} />
             </label>
             <label className="field">{t('Goal (optional)')}<input placeholder="45:00" value={form.goal_time} onChange={(e) => set('goal_time', e.target.value)} /></label>
           </div>
           {ev && ev.distances_km.length > 1 && (
             <div className="row" style={{ marginTop: 10 }}>
               <span className="small muted">{t('Distances')}:</span>
-              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${+form.km === inputKm(k) ? 'btn-primary' : ''}`} onClick={() => set('km', String(inputKm(k)))}>{fmtDistance(k * 1000)}</button>)}
+              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${presetKm === k ? 'btn-primary' : ''}`} onClick={() => selectDistance(k)}>{fmtDistance(k * 1000)}</button>)}
             </div>
           )}
           <div style={{ marginTop: 14 }}>
