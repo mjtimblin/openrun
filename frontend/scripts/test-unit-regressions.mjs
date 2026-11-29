@@ -113,3 +113,24 @@ test('Activities totals and race pace tooltips use the selected units', () => {
     assert.equal(context.exports.label('2', []), `${label} 2`)
   }
 })
+
+
+test('workout step rows and profile legends use imperial time symbols', () => {
+  units.setUnitSystem('imperial')
+  const context = vm.createContext({
+    React, exports: {}, ...units, t, useState: () => [null, () => {}],
+    KIND: {}, ZONE_LABEL: {}, HEIGHT: [0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1],
+    zoneLevel: () => 2, zoneVar: () => '#000', levelLabel: () => 'Easy',
+  })
+  vm.runInContext(compile(declaration(ast('components/WorkoutDetail.tsx'), 'dur')), context)
+  assert.equal(context.dur({ duration_type: 'time', duration_value: 30 }), '30 s')
+  assert.equal(context.dur({ duration_type: 'time', duration_value: 90 }), '1 min 30 s')
+  const file = ast('components/StepProfile.tsx')
+  vm.runInContext(compile(['stepSeconds', 'flatten', 'zoneMinutes', 'StepProfile'].map((name) => declaration(file, name)).join('\n')), context)
+  const html = renderToStaticMarkup(context.exports.default({ steps: [{ kind: 'run', duration_type: 'time', duration_value: 3900 }] }))
+  assert.match(html, /1 h 05 min/)
+  assert.match(html, /65 min/)
+  assert.doesNotMatch(html, /[′″]/)
+  units.setUnitSystem('metric')
+  assert.equal(context.dur({ duration_type: 'time', duration_value: 30 }), '30″')
+})

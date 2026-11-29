@@ -154,10 +154,7 @@ export const workoutLevel = (w: Pick<Workout, 'type' | 'intensity' | 'sport'>) =
 
 export const fmtDate = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
   new Date(d + 'T12:00').toLocaleDateString(locale(), o)
-export const fmtDur = (min: number) => {
-  const m = Math.round(min)
-  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}′` : `${m}′`
-}
+export { fmtDur } from './units'
 export const daysBetween = (a: string, b: string) => Math.round((new Date(b + 'T12:00').getTime() - new Date(a + 'T12:00').getTime()) / 86400000)
 export const addDays = (d: string, n: number) => iso(new Date(new Date(d + 'T12:00').getTime() + n * 86400000))
 export const garminActivityUrl = (externalId?: string | null) =>

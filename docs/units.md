@@ -32,7 +32,7 @@ Frontend account loading resets presentation state and gates unit-sensitive cont
 
 ## Garmin export and acceptance gap
 
-`GARMIN_FORMAT = 3`. Imperial distance leaves recursively include:
+`GARMIN_FORMAT = 4`. Imperial distance leaves recursively include:
 
 ```json
 {"endConditionValue": 201.168, "preferredEndConditionUnit": {"unitKey": "mile", "factor": 160934.4}}
@@ -53,3 +53,5 @@ Live acceptance procedure:
 4. Sync a physical watch and inspect distance and pace presentation; record device/account settings and model/firmware separately.
 
 Run backend `python -m pytest`, frontend `npm run test:units`, `npm run test:garmin-auth`, `npm run build`, `npm run lint`, and `npm run i18n:check` with the project's development dependencies installed.
+
+Imperial duration labels use `h`, `min`, and `s` in step rows, summaries, profile legends/tooltips, and generated workout text (including Garmin exports). Metric prime notation and conventional colon-delimited pace/race clocks are unchanged. Custom prose is not rewritten. Export format 4 resynchronizes future workouts with the updated notation.

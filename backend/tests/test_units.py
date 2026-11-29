@@ -389,3 +389,33 @@ def test_standalone_policy_and_message_presentation_survive_swaps_and_preference
         assert S._swap_context(s, pw)["prescription_policy"] == IMPERIAL_POLICY
         custom = {"title": "My exact 8 km effort", "swapped_from": "Original 1 km test"}
         assert W.present_workout(custom, "imperial") == custom
+
+
+@pytest.mark.parametrize("policy", [METRIC_POLICY, IMPERIAL_POLICY])
+def test_generated_time_symbols_follow_presentation_not_prescription(policy):
+    p = training_paces(45, policy)
+    ctx = _Ctx("half", p, 60, 18, True, policy)
+    for builders in _families(ctx).values():
+        for _, build in builders:
+            w = build(0, 1.)
+            data = w.to_dict()
+            before = copy.deepcopy(data)
+            imperial = W.present_workout(data, "imperial")
+            for part in ("title", "description"):
+                assert "′" not in imperial[part]
+                assert "″" not in imperial[part]
+            assert W.present_workout(data, "metric")["title"] == data["title"]
+            assert data == before
+    w = W.fartlek(p, style="classic", reps=8).to_dict()
+    assert "1 min" in W.present_workout(w, "imperial")["title"]
+    payload = workout_to_garmin({**w, "unit_system": "imperial"})
+    assert "1 min" in payload["workoutName"]
+    assert "′" not in payload["description"]
+    # User prose is not a generated measurement template.
+    custom = {"title": "My 5′ run", "description": "30″ rest", "steps": []}
+    assert W.present_workout(custom, "imperial") == custom
+    steps = [W.Step("run", "time", seconds) for seconds in (30, 90, 3665)]
+    readable = W.describe_steps(steps, unit_system="imperial")
+    assert "30 s" in readable
+    assert "1 min 30 s" in readable
+    assert "1 h 1 min 5 s" in readable

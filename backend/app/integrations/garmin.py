@@ -29,7 +29,7 @@ END_CONDITIONS = {"open": (1, "lap.button"), "time": (2, "time"), "distance": (3
 # The range stays in the step's note as a guide. Bump GARMIN_FORMAT when the conversion changes so
 # workouts already on the watch are sent again.
 NO_ALERT_ZONES = {"recovery", "easy", "long"}
-GARMIN_FORMAT = 3
+GARMIN_FORMAT = 4
 
 
 # ---------------------------------------------------------------- workout conversion

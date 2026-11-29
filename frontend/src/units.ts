@@ -28,3 +28,14 @@ export const fmtPace = (s?: number | null) => {
 export const fmtPaceRange = (slow: number, fast: number) => `${fmtPace(slow)}–${fmtPace(fast)} ${paceUnit()}`
 
 export const fmtSmallLength = (cm: number) => `${+(current === 'imperial' ? cm / 2.54 : cm).toFixed(1)} ${current === 'imperial' ? 'in' : 'cm'}`
+
+export const minuteSymbol = () => current === 'imperial' ? ' min' : '′'
+export const fmtDur = (minutes: number) => {
+  const m = Math.round(minutes)
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}${minuteSymbol()}` : `${m}${minuteSymbol()}`
+}
+export const fmtStepDuration = (seconds: number) => {
+  if (current !== 'imperial') return seconds >= 60 ? `${+(seconds / 60).toFixed(1)}′` : `${seconds}″`
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = +(seconds % 60).toFixed(1)
+  return [h ? `${h} h` : '', m ? `${m} min` : '', s || (!h && !m) ? `${s} s` : ''].filter(Boolean).join(' ')
+}

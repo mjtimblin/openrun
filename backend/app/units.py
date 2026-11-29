@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 
 MILE_M = 1609.344
@@ -30,6 +31,21 @@ def pace(seconds_per_km: float, units: str = "metric") -> str:
 
 def elevation(meters: float, units: str = "metric") -> str:
     return f"{round(meters / FOOT_M)} ft" if units == "imperial" else f"{meters:g} m"
+
+
+def time_symbols(text: str, units: str = "metric") -> str:
+    """Render trusted generated text only; never rewrite user-authored prose."""
+    if units != "imperial":
+        return text
+    return re.sub(r"min(?=\d)", "min ", text.replace("′", " min").replace("″", " s"))
+
+
+def duration(seconds: float) -> str:
+    h, remaining = divmod(seconds, 3600)
+    m, s = divmod(remaining, 60)
+    parts = [f"{h:g} h" if h else "", f"{m:g} min" if m else "",
+             f"{s:g} s" if s or not (h or m) else ""]
+    return " ".join(part for part in parts if part)
 
 
 @dataclass(frozen=True)
