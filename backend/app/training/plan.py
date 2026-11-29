@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from ..i18n import _
+from ..units import METRIC_POLICY, MILE_M, DistancePolicy
 from . import workouts as W
 from .vdot import RACE_DISTANCES_M, TrainingPaces, fmt_time, predict_race_time, race_predictions, training_paces, vdot_from_race
 
@@ -105,6 +106,7 @@ class PlanRequest:
     max_weekly_km: float | None = None  # athlete's own weekly ceiling
     hills: bool = True  # has hills nearby (else hill sessions are swapped for fartlek/speed)
     seed: int | None = None  # varies session choice between athletes, stable for the same request
+    prescription_policy: str = METRIC_POLICY
     rotate_days: bool = True  # move the hard day between valid weekdays from week to week
 
 
@@ -124,7 +126,7 @@ class PlanWeek:
         low = sum(w.low_intensity_min for w in runs)
         return {
             "index": self.index, "phase": self.phase, "target_km": round(self.target_km, 1),
-            "planned_km": round(run_km, 1), "vdot": round(self.vdot, 1), "is_recovery": self.is_recovery,
+            "planned_km": run_km, "vdot": round(self.vdot, 1), "is_recovery": self.is_recovery,
             "low_intensity_pct": round(100 * low / tot) if tot else 100,
             "workouts": [w.to_dict() for w in self.workouts],
         }
@@ -220,6 +222,7 @@ class _Ctx:
     weekly_km: float
     budget_km: float  # longest session allowed this week (session-spike rule)
     hills: bool
+    prescription_policy: str = METRIC_POLICY
 
     @property
     def t_km(self) -> float:  # threshold <= 10% weekly (Daniels)
@@ -259,6 +262,7 @@ def _label(goal: str) -> str:
 
 def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
     P, wk = c.paces, c.weekly_km
+    rep = P.distance_policy.rep
 
     def n(base: float, s: float, lo: int = 2) -> int:
         return max(lo, round(base * s))
@@ -285,24 +289,24 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
             ("tempo_short", lambda k, s: W.tempo(P, max(10, round((c.t_min - 8) * s)))),
         ],
         "threshold": [
-            ("cruise", lambda k, s: W.cruise_intervals(P, n(c.t_km * 1000 / cruise_rep, s, 3), cruise_rep)),
+            ("cruise", lambda k, s: W.cruise_intervals(P, n(c.t_km * 1000 / rep(cruise_rep), s, 3), cruise_rep)),
             ("tempo", lambda k, s: W.tempo(P, max(12, round(c.t_min * s)))),
             ("split_tempo", lambda k, s: W.split_tempo(P, 2 if t_total < 27 else 3,
                                                        max(6, round(t_total * s / (2 if t_total < 27 else 3))))),
             ("progressive_tempo", lambda k, s: W.progressive_tempo(P, max(16, round((c.t_min + 6) * s)))),
-            ("alternations", lambda k, s: W.alternations(P, max(2, min(5, round(c.t_km * s / 1.4))))),
+            ("alternations", lambda k, s: W.alternations(P, max(2, min(5, round(c.t_km * s / (2 * rep(1000) / 1000 if P.distance_policy.imperial else 1.4)))))),
             ("tempo_reps", lambda k, s: W.tempo_plus_reps(P, max(10, round((c.t_min - 5) * s)), 4 if c.r_km < 2.5 else 6)),
         ],
         "vo2": [
-            ("vo2_dist", lambda k, s: W.vo2_intervals(P, n(c.i_km * 1000 / [800, 1000, 1200][k % 3], s, 3), [800, 1000, 1200][k % 3])),
+            ("vo2_dist", lambda k, s: W.vo2_intervals(P, n(c.i_km * 1000 / rep([800, 1000, 1200][k % 3]), s, 3), [800, 1000, 1200][k % 3])),
             ("vo2_time", lambda k, s: W.vo2_time(P, max(3, min(6, round(i_total_s * s / 180))), 3)),
             ("norwegian_4x4", lambda k, s: W.norwegian_4x4(P, 4 if i_total_s * s >= 14 * 60 else 3)),
-            ("float_400", lambda k, s: W.floating_400s(P, max(5, min(12, n(c.i_km * 1000 / 400, s, 5))))),
+            ("float_400", lambda k, s: W.floating_400s(P, max(5, min(12, n(c.i_km * 1000 / rep(400), s, 5))))),
             ("short_30_30", lambda k, s: W.short_intervals(P, 2 if c.i_km < 4 else 3, max(6, min(10, round(c.i_km * 1000 * s / (30 / i_pace * 1000) / 2))))),
         ],
         "speed": [
-            ("reps_200", lambda k, s: W.repetitions(P, max(6, min(12, n(c.r_km * 1000 / 200, s, 6))), 200)),
-            ("reps_400", lambda k, s: W.repetitions(P, max(5, min(10, n(c.r_km * 1000 / 400, s, 5))), 400)),
+            ("reps_200", lambda k, s: W.repetitions(P, max(6, min(12, n(c.r_km * 1000 / rep(200), s, 6))), 200)),
+            ("reps_400", lambda k, s: W.repetitions(P, max(5, min(10, n(c.r_km * 1000 / rep(400), s, 5))), 400)),
         ],
         "recovery": [
             ("strides", lambda k, s: W.easy_with_strides(P, wk * 0.15)),
@@ -332,7 +336,16 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
         def race_set(r: tuple[int, int, int]) -> Builder:
             def build(k: int, s: float) -> W.Workout:
                 reps = max(2, round(r[0] * s))
-                metres = max(1000, round(r[0] * r[1] * s / reps / 500) * 500)  # shorter reps once at 2
+                if P.distance_policy.imperial:
+                    # Select the native block before distributing the scaled dose.
+                    dose_per_rep = r[0] * rep(r[1]) * s / reps
+                    # Include catalog entries outside the legacy 500 m grid, and the
+                    # source recipe itself, so a full dose never loses a native block.
+                    candidates = {800, 1000, 1200, 1600, r[1], *range(1000, r[1] + 1, 500)}
+                    metres = max((m for m in candidates if m <= r[1] and rep(m) <= dose_per_rep + 1e-9),
+                                 default=min(800, r[1]))
+                else:
+                    metres = max(1000, round(r[0] * r[1] * s / reps / 500) * 500)  # shorter reps once at 2
                 return W.race_pace_intervals(P, zone, reps, min(metres, r[1]), r[2], _label(c.goal))
             return build
         fam["race"] = [(f"race_{i}", race_set(r)) for i, r in enumerate(RACE_SETS[c.goal])]
@@ -388,8 +401,47 @@ class _Picker:
             w = variants[name](k, s)
             if w.distance_km <= c.budget_km:
                 break
+        w = _fit_native(w, c.paces, c.budget_km, c)
         w.family, w.variant = family, name
         return w
+
+
+def _fit_native(w: W.Workout, paces: TrainingPaces, cap_km: float, ctx: _Ctx | None = None, cap_min: float | None = None) -> W.Workout:
+    """Metric-v1 stays compatible. Native workouts must fit their ACTUAL totals.
+
+    Reduce complete repetitions (never change timed bout lengths or recovery ratios).
+    If a complete session cannot fit, prescribe an easy run rather than shrink recovery.
+    """
+    if not paces.distance_policy.imperial or w.sport != "running" or w.type == "race":
+        return w
+
+    def fits():
+        if w.distance_km > cap_km + 1e-9 or (cap_min is not None and w.duration_min > cap_min + 1e-9):
+            return False
+        if ctx:
+            totals = {"threshold": 0.0, "interval": 0.0, "repetition": 0.0}
+            for step, mult in W._iter_leaf(w.steps):
+                if step.zone in totals and step.kind == "run":
+                    meters = step.duration_value if step.duration_type == "distance" else step.duration_value / paces.get(step.zone).mid() * 1000
+                    totals[step.zone] += meters * mult / 1000
+            return all(totals[z] <= limit + 1e-9 for z, limit in zip(totals, (ctx.t_km, ctx.i_km, ctx.r_km)))
+        return True
+
+    while not fits():
+        repeat = next((step for step in w.steps if step.kind == "repeat" and step.repeat > 1), None)
+        if repeat is None:
+            fallback_cap = min(cap_km, cap_min * 60 / paces.easy.mid()) if cap_min is not None else cap_km
+            km = paces.distance_policy.floor_km(fallback_cap)
+            # Preserve the long-run slot when a complex variant cannot fit.
+            fallback = W.long_run(paces, km) if w.type == "long" else W.easy_run(paces, km)
+            fallback.family, fallback.variant = ("long", "easy") if w.type == "long" else ("easy", "easy")
+            return fallback
+        for step in w.steps:
+            if step.kind == "repeat":
+                step.repeat = max(1, step.repeat - 1)
+        W.recompute(w)
+        W.refresh_repeat_title(w)
+    return w
 
 
 QUALITY_PLAN: dict[str, dict[str, list[list[str]]]] = {
@@ -477,19 +529,21 @@ SIBLINGS = {"hills": ["fartlek", "speed"], "fartlek": ["hills", "aerobic"], "aer
             "race": ["threshold", "vo2"], "taper": ["threshold"], "recovery": ["light"], "light": ["fartlek"], "strides": ["light"]}
 
 
-def alternatives(data: dict, *, goal: str, vdot: float, weekly_km: float, hills: bool = True, limit: int = 7) -> list[W.Workout]:
+def alternatives(data: dict, *, goal: str, vdot: float, weekly_km: float, hills: bool = True, limit: int = 7,
+                 prescription_policy: str = METRIC_POLICY) -> list[W.Workout]:
     """Sessions that can replace a planned one: first other formats of the same stimulus, then
     related stimuli, then an easier option. Sized like the original so the week's load holds."""
     if data.get("sport", "running") != "running" or data.get("type") in ("race", "shakeout"):
         return []
-    paces = training_paces(vdot)
+    paces = training_paces(vdot, prescription_policy)
     km0 = float(data.get("distance_km") or 5)
     out: list[W.Workout] = []
+    native_ctx = _Ctx(goal, paces, weekly_km, km0 * 1.1, hills, prescription_policy)
 
     def add(w: W.Workout, family: str, variant: str) -> None:
         w.family, w.variant = family, variant
         if w.title != data.get("title") and all(w.title != x.title for x in out):
-            out.append(w)
+            out.append(_fit_native(w, paces, km0 * 1.1, native_ctx))
 
     if data.get("type") == "long":
         for style in ("easy", "strides", "surges", "progressive"):
@@ -503,7 +557,7 @@ def alternatives(data: dict, *, goal: str, vdot: float, weekly_km: float, hills:
         add(W.recovery_run(paces, max(3, km0 * 0.8)), "easy", "recovery")
         return out
 
-    c = _Ctx(goal, paces, max(weekly_km, km0 * 3), max(km0 * 1.1, 6.0), hills)
+    c = _Ctx(goal, paces, max(weekly_km, km0 * 3), max(km0 * 1.1, 6.0), hills, prescription_policy)
     fams = _families(c)
     own = data.get("family") or TYPE_FAMILY.get(data.get("type", ""), "fartlek")
     if own not in fams:
@@ -569,6 +623,7 @@ def _strength(req: PlanRequest, week_runs: dict[int, W.Workout], phase: str, is_
 
 
 def generate_plan(req: PlanRequest) -> dict:
+    policy = DistancePolicy(req.prescription_policy)
     if req.run_days:
         run_days = sorted(set(int(d) % 7 for d in req.run_days))
         req.days_per_week = len(run_days)
@@ -615,8 +670,8 @@ def generate_plan(req: PlanRequest) -> dict:
     peak = max(PEAK_VOLUME_KM[req.goal][req.level] * FREQ_VOLUME[n_days], req.current_weekly_km)
     if req.max_weekly_km:
         if req.max_weekly_km < PEAK_VOLUME_KM[req.goal]["beginner"] * FREQ_VOLUME[n_days] * 0.7:
-            warnings.append(_("Your weekly limit ({km} km) is low for this goal: the plan respects it, but expect a more modest result.",
-                              km=f"{req.max_weekly_km:g}"))
+            warnings.append(_("Your weekly limit ({km}) is low for this goal: the plan respects it, but expect a more modest result.",
+                              km=W.distance(req.max_weekly_km * 1000, policy.units)))
         peak = min(peak, req.max_weekly_km)
     phases = _phase_split(n_weeks, req.goal)
     vols, recov = _volumes(req, phases, peak, n_days)
@@ -642,12 +697,15 @@ def generate_plan(req: PlanRequest) -> dict:
     quality_counter: dict[str, int] = {}
     longs = [max(req.longest_recent_run_km or 0, 3.0)]  # longest run of each previous week
     n_easy_runs = 0
+    last_native_load = req.current_weekly_km
     for wi, (phase, vol, is_rec) in enumerate(zip(phases, vols, recov)):
+        if policy.imperial and last_native_load > 0:
+            vol = min(vol, last_native_load * 1.1)
         # Paces progress conservatively toward goal fitness; re-calibrate from real results.
         vdot = vdot0 + VDOT_GAIN_PER_WEEK[req.level] * wi * 0.5
         if goal_vdot:
             vdot = min(vdot, max(goal_vdot, vdot0))
-        paces = training_paces(vdot)
+        paces = training_paces(vdot, req.prescription_policy)
         wk_in_phase = phase_counter.get(phase, 0)
         phase_counter[phase] = wk_in_phase + 1
         dates = _week_dates(req.start_date, wi)
@@ -669,7 +727,7 @@ def generate_plan(req: PlanRequest) -> dict:
 
         n_q = n_q_default
         # a quality session never outgrows the spike limit nor ~a quarter of the week
-        ctx = _Ctx(req.goal, paces, vol, max(min(spike_cap, vol * 0.25), 6.0), req.hills)
+        ctx = _Ctx(req.goal, paces, vol, max(min(spike_cap, vol * 0.25), 6.0), req.hills, req.prescription_policy)
         # the rotation of stimuli skips recovery weeks, so a short peak still gets its race-pace session
         q_ix = quality_counter.get(phase, 0)
         if not is_rec:
@@ -680,13 +738,14 @@ def generate_plan(req: PlanRequest) -> dict:
         if not n_easy and n_days > 1:  # nowhere else to put the volume: the long run takes it (within its caps)
             long_km = max(long_km, min(vol - q_km, cap_km, long_cap_by_time, spike_cap))
 
-        long_km = math.floor(long_km * 2) / 2  # round down: never round past the spike limit
+        long_km = policy.floor_km(long_km) if policy.imperial else math.floor(long_km * 2) / 2  # round down: never round past the spike limit
         if style == "fast":
             fast_zone = "marathon" if req.goal == "marathon" else "half"
             lw = W.long_run(paces, long_km, fast_finish_km=round(min(16 if req.goal == "marathon" else 8, long_km * fast_share)),
                             fast_zone=fast_zone)
         else:
             lw = W.long_run(paces, long_km, style=style)
+        lw = _fit_native(lw, paces, min(long_km, spike_cap, cap_km), cap_min=cap_min)
         lw.family, lw.variant = "long", style
         if lw.intensity != "low" and len(quality) > 1:
             # Long run already carries race-pace work: keep only 2 hard days/week (80/20)
@@ -704,7 +763,6 @@ def generate_plan(req: PlanRequest) -> dict:
                 hard_days.add(day)
             else:
                 easy_days.append(day)
-        longs.append(max([lw.distance_km] + [q.distance_km for q in quality]))
 
         if easy_days:
             # Easy days are not all the same: shorter the day after hard work and the day before the
@@ -751,6 +809,40 @@ def generate_plan(req: PlanRequest) -> dict:
                     w.family, w.variant = "easy", flavor
                 assigned[d] = w
 
+        if policy.imperial:
+            # Revalidate actual recursive totals, including timed recoveries, after native selection.
+            for day, workout in list(assigned.items()):
+                if workout:
+                    assigned[day] = _fit_native(workout, paces, spike_cap, ctx, cap_min=cap_min if workout.type == "long" else None)
+            # Reserve the long run and a positive native block for every other run.
+            # Reduce other sessions first; never spend the entire excess on the long slot.
+            minimum = .25 * MILE_M / 1000
+            other_days = [d for d, w in assigned.items() if w and d != L]
+            while other_days and vol < minimum * (len(other_days) + 1):
+                # Too little volume for the requested frequency: keep the long slot first.
+                day = other_days.pop()
+                assigned[day] = None
+            if assigned.get(L):
+                reserve = max(0, vol - minimum * len(other_days))
+                assigned[L] = _fit_native(assigned[L], paces, min(assigned[L].distance_km, reserve), cap_min=cap_min)
+            long_distance = assigned[L].distance_km if assigned.get(L) else spike_cap
+            for day in other_days:
+                assigned[day] = _fit_native(assigned[day], paces, min(spike_cap, long_distance), ctx)
+            excess = sum(w.distance_km for w in assigned.values() if w) - vol
+            for day in sorted(other_days, key=lambda d: assigned[d].intensity != "low"):
+                w = assigned[day]
+                if excess > 1e-9:
+                    before = w.distance_km
+                    assigned[day] = _fit_native(w, paces, max(minimum, before - excess), ctx)
+                    excess -= before - assigned[day].distance_km
+            # An impossibly small custom weekly ceiling may not fit even one block per day.
+            # Omit exhausted slots instead of persisting/uploading zero-distance workouts.
+            assigned = {d: w for d, w in assigned.items() if w and w.distance_km > 0}
+
+        longs.append(max((w.distance_km for w in assigned.values() if w), default=0))
+        if policy.imperial and not is_rec and phase != "taper":
+            last_native_load = sum(w.distance_km for w in assigned.values() if w)
+
         if is_race_week:
             race_day = (req.race_date or dates[L]).weekday()
             dist = RACE_DISTANCES_M[req.goal]
@@ -764,6 +856,7 @@ def generate_plan(req: PlanRequest) -> dict:
                 assigned[race_day - 1] = W.shakeout(paces)
             assigned[race_day] = W.race(paces, req.goal, dist, zone)
             if not req.race_date:  # no target race: end with a time trial to re-calibrate VDOT
+                assigned[race_day].title_measurements = None
                 assigned[race_day].title = "🏁 " + _("{goal} test (time trial)", goal=_label(req.goal))
 
         week = PlanWeek(wi + 1, phase, vol if n_days > 1 else round(long_km, 1), vdot, is_recovery=is_rec)
@@ -785,6 +878,7 @@ def generate_plan(req: PlanRequest) -> dict:
             goal=_label(req.goal) if req.goal in RACE_ZONE else req.goal,
             n=n_weeks,
         ),
+        "prescription_policy": req.prescription_policy,
         "goal": req.goal,
         "level": req.level,
         "start_date": _week_dates(req.start_date, 0)[0].isoformat(),

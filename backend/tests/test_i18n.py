@@ -66,7 +66,7 @@ def test_every_server_string_has_a_spanish_entry():
         if "locales" in f.parts:
             continue
         for n in ast.walk(ast.parse(f.read_text())):
-            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("_", "N_")
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("_", "N_", "measurement_title")
                     and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)):
                 used.add(n.args[0].value)
     assert sorted(u for u in used if u not in ES) == []
@@ -75,8 +75,14 @@ def test_every_server_string_has_a_spanish_entry():
 def test_sign_in_message_follows_browser_language():
     from fastapi.testclient import TestClient
 
-    from app import main
+    from app import main, tenancy
 
-    c = TestClient(main.app, client=("203.0.113.5", 5000))
-    assert c.get("/api/athlete", headers={"Accept-Language": "es-ES"}).json()["detail"] == "Inicia sesión"
-    assert c.get("/api/athlete", headers={"Accept-Language": "en"}).json()["detail"] == "Please sign in"
+    # conftest's training owner is not an authenticated HTTP account. In isolation,
+    # the first test may create that owner with Spanish, otherwise leaking into this test.
+    token = tenancy.set_user(None)
+    try:
+        c = TestClient(main.app, client=("203.0.113.5", 5000))
+        assert c.get("/api/athlete", headers={"Accept-Language": "es-ES"}).json()["detail"] == "Inicia sesión"
+        assert c.get("/api/athlete", headers={"Accept-Language": "en"}).json()["detail"] == "Please sign in"
+    finally:
+        tenancy.reset_user(token)

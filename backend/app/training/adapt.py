@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from ..i18n import _
 from . import workouts as W
+from .plan import _fit_native
 from .vdot import training_paces
 
 
 def adjust_for_readiness(workout: dict, status: str, paces_vdot: float) -> tuple[dict, str]:
     """Return (possibly modified workout, explanation)."""
     w = W.Workout.from_dict(workout)
-    paces = training_paces(paces_vdot)
+    paces = training_paces(paces_vdot, w.prescription_policy)
     if w.sport != "running" or w.intensity == "low" or status in ("green", "unknown"):
         return workout, _("No changes: normal readiness or already an easy session.")
     if status == "red":
@@ -30,19 +31,25 @@ def adjust_for_readiness(workout: dict, status: str, paces_vdot: float) -> tuple
                 reduced = True
         if not reduced:
             new = W.easy_with_strides(paces, w.distance_km * 0.8)
-        new.title += " " + _("(reduced)")
+        if new.title_measurements:
+            meta = new.title_measurements
+            new.title_measurements = {**meta, "suffix": _("(reduced)")}
+            W.refresh_repeat_title(new)
+        else:
+            new.title += " " + _("(reduced)")
         W.recompute(new)
         msg = _("Moderate readiness: quality volume reduced ~30%, keeping the intensity.")
+    new = _fit_native(new, paces, w.distance_km)
     new.date, new.phase = w.date, w.phase
     return new.to_dict(), msg
 
 
 def deload_workouts(workouts: list[dict], vdot: float, mode: str = "reduce") -> list[dict]:
     """'Not feeling 100%': reduce (quality -> easy, volume -30%) or rest (keep only short easy runs)."""
-    paces = training_paces(vdot)
     out = []
     for wd in workouts:
         w = W.Workout.from_dict(wd)
+        paces = training_paces(vdot, w.prescription_policy)
         if w.sport != "running" or w.type == "race":
             out.append(wd)
             continue
@@ -52,6 +59,7 @@ def deload_workouts(workouts: list[dict], vdot: float, mode: str = "reduce") -> 
             new = W.easy_run(paces, w.distance_km * 0.7) if w.type != "long" else W.long_run(paces, w.distance_km * 0.7)
         else:
             new = W.easy_with_strides(paces, w.distance_km * 0.7, 4)
+        new = _fit_native(new, paces, w.distance_km * (0.5 if mode == "rest" else 0.7))
         new.date, new.phase = w.date, w.phase
         out.append(new.to_dict())
     return out

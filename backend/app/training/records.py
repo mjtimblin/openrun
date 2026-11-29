@@ -61,7 +61,7 @@ def records(activities: list[dict], today: dt.date | None = None) -> dict:
         age = (today - dt.date.fromisoformat(a["date"])).days
         for k, e in best_efforts(a).items():
             item = {"time_s": round(e["time_s"], 1), "time": fmt_time(e["time_s"]), "approx": e["approx"],
-                    "pace": fmt_time(e["time_s"] / (PR_DISTANCES[k] / 1000)), "date": a["date"],
+                    "pace": fmt_time(e["time_s"] / (PR_DISTANCES[k] / 1000)), "pace_s_km": e["time_s"] / (PR_DISTANCES[k] / 1000), "date": a["date"],
                     "activity_id": a.get("id"), "name": a.get("name"), "external_id": a.get("external_id")}
             for w, days in WINDOWS.items():
                 if days is not None and age > days:
@@ -135,7 +135,7 @@ def predictions(activities: list[dict], garmin_pred: dict | None = None, hr_vdot
             consensus[k] = statistics.median(vals)
 
     def fmt(times: dict) -> dict:
-        return {k: {"seconds": round(t), "time": fmt_time(t), "pace": fmt_time(t / (PR_DISTANCES[k] / 1000))}
+        return {k: {"seconds": round(t), "time": fmt_time(t), "pace": fmt_time(t / (PR_DISTANCES[k] / 1000)), "pace_s_km": t / (PR_DISTANCES[k] / 1000)}
                 for k, t in times.items()}
 
     cons_vdot = statistics.median([vdot_from_race(PR_DISTANCES[k], t) for k, t in consensus.items()]) if consensus else None

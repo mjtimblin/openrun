@@ -1,0 +1,41 @@
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import ts from 'typescript'
+
+const source = readFileSync(new URL('../src/units.ts', import.meta.url), 'utf8')
+const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText
+const u = await import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`)
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-10, `${a} != ${b}`)
+
+test('canonical round trips, exact intervals and account reset', () => {
+  assert.equal(u.unitSystem(), 'metric')
+  assert.equal(u.fmtDistance(201.168), '0.2012 km')
+  assert.equal(u.fmtPace(300), '5:00')
+  u.setUnitSystem('imperial')
+  assert.equal(u.fmtDistance(201.168), '0.125 mi')
+  assert.equal(u.fmtDistance(96.56064), '0.06 mi')
+  assert.equal(u.fmtDistance(301.752), '0.1875 mi')
+  assert.equal(u.fmtPace(300), '8:03')
+  assert.equal(u.paceUnit(), '/mi')
+  assert.equal(u.fmtElevation(30.48), '100 ft')
+  assert.equal(u.fmtSpeed(16.09344), '10 mph')
+  assert.equal(u.fmtSmallLength(2.54), '1 in')
+  for (const n of [0, .125, 5, 21.0975, 123.456789]) {
+    close(u.canonicalKm(u.inputKm(n)), n)
+    close(u.weightKg(u.weightValue(n)), n)
+    close(u.distanceMeters(u.distanceValue(n)), n)
+  }
+  assert.equal(u.fmtWeight(u.LB_KG * 150), '150 lb')
+  for (const n of [null, undefined, NaN, Infinity]) {
+    assert.equal(u.fmtDistance(n), '–')
+    assert.equal(u.fmtElevation(n), '–')
+    assert.equal(u.fmtWeight(n), '–')
+    assert.equal(u.fmtPace(n), '–')
+  }
+  assert.equal(u.fmtPace(0), '–')
+  u.setUnitSystem('metric')
+  assert.equal(u.distanceUnit(), 'km')
+  assert.equal(u.weightUnit(), 'kg')
+  assert.equal(u.fmtDistance(5000), '5 km')
+})
