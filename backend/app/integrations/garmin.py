@@ -31,7 +31,7 @@ END_CONDITIONS = {"open": (1, "lap.button"), "time": (2, "time"), "distance": (3
 # The range stays in the step's note as a guide. Bump GARMIN_FORMAT when the conversion changes so
 # workouts already on the watch are sent again.
 NO_ALERT_ZONES = {"recovery", "easy", "long"}
-GARMIN_FORMAT = 4
+GARMIN_FORMAT = 5
 
 
 # ---------------------------------------------------------------- workout conversion
@@ -70,10 +70,11 @@ def _step_to_garmin(step: dict, order: list[int], child_id: int | None, unit_sys
         guide = _("Guide pace {fast}–{slow}", fast=pace(step["pace_fast"], unit_system), slow=pace(step["pace_slow"], unit_system))
         out["description"] = " · ".join(x for x in (out["description"], guide) if x)[:500]
     if step.get("pace_slow") and step.get("pace_fast") and not easy:
-        # Garmin pace targets are speeds in m/s; slower pace = lower limit (targetValueOne)
+        # Garmin displays pace.zone bounds in wire order: faster pace (higher m/s) first.
+        # Unlike pace.zone, HR bounds below still use low-to-high numeric order.
         out["targetType"] = {"workoutTargetTypeId": 6, "workoutTargetTypeKey": "pace.zone", "displayOrder": 6}
-        out["targetValueOne"] = _speed(step["pace_slow"])
-        out["targetValueTwo"] = _speed(step["pace_fast"])
+        out["targetValueOne"] = _speed(step["pace_fast"])
+        out["targetValueTwo"] = _speed(step["pace_slow"])
     elif step.get("hr_low") and step.get("hr_high") and not easy:
         out["targetType"] = {"workoutTargetTypeId": 4, "workoutTargetTypeKey": "heart.rate.zone", "displayOrder": 4}
         out["targetValueOne"] = float(step["hr_low"])

@@ -32,7 +32,7 @@ Frontend account loading resets presentation state and gates unit-sensitive cont
 
 ## Garmin export and acceptance gap
 
-`GARMIN_FORMAT = 4`. Imperial distance leaves recursively include:
+`GARMIN_FORMAT = 5`. Imperial distance leaves recursively include:
 
 ```json
 {"endConditionValue": 201.168, "preferredEndConditionUnit": {"unitKey": "mile", "factor": 160934.4}}
@@ -62,4 +62,6 @@ Weather temperature and dew point use °F in imperial mode and °C in metric mod
 
 App-owned distance labels (including generated workout titles, summaries, steps, chart axes and tooltips) use at most two decimal places and omit trailing zeros. For example, an exact 0.125-mile prescription is shown as 0.13 mi. This rounding is presentation-only: native prescriptions, stored measurements, race distances, chart geometry, and Garmin executable distances retain their full precision. Hydrated plan fields and race presets show rounded values but submit the original canonical distance unless edited; explicitly typed distances are not rounded.
 
-Pace ranges are presented fastest first (lower seconds per distance), across workout details, zone tables, lap targets, profile tooltips, coach/MCP instructions and Garmin guide notes. Canonical named `pace_slow`/`pace_fast` fields and Garmin low-to-high speed targets are unchanged. Existing saved AI prose is not rewritten.
+Pace ranges are presented fastest first (lower seconds per distance), across workout details, zone tables, lap targets, profile tooltips, coach/MCP instructions and Garmin guide notes and native pace targets. Canonical named `pace_slow`/`pace_fast` fields are unchanged. Garmin `pace.zone` targets send the faster bound as `targetValueOne` (higher m/s) and the slower bound as `targetValueTwo`; heart-rate ranges remain low-to-high. Export format 5 makes future workouts eligible for resynchronization with this corrected order. Existing saved AI prose is not rewritten.
+
+Garmin pace-bound ordering is corroborated by live checks reported in [garmin-mcp #58](https://github.com/tamcore/garmin-mcp/pull/58) and [waypoint #109](https://github.com/gordcurrie/waypoint/pull/109). Local tests cover both measurement preferences, nested repeat targets, the reported 7:11–7:21 /mi range, unchanged HR order, and unchanged canonical workout data. These are not a substitute for an OpenRun live upload/device check.

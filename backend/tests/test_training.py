@@ -65,7 +65,7 @@ def test_garmin_json_shape():
     rep = next(s for s in steps if s["type"] == "RepeatGroupDTO")
     work = rep["workoutSteps"][0]
     assert work["targetType"]["workoutTargetTypeKey"] == "pace.zone"
-    assert work["targetValueOne"] < work["targetValueTwo"]  # slower pace = lower m/s first
+    assert work["targetValueOne"] > work["targetValueTwo"]  # faster pace = higher m/s first
     orders = []
 
     def collect(ss):
