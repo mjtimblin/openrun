@@ -55,3 +55,5 @@ Live acceptance procedure:
 Run backend `python -m pytest`, frontend `npm run test:units`, `npm run test:garmin-auth`, `npm run build`, `npm run lint`, and `npm run i18n:check` with the project's development dependencies installed.
 
 Imperial duration labels use `h`, `min`, and `s` in step rows, summaries, profile legends/tooltips, and generated workout text (including Garmin exports). Metric prime notation and conventional colon-delimited pace/race clocks are unchanged. Custom prose is not rewritten. Export format 4 resynchronizes future workouts with the updated notation.
+
+Weather temperature and dew point use °F in imperial mode and °C in metric mode, on both Today and race strategy. API weather values and heat calculations remain Celsius; the explicitly labeled temperature-plus-dew-point heat index remains Fahrenheit.

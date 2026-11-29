@@ -57,3 +57,18 @@ test('imperial duration symbols and metric notation remain account-scoped', () =
   u.setUnitSystem('metric')
   assert.equal(u.fmtDur(25), '25′')
 })
+
+
+test('temperatures convert Celsius data only for imperial presentation', () => {
+  u.setUnitSystem('imperial')
+  assert.equal(u.temperatureUnit(), '°F')
+  assert.equal(u.fmtTemperature(0), '32 °F')
+  assert.equal(u.fmtTemperature(20), '68 °F')
+  assert.equal(u.fmtTemperature(-40), '-40 °F')
+  assert.equal(u.fmtTemperature(37.5), '100 °F')
+  for (const value of [null, undefined, NaN, Infinity]) assert.equal(u.fmtTemperature(value), '–')
+  u.setUnitSystem('metric')
+  assert.equal(u.temperatureUnit(), '°C')
+  assert.equal(u.fmtTemperature(0), '0 °C')
+  assert.equal(u.fmtTemperature(20), '20 °C')
+})

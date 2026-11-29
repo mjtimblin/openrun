@@ -134,3 +134,35 @@ test('workout step rows and profile legends use imperial time symbols', () => {
   units.setUnitSystem('metric')
   assert.equal(context.dur({ duration_type: 'time', duration_value: 30 }), '30″')
 })
+
+
+test('Today and race strategy temperatures and dew points follow account units', () => {
+  const weather = { available: true, temp: 20, dew: 10, hour: 8, sum_f: 118 }
+  const context = vm.createContext({
+    React, exports: {}, ...units, t, useApi: () => ({ data: weather }),
+    Icon: noop, Banner: ({ children }) => React.createElement('div', null, children),
+    w: weather, st: { heat_pct: 0 },
+  })
+  vm.runInContext(compile(declaration(ast('pages/TodayPage.tsx'), 'WeatherChip')), context)
+  const race = ast('components/RaceStrategy.tsx')
+  let chip
+  const visit = (node) => {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(race) === 'span' && node.getText(race).includes('fmtTemperature(w.temp)')) chip = node
+    ts.forEachChild(node, visit)
+  }
+  visit(race)
+  assert.ok(chip, 'actual race strategy weather chip')
+  vm.runInContext(compile(`function RaceWeather() { return (${chip.getText(race)}) }`), context)
+  for (const mode of ['imperial', 'metric']) {
+    units.setUnitSystem(mode)
+    const today = renderToStaticMarkup(context.WeatherChip({ date: '2030-01-01', w: { sport: 'running' } }))
+    const strategy = renderToStaticMarkup(context.RaceWeather())
+    for (const html of [today, strategy]) {
+      assert.ok(html.includes(mode === 'imperial' ? '68 °F' : '20 °C'), html)
+      assert.ok(html.includes(mode === 'imperial' ? '50 °F' : '10 °C'), html)
+      if (mode === 'imperial') assert.ok(!html.includes('°C'), html)
+    }
+  }
+  assert.equal(weather.temp, 20)
+  assert.equal(weather.dew, 10)
+})
