@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 from ..i18n import _
-from ..units import METRIC_POLICY, DistancePolicy, distance, elevation, pace
+from ..units import METRIC_POLICY, DistancePolicy, distance, duration, elevation, pace, time_symbols
 from .vdot import TrainingPaces
 
 StepKind = Literal["warmup", "run", "recovery", "rest", "cooldown", "repeat"]
@@ -193,6 +193,10 @@ def present_workout(data: dict, units: str = "metric") -> dict:
             out[part] = _(meta["template"], **values)
             if meta.get("suffix"):
                 out[part] += " " + meta["suffix"]
+    # Structured titles/family identify library-generated text, not custom prose.
+    for part in ("title", "description", "swapped_from"):
+        if data.get(part + "_measurements") or (part != "swapped_from" and (data.get("title_measurements") or data.get("family"))):
+            out[part] = time_symbols(out.get(part, ""), units)
     return out
 
 
@@ -342,7 +346,7 @@ def fartlek(paces: TrainingPaces, style: str = "classic", reps: int = 8) -> Work
         mins = [1, 2, 3, 2, 1]
         body = [Step("repeat", repeat=1, steps=[x for m in mins for x in (
             _pace_step("run", paces, "ten_k", seconds=m * 60), Step("recovery", "time", m * 30, note=_("Float, easy jog")))])]
-        title = _("Pyramid fartlek 1-2-3-2-1′")
+        title = measurement_title("Pyramid fartlek 1-2-3-2-1′", {})
         if reps > 1:
             body[0].repeat = 2
             title = measurement_title("Pyramid fartlek {n}× (1-2-3-2-1′)", {}, n=2)
@@ -585,8 +589,12 @@ def describe_steps(steps: list[Step], indent: str = "", unit_system: str = "metr
             lines.append(describe_steps(s.steps, indent + "  ", unit_system))
             lines.append(f"{indent})")
             continue
-        dur = (distance(s.duration_value, unit_system) if s.duration_type == "distance"
-               else f"{s.duration_value / 60:g} min" if s.duration_type == "time" else "open")
+        if s.duration_type == "distance":
+            dur = distance(s.duration_value, unit_system)
+        elif s.duration_type == "time":
+            dur = duration(s.duration_value) if unit_system == "imperial" else f"{s.duration_value / 60:g} min"
+        else:
+            dur = "open"
         tgt = f" @ {pace(s.pace_slow, unit_system)}-{pace(s.pace_fast, unit_system)} ({s.zone})" if s.pace_slow and s.pace_fast else ""
         if s.hr_low and s.hr_high:
             tgt += f" HR {s.hr_low}-{s.hr_high}"

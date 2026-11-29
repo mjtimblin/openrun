@@ -113,3 +113,101 @@ test('Activities totals and race pace tooltips use the selected units', () => {
     assert.equal(context.exports.label('2', []), `${label} 2`)
   }
 })
+
+
+test('workout step rows and profile legends use imperial time symbols', () => {
+  units.setUnitSystem('imperial')
+  const context = vm.createContext({
+    React, exports: {}, ...units, t, useState: () => [null, () => {}],
+    KIND: {}, ZONE_LABEL: {}, HEIGHT: [0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1],
+    zoneLevel: () => 2, zoneVar: () => '#000', levelLabel: () => 'Easy',
+  })
+  vm.runInContext(compile(declaration(ast('components/WorkoutDetail.tsx'), 'dur')), context)
+  assert.equal(context.dur({ duration_type: 'time', duration_value: 30 }), '30 s')
+  assert.equal(context.dur({ duration_type: 'time', duration_value: 90 }), '1 min 30 s')
+  const file = ast('components/StepProfile.tsx')
+  vm.runInContext(compile(['stepSeconds', 'flatten', 'zoneMinutes', 'StepProfile'].map((name) => declaration(file, name)).join('\n')), context)
+  const html = renderToStaticMarkup(context.exports.default({ steps: [{ kind: 'run', duration_type: 'time', duration_value: 3900 }] }))
+  assert.match(html, /1 h 05 min/)
+  assert.match(html, /65 min/)
+  assert.doesNotMatch(html, /[′″]/)
+  units.setUnitSystem('metric')
+  assert.equal(context.dur({ duration_type: 'time', duration_value: 30 }), '30″')
+})
+
+
+test('Today and race strategy temperatures and dew points follow account units', () => {
+  const weather = { available: true, temp: 20, dew: 10, hour: 8, sum_f: 118 }
+  const context = vm.createContext({
+    React, exports: {}, ...units, t, useApi: () => ({ data: weather }),
+    Icon: noop, Banner: ({ children }) => React.createElement('div', null, children),
+    w: weather, st: { heat_pct: 0 },
+  })
+  vm.runInContext(compile(declaration(ast('pages/TodayPage.tsx'), 'WeatherChip')), context)
+  const race = ast('components/RaceStrategy.tsx')
+  let chip
+  const visit = (node) => {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(race) === 'span' && node.getText(race).includes('fmtTemperature(w.temp)')) chip = node
+    ts.forEachChild(node, visit)
+  }
+  visit(race)
+  assert.ok(chip, 'actual race strategy weather chip')
+  vm.runInContext(compile(`function RaceWeather() { return (${chip.getText(race)}) }`), context)
+  for (const mode of ['imperial', 'metric']) {
+    units.setUnitSystem(mode)
+    const today = renderToStaticMarkup(context.WeatherChip({ date: '2030-01-01', w: { sport: 'running' } }))
+    const strategy = renderToStaticMarkup(context.RaceWeather())
+    for (const html of [today, strategy]) {
+      assert.ok(html.includes(mode === 'imperial' ? '68 °F' : '20 °C'), html)
+      assert.ok(html.includes(mode === 'imperial' ? '50 °F' : '10 °C'), html)
+      if (mode === 'imperial') assert.ok(!html.includes('°C'), html)
+    }
+  }
+  assert.equal(weather.temp, 20)
+  assert.equal(weather.dew, 10)
+})
+
+
+test('Today workout summaries and step distances have no more than two decimals', () => {
+  const file = ast('components/WorkoutDetail.tsx')
+  const context = vm.createContext({ React, exports: {}, ...units, t })
+  vm.runInContext(compile(declaration(file, 'WorkoutMeta') + '\n' + declaration(file, 'dur')), context)
+  const workout = { sport: 'running', distance_km: 12.3456789, duration_min: 60 }
+  for (const mode of ['metric', 'imperial']) {
+    units.setUnitSystem(mode)
+    const html = renderToStaticMarkup(context.exports.WorkoutMeta({ w: workout }))
+    assert.ok(html.includes(mode === 'imperial' ? '7.67 mi' : '12.35 km'), html)
+    assert.equal(context.dur({ duration_type: 'distance', duration_value: 201.168 }), mode === 'imperial' ? '0.13 mi' : '0.2 km')
+  }
+  assert.equal(workout.distance_km, 12.3456789)
+})
+
+test('rounded race presets and plan defaults save their exact canonical distances', async () => {
+  const locals = (file, name, variables) => {
+    const fn = file.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name)
+    return fn.body.statements.filter(ts.isVariableStatement).filter((n) => n.declarationList.declarations.some((d) => variables.includes(d.name.getText(file)))).map((n) => n.getText(file)).join('\n')
+  }
+  let submitted
+  const context = vm.createContext({
+    ...units, presetKm: null, form: { name: 'Half', date: '2027-01-01' }, sel: null,
+    setBusy: noop, setErr: noop, onAdded: noop,
+    api: { post: async (_url, body) => { submitted = body; return body } },
+  })
+  context.setPresetKm = (n) => { context.presetKm = n }
+  context.setForm = (fn) => { context.form = fn(context.form) }
+  units.setUnitSystem('imperial')
+  vm.runInContext(compile(locals(ast('pages/RacesPage.tsx'), 'AddRaceSheet', ['selectDistance', 'save'])), context)
+  await vm.runInContext('selectDistance(21.0975); save()', context)
+  assert.equal(context.form.km, '13.11')
+  assert.equal(submitted.distance_m, 21097.5)
+  context.presetKm = null
+  context.form.km = '0.125'
+  await vm.runInContext('save()', context)
+  assert.equal(submitted.distance_m, 201.168)
+
+  const plan = vm.createContext({ ...units, f: { current_weekly_km: 21.0975 }, distanceEdits: {}, num: Number })
+  vm.runInContext(compile(locals(ast('pages/PlanPage.tsx'), 'PlanForm', ['shownDistance', 'savedDistance'])), plan)
+  assert.equal(vm.runInContext("shownDistance('current_weekly_km')", plan), '13.11')
+  assert.equal(vm.runInContext("savedDistance('current_weekly_km')", plan), 21.0975)
+  units.setUnitSystem('metric')
+})

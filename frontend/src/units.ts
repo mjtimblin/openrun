@@ -16,7 +16,9 @@ export const canonicalKm = (value: number) => distanceMeters(value) / 1000
 export const elevationValue = (meters: number) => current === 'imperial' ? meters / 0.3048 : meters
 export const weightValue = (kg: number) => current === 'imperial' ? kg / LB_KG : kg
 export const weightKg = (value: number) => current === 'imperial' ? value * LB_KG : value
-export const fmtDistance = (meters?: number | null, precision = 4) => meters == null || !Number.isFinite(meters) ? '–' : `${+distanceValue(meters).toFixed(precision)} ${distanceUnit()}`
+// Presentation only: never round canonical values or editable user input.
+export const fmtDistanceValue = (value: number, precision = 2) => Number.isFinite(value) ? String(+value.toFixed(Math.max(0, Math.min(2, precision)))) : '–'
+export const fmtDistance = (meters?: number | null, precision = 2) => meters == null || !Number.isFinite(meters) ? '–' : `${fmtDistanceValue(distanceValue(meters), precision)} ${distanceUnit()}`
 export const fmtElevation = (meters?: number | null) => meters == null || !Number.isFinite(meters) ? '–' : `${Math.round(elevationValue(meters))} ${elevationUnit()}`
 export const fmtWeight = (kg?: number | null) => kg == null || !Number.isFinite(kg) ? '–' : `${+weightValue(kg).toFixed(1)} ${weightUnit()}`
 export const fmtSpeed = (kmh: number) => `${+(current === 'imperial' ? kmh / 1.609344 : kmh).toFixed(1)} ${current === 'imperial' ? 'mph' : 'km/h'}`
@@ -28,3 +30,18 @@ export const fmtPace = (s?: number | null) => {
 export const fmtPaceRange = (slow: number, fast: number) => `${fmtPace(slow)}–${fmtPace(fast)} ${paceUnit()}`
 
 export const fmtSmallLength = (cm: number) => `${+(current === 'imperial' ? cm / 2.54 : cm).toFixed(1)} ${current === 'imperial' ? 'in' : 'cm'}`
+
+export const minuteSymbol = () => current === 'imperial' ? ' min' : '′'
+export const fmtDur = (minutes: number) => {
+  const m = Math.round(minutes)
+  return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}${minuteSymbol()}` : `${m}${minuteSymbol()}`
+}
+export const fmtStepDuration = (seconds: number) => {
+  if (current !== 'imperial') return seconds >= 60 ? `${+(seconds / 60).toFixed(1)}′` : `${seconds}″`
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = +(seconds % 60).toFixed(1)
+  return [h ? `${h} h` : '', m ? `${m} min` : '', s || (!h && !m) ? `${s} s` : ''].filter(Boolean).join(' ')
+}
+
+export const temperatureUnit = () => current === 'imperial' ? '°F' : '°C'
+export const temperatureValue = (celsius: number) => current === 'imperial' ? celsius * 9 / 5 + 32 : celsius
+export const fmtTemperature = (celsius?: number | null) => celsius == null || !Number.isFinite(celsius) ? '–' : `${Math.round(temperatureValue(celsius))} ${temperatureUnit()}`

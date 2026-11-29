@@ -1,4 +1,4 @@
-import { distanceUnit, paceUnit, distanceValue, fmtElevation, fmtSpeed, fmtDistance, distanceMeters } from '../units'
+import { fmtDistanceValue, distanceUnit, paceUnit, distanceValue, fmtElevation, fmtSpeed, fmtDistance, distanceMeters, fmtTemperature } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmtDate, fmtPace, fmtTime, type Race } from '../api'
@@ -115,7 +115,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
   if (err && !st) return <div className="stack"><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('Races')}</button><Banner tone="bad">{err}</Banner></div>
   if (!st) return <div className="stack"><Skeleton h={120} /><Skeleton h={220} /><Skeleton h={300} /></div>
 
-  const profile = st.course.profile.map(([d, e]) => ({ km: +distanceValue(d).toFixed(3), ele: e }))
+  const profile = st.course.profile.map(([d, e]) => ({ km: distanceValue(d), ele: e }))
   const paceData = st.segments.map((k) => ({ ...k, label: `${k.segment}`, fast: Math.max(...st.segments.map((x) => x.pace_s)) + 12 - k.pace_s }))
   const paces = st.segments.map((k) => k.pace_s)
   const lo = Math.min(...paces), hi = Math.max(...paces)
@@ -137,7 +137,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
         <div className="row small" style={{ marginTop: 12 }}>
           {st.prediction.flat_s && <span className="chip">{t('On the flat you would run {time}', { time: fmtTime(st.prediction.flat_s) })} (VDOT {st.prediction.vdot})</span>}
           {st.course.factor > 1.005 && <span className="chip">{t('Course +{pct}% vs flat', { pct: ((st.course.factor - 1) * 100).toFixed(1) })}</span>}
-          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{Math.round(w.temp)} °C · {t('dew point')} {Math.round(w.dew)} °C{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${fmtSpeed(w.wind_kmh)}` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
+          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{fmtTemperature(w.temp)} · {t('dew point')} {fmtTemperature(w.dew)}{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${fmtSpeed(w.wind_kmh)}` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
             : <span className="chip">{t('Weather forecast available 16 days before')}</span>}
         </div>
       </div>
@@ -165,10 +165,10 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             onMouseMove={(e) => { const i = (e as { activeTooltipIndex?: number }).activeTooltipIndex; setHover(i != null && coords ? Math.round((i / Math.max(1, profile.length - 1)) * (coords.length - 1)) : null) }}
             onMouseLeave={() => setHover(null)}>
             <defs><linearGradient id="eleFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={c.accent} stopOpacity={0.35} /><stop offset="100%" stopColor={c.accent} stopOpacity={0.04} /></linearGradient></defs>
-            <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickCount={6} />
+            <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickFormatter={(v) => fmtDistanceValue(Number(v))} tickCount={6} />
             <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => fmtElevation(v)}
               domain={[(min: number) => Math.max(0, Math.floor((min - 15) / 10) * 10), (max: number) => Math.ceil((max + 10) / 10) * 10]} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
             <Area dataKey="ele" stroke={c.accent} strokeWidth={2} fill="url(#eleFill)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>
@@ -179,7 +179,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: c.border, opacity: 0.4 }}
               formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}${paceUnit()}`, t('Pace')]} labelFormatter={(l, p) => {
                 const k = p?.[0]?.payload as Km | undefined
-                return k ? `${distanceUnit()} ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `${distanceUnit()} ${l}`
+                return k ? `${distanceUnit()} ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `${distanceUnit()} ${fmtDistanceValue(Number(l))}`
               }} />
             <Bar dataKey="fast" radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {paceData.map((k) => <Cell key={k.segment} fill={k.terrain === 'subida' ? c.up : k.terrain === 'bajada' ? c.down : c.flat} />)}
