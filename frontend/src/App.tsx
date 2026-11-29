@@ -1,3 +1,4 @@
+import { setUnitSystem, type UnitSystem } from './units'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Plan } from './api'
 import CoachPage from './pages/CoachPage'
@@ -185,17 +186,25 @@ export default function App() {
   const [tick, setTick] = useState(0) // bumps after sync so pages refetch
   const [needPin, setNeedPin] = useState(() => !!inviteFromHash() || !!resetFromHash())
   const [me, setMe] = useState<Me | null>(null)
+  const [unitsReady, setUnitsReady] = useState(false)
+  const [units, setUnits] = useState<UnitSystem>('metric')
   const [onb, setOnb] = useState<OnbState | null>(null)
   const loadMe = useCallback(() => {
+    setUnitsReady(false)
+    setUnitSystem('metric'); setUnits('metric')
+    setPlan(undefined); setOnb(null)
     api.get<{ authed: boolean; user: Me | null }>('/api/auth').then((r) => {
       setMe(r.user)
+      setUnitsReady(false)
+      setUnitSystem('metric'); setUnits('metric')
+      if (r.authed) api.get<{ unit_system: UnitSystem }>('/api/settings').then((st) => { setUnitSystem(st.unit_system); setUnits(st.unit_system); setUnitsReady(true) }).catch(() => setUnitsReady(true))
       if (!r.authed) setNeedPin(true)
       // the account's language wins (same on every device); a new account takes this browser's
       if (r.user?.lang && r.user.lang !== getLang()) setLang(r.user.lang)
       else if (r.user && !r.user.lang) api.put('/api/account', { lang: getLang() }).catch(() => {})
     }).catch(() => {})
   }, [])
-  useEffect(() => { loadMe() }, [loadMe])
+  useEffect(() => { queueMicrotask(loadMe) }, [loadMe])
   useEffect(() => { if (me) api.get<OnbState>('/api/onboarding').then(setOnb).catch(() => {}) }, [me])
   // one-minute tour: once per account (after the welcome steps), and again from Settings
   const [tour, setTour] = useState(false)
@@ -228,7 +237,7 @@ export default function App() {
     api.get<Plan | null>('/api/plan').then((p) => { setPlan(p); setErr(null) }).catch((e) => setErr(e.message))
   }, [])
   const loadStatus = useCallback(() => { api.get<GStatus>('/api/garmin/status').then(setGst).catch(() => {}) }, [])
-  useEffect(() => { reload(); loadStatus() }, [reload, loadStatus])
+  useEffect(() => { if (unitsReady) { reload(); loadStatus() } }, [reload, loadStatus, unitsReady, units])
   useEffect(() => {
     // the daily routine syncs in the background: keep the sync chip fresh
     const id = window.setInterval(loadStatus, 5 * 60000)
@@ -245,6 +254,7 @@ export default function App() {
   const synced = () => { reload(); loadStatus(); setTick((x) => x + 1) }
 
   if (needPin) return <AuthScreen onOk={() => { setNeedPin(false); loadMe(); synced() }} />
+  if (!unitsReady) return null
   return (
     <div className="shell">
       <nav className="sidebar" aria-label={t('Main')}>
@@ -267,7 +277,7 @@ export default function App() {
             <a href="#ajustes" className="btn btn-ghost btn-icon mobile-only" aria-label={t('Settings')}><Icon name="user" /></a>
           </div>
         </header>
-        <main className="main" key={tick}>
+        <main className="main" key={`${me?.id}:${units}:${tick}`}>
           {me?.is_demo && <Banner tone="info">{t('Demo account with sample data. Garmin, the AI coach and account changes are off; anything you change is reset every day.')}</Banner>}
           {err && !needPin && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
           {tab === 'hoy' && (onb?.needed && plan === null
@@ -278,7 +288,7 @@ export default function App() {
           {tab === 'carreras' && <RacesPage plan={plan ?? null} reload={reload} />}
           {tab === 'progreso' && <ProgressPage />}
           {tab === 'coach' && <CoachPage onChange={reload} />}
-          {tab === 'ajustes' && <SettingsPage onChange={synced} me={me} onMe={loadMe} />}
+          {tab === 'ajustes' && <SettingsPage onChange={synced} me={me} onMe={loadMe} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} />}
         </main>
       </div>
       {tour && <Tour onClose={closeTour} />}

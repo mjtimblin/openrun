@@ -1,3 +1,4 @@
+import { distanceUnit, inputKm, fmtDistance } from '../units'
 import { useState } from 'react'
 import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
@@ -108,7 +109,7 @@ function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map
             aria-label={`${fmtDate(d, { weekday: 'long', day: 'numeric' })}: ${ws.map((w) => w.title).join(', ') || t('rest')}`}>
             <span className="dname">{dn}</span>
             <span className="dnum">{+d.slice(8)}</span>
-            <span className="dkm num">{runs.length ? `${Math.round(runs.reduce((a, w) => a + (w.distance_km || 0), 0))} km` : ws.length ? t('Gym') : ''}</span>
+            <span className="dkm num">{runs.length ? fmtDistance(runs.reduce((a, w) => a + (w.distance_km || 0), 0) * 1000, 1) : ws.length ? t('Gym') : ''}</span>
             <span className="bars">
               {ws.map((w) => <span key={w.id} className={w.extra ? 'extra' : ''} style={{ ['--zc' as string]: zoneVar(workoutLevel(w)) }} />)}
             </span>
@@ -141,7 +142,7 @@ function WeeklyReviewCard() {
         }}><Icon name="refresh" size={16} className={busy ? 'spin' : ''} /></button>
       </div>
       <div className="mini-stats" style={{ marginTop: 10 }}>
-        <div><span className="micro">Km</span><b>{f.km}{f.km_plan ? <small> / {f.km_plan}</small> : null}</b></div>
+        <div><span className="micro">{distanceUnit()}</span><b>{+inputKm(f.km).toFixed(1)}{f.km_plan ? <small> / {+inputKm(f.km_plan).toFixed(1)}</small> : null}</b></div>
         <div><span className="micro">{t('Sessions')}</span><b>{f.sesiones_plan ? `${f.hechas}/${f.sesiones_plan}` : f.carreras}</b></div>
         <div title={t('Fitness built over the last 6 weeks (CTL)')}><span className="micro">{t('Fitness')}</span><b>{f.carga.ctl_cambio == null ? '–' : f.carga.ctl_cambio > 0.5 ? t('↑ improving') : f.carga.ctl_cambio < -0.5 ? t('↓ dropping') : t('→ stable')}</b></div>
         <div title={t('Last 7 days compared with your usual 4 weeks (ACWR {v})', { v: f.carga.acwr ?? '–' })}><span className="micro">{t('Load vs usual')}</span><b>{f.carga.acwr == null ? '–' : f.carga.acwr > 1.3 ? t('High') : f.carga.acwr >= 0.8 ? t('Normal') : t('Low')}</b></div>
@@ -159,7 +160,7 @@ function RaceSoonCard({ r }: { r: Race }) {
         <div style={{ minWidth: 0 }}>
           <div className="micro">{r.days_to_go === 0 ? t('Race day!') : r.days_to_go === 1 ? t('Tomorrow') : t('In {n} days', { n: r.days_to_go })}</div>
           <div style={{ fontWeight: 700, fontSize: 18, marginTop: 4 }}>🏁 {r.name}</div>
-          <div className="small muted">{r.strategy_target_s ? `${t('Goal')} ${fmtTime(r.strategy_target_s)} · ` : ''}{t('Pace per km, elevation, weather and fuelling')}</div>
+          <div className="small muted">{r.strategy_target_s ? `${t('Goal')} ${fmtTime(r.strategy_target_s)} · ` : ''}{t('Pace, elevation, weather and fuelling')}</div>
         </div>
         <span className="btn btn-primary btn-sm" style={{ flex: 'none' }}>{t('Strategy')}<Icon name="chevronRight" size={16} /></span>
       </div>
@@ -244,7 +245,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
               <div className="card">
                 <div className="card-head">
                   <span className="micro">{weekNow ? t('This week') : t('Week 1 of the plan')}</span>
-                  {focusWeek && <span className="small muted num">{focusWeek.done_km} / {focusWeek.planned_km} km</span>}
+                  {focusWeek && <span className="small muted num">{+inputKm(focusWeek.done_km).toFixed(1)} / {fmtDistance(focusWeek.planned_km * 1000, 1)}</span>}
                 </div>
                 <WeekStrip monday={monday} byDate={byDate} sel={selDay} onSel={setSel} />
               </div>

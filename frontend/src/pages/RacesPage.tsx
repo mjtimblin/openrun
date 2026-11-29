@@ -1,3 +1,4 @@
+import { distanceUnit, distanceMeters, inputKm, fmtDistance } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, fmtKm, fmtTime, iso, useApi, type Plan, type Race } from '../api'
 import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
@@ -10,11 +11,11 @@ type CalEvent = { external_id: string; url: string; date: string | null; time: s
 type AddResult = Race & { changes: string[]; recovery_days?: number; suggestion?: string | null }
 type Prio = 'A' | 'B' | 'C'
 
-const PRIO_HELP: Record<Prio, string> = {
+const prioHelp = (): Record<Prio, string> => ({
   A: t('Main goal: the plan is periodised and tapered towards it.'),
-  B: t('Tune-up: 3-day mini-taper and recovery (~1 easy day per 3 km).'),
+  B: t('Tune-up: 3-day mini-taper and recovery (~1 easy day per {distance}).', { distance: fmtDistance(3000) }),
   C: t('Training race: no taper, counts as a quality session; only the next day easy.'),
-}
+})
 const goalFor = (m?: number | null) => (!m ? '10k' : m < 7500 ? '5k' : m < 15000 ? '10k' : m < 30000 ? 'half' : 'marathon')
 
 function DateBox({ d }: { d: string }) {
@@ -44,7 +45,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     try {
       const e = await api.get<CalEvent>(`/api/race-calendar/${it.external_id.split(':')[1]}`)
       setEv(e)
-      setForm((f) => ({ ...f, km: e.distances_km[0] ? String(e.distances_km[0]) : '', location: e.location ?? '' }))
+      setForm((f) => ({ ...f, km: e.distances_km[0] ? String(inputKm(e.distances_km[0])) : '', location: e.location ?? '' }))
     } catch (e) { setErr((e as Error).message) }
   }
   const save = async () => {
@@ -52,7 +53,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     setErr(null)
     try {
       const r = await api.post<AddResult>('/api/races', {
-        name: form.name, date: form.date, distance_m: form.km ? Math.round(+form.km * 1000) : undefined, priority: form.priority,
+        name: form.name, date: form.date, distance_m: form.km ? distanceMeters(+form.km) : undefined, priority: form.priority,
         location: form.location || undefined, goal_time: form.goal_time || undefined,
         ...(sel ? { url: sel.url, source: 'orycron', external_id: sel.external_id } : { source: 'manual' }),
       })
@@ -98,21 +99,21 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
           <div className="form-grid">
             <label className="field">{t('Name')}<input value={form.name} onChange={(e) => set('name', e.target.value)} /></label>
             <label className="field">{t('Date')}<input type="date" value={form.date} min={iso(new Date())} onChange={(e) => set('date', e.target.value)} /></label>
-            <label className="field">{t('Distance (km)')}
-              <input type="number" step="0.001" inputMode="decimal" value={form.km} onChange={(e) => set('km', e.target.value)} />
+            <label className="field">{t('Distance ({unit})', { unit: distanceUnit() })}
+              <input type="number" step="any" inputMode="decimal" value={form.km} onChange={(e) => set('km', e.target.value)} />
             </label>
             <label className="field">{t('Goal (optional)')}<input placeholder="45:00" value={form.goal_time} onChange={(e) => set('goal_time', e.target.value)} /></label>
           </div>
           {ev && ev.distances_km.length > 1 && (
             <div className="row" style={{ marginTop: 10 }}>
               <span className="small muted">{t('Distances')}:</span>
-              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${+form.km === k ? 'btn-primary' : ''}`} onClick={() => set('km', String(k))}>{k} km</button>)}
+              {ev.distances_km.map((k) => <button key={k} className={`btn btn-sm ${+form.km === inputKm(k) ? 'btn-primary' : ''}`} onClick={() => set('km', String(inputKm(k)))}>{fmtDistance(k * 1000)}</button>)}
             </div>
           )}
           <div style={{ marginTop: 14 }}>
             <div className="field" style={{ marginBottom: 6 }}>{t('Priority')}</div>
             <Segmented label={t('Priority')} value={form.priority} onChange={(v) => set('priority', v)} options={[['A', t('A · Goal')], ['B', t('B · Tune-up')], ['C', t('C · Training')]]} />
-            <p className="small muted" style={{ marginTop: 6 }}>{PRIO_HELP[form.priority]}</p>
+            <p className="small muted" style={{ marginTop: 6 }}>{prioHelp()[form.priority]}</p>
           </div>
           {err && <Banner tone="bad">{err}</Banner>}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
@@ -151,10 +152,10 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
       </div>
       {!past && (
         <>
-          <button className="btn btn-primary btn-block" style={{ marginBottom: 14 }} onClick={() => onStrategy(r)}><Icon name="zap" />{t('Race strategy: pace per km')}</button>
+          <button className="btn btn-primary btn-block" style={{ marginBottom: 14 }} onClick={() => onStrategy(r)}><Icon name="zap" />{t('Race strategy: pace per segment')}</button>
           <div className="field" style={{ marginBottom: 6 }}>{t('Priority')}</div>
           <Segmented label={t('Priority')} value={r.priority} onChange={(v) => update({ priority: v })} options={[['A', t('A · Goal')], ['B', t('B · Tune-up')], ['C', t('C · Training')]]} />
-          <p className="small muted" style={{ marginTop: 6 }}>{PRIO_HELP[r.priority]}</p>
+          <p className="small muted" style={{ marginTop: 6 }}>{prioHelp()[r.priority]}</p>
           {r.priority === 'A' && <button className="btn" onClick={() => onPlan(r)}><Icon name="calendar" />{t('Create a plan for this race')}</button>}
         </>
       )}

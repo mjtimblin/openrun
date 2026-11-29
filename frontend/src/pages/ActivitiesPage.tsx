@@ -1,3 +1,4 @@
+import { paceUnit, fmtDistance, fmtElevation } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, fmtPace, fmtTime, garminActivityUrl, useApi, VERDICT } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
@@ -43,10 +44,10 @@ function UploadActivity({ onDone }: { onDone: (msg: string) => void }) {
 export function ActFacts({ a }: { a: Act }) {
   const run = isRun(a)
   const parts: React.ReactNode[] = []
-  if (a.distance_m) parts.push(<span key="d"><b>{(a.distance_m / 1000).toFixed(2)}</b> km</span>)
+  if (a.distance_m) parts.push(<span key="d"><b>{fmtDistance(a.distance_m, 2)}</b></span>)
   parts.push(<span key="t">{fmtTime(a.duration_s)}</span>)
-  if (run && a.pace_s_km) parts.push(<span key="p">{fmtPace(a.pace_s_km)} /km</span>)
-  if (run && a.elevation_gain) parts.push(<span key="e" title={t('Elevation gain')}>↑ {Math.round(a.elevation_gain)} m</span>)
+  if (run && a.pace_s_km) parts.push(<span key="p">{fmtPace(a.pace_s_km)} {paceUnit()}</span>)
+  if (run && a.elevation_gain) parts.push(<span key="e" title={t('Elevation gain')}>↑ {fmtElevation(a.elevation_gain)}</span>)
   if (a.avg_hr) parts.push(<span key="h" title={t('Average heart rate')}><Icon name="heart" size={12} /> {Math.round(a.avg_hr)}</span>)
   return <div className="meta num act-facts">{parts}</div>
 }
@@ -77,7 +78,7 @@ export default function ActivitiesPage() {
           {list.length > 0 && (
             <div className="mini-stats">
               <div><span className="micro">{t('Activities')}</span><b>{list.length}</b></div>
-              {runs.length > 0 && <div><span className="micro">{t('Distance')}</span><b>{Math.round(km)} <small>km</small></b></div>}
+              {runs.length > 0 && <div><span className="micro">{t('Distance')}</span><b>{fmtDistance(km * 1000, 1)}</b></div>}
               <div><span className="micro">{t('Time')}</span><b>{Math.round(secs / 3600)} <small>h</small></b></div>
               {climb > 0 && <div><span className="micro">{t('Elevation gain')}</span><b>{Math.round(climb).toLocaleString()} <small>m</small></b></div>}
             </div>

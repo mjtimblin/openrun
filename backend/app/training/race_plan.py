@@ -21,6 +21,7 @@ import math
 import xml.etree.ElementTree as ET
 
 from ..i18n import N_, _
+from ..units import MILE_M
 
 # ---------------------------------------------------------------- course profiles
 
@@ -213,43 +214,60 @@ def gain_loss(profile: list[list[float]]) -> tuple[float, float]:
 START_EASE = {0: 0.02, 1: 0.008}  # km index -> extra % slower (crowded start, avoid the fast-start penalty)
 
 
-def pace_plan(profile: list[list[float]], target_s: float, notes: dict | None = None) -> dict:
-    """Per-km splits for an even-effort race finishing in target_s on this profile."""
+def pace_plan(profile: list[list[float]], target_s: float, notes: dict | None = None, *, segment_m: float = 1000.) -> dict:
+    """Same exact course/effort model, reaggregated at real kilometre AND native boundaries."""
     distance = profile[-1][0]
-    segs = []
-    for (d0, e0), (d1, e1) in zip(profile, profile[1:]):
-        L = d1 - d0
-        if L <= 0:
+    pieces = []
+    for (a, ea), (b, eb) in zip(profile, profile[1:]):
+        if b <= a:
             continue
-        g = (e1 - e0) / L
-        km = int((d0 + 1e-6) // 1000)
-        segs.append((d0, d1, L, g, effort_factor(g) * (1 + START_EASE.get(km, 0.0))))
-    k = target_s / sum(L * w for _, _, L, _, w in segs)
-    kms: dict[int, dict] = {}
-    for d0, _d1, L, g, w in segs:
-        km = int((d0 + 1e-6) // 1000)
-        r = kms.setdefault(km, {"km": km + 1, "from_m": km * 1000, "to_m": min((km + 1) * 1000, distance), "time": 0.0,
-                                "up": 0.0, "down": 0.0, "max_grade": 0.0})
-        r["time"] += L * w * k
-        r["up"] += max(0.0, g * L)
-        r["down"] += max(0.0, -g * L)
-        r["max_grade"] = max(r["max_grade"], g * 100, key=abs)
-    out = []
-    cum = 0.0
-    flat_pace = k * 1000  # s/km on the flat at this effort (before start ease)
-    for km in sorted(kms):
-        r = kms[km]
-        length = r["to_m"] - r["from_m"]
-        cum += r["time"]
-        net = r["up"] - r["down"]
-        out.append({"km": r["km"], "distance_m": round(length), "pace_s": round(r["time"] / length * 1000, 1),
-                    "split_s": round(r["time"], 1), "cum_s": round(cum, 1), "gain_m": round(r["up"]), "loss_m": round(r["down"]),
-                    "grade_pct": round(net / length * 100, 1), "max_grade_pct": round(r["max_grade"], 1),
-                    "terrain": "subida" if net / length > 0.012 else "bajada" if net / length < -0.012 else "llano",
-                    "note": _n((notes or {}).get(r["km"]) or (notes or {}).get(str(r["km"])))})
-    half = next((x["cum_s"] for x in out if x["km"] * 1000 >= distance / 2), None)
-    return {"kms": out, "total_s": round(cum), "avg_pace_s": round(cum / distance * 1000, 1), "flat_pace_s": round(flat_pace, 1),
-            "half_s": half, "course_factor": round(course_factor(profile), 4)}
+        grade = (eb - ea) / (b - a)
+        cuts = sorted({a, b, *(x * 1000. for x in range(int(a // 1000) + 1, math.ceil(b / 1000)))})
+        for left, right in zip(cuts, cuts[1:]):
+            weight = effort_factor(grade) * (1 + START_EASE.get(int((left + 1e-6) // 1000), 0.))
+            pieces.append((left, right, grade, weight))
+    k = target_s / sum((b - a) * weight for a, b, _, weight in pieces)
+
+    def aggregate(size):
+        rows = {}
+        for a, b, grade, weight in pieces:
+            cuts = [a]
+            boundary = (math.floor(a / size + 1e-9) + 1) * size
+            while boundary < b - 1e-9:
+                cuts.append(boundary)
+                boundary += size
+            cuts.append(b)
+            for left, right in zip(cuts, cuts[1:]):
+                idx = int(math.floor(left / size + 1e-9))
+                r = rows.setdefault(idx, {"segment": idx + 1, "from_m": idx * size, "to_m": min((idx + 1) * size, distance),
+                                          "time": 0., "up": 0., "down": 0., "max_grade": 0.})
+                length = right - left
+                r["time"] += length * weight * k
+                r["up"] += max(0., grade * length)
+                r["down"] += max(0., -grade * length)
+                r["max_grade"] = max(r["max_grade"], grade * 100, key=abs)
+        out, cum = [], 0.
+        for r in rows.values():
+            length = r["to_m"] - r["from_m"]
+            cum += r["time"]
+            net = r["up"] - r["down"]
+            # Landmark locations stay canonical, even when aggregated into mile rows.
+            landmarks = [{"at_m": (int(n) - 1) * 1000, "note": _n(text)} for n, text in (notes or {}).items()
+                         if r["from_m"] <= (int(n) - 1) * 1000 < r["to_m"]]
+            out.append({"segment": r["segment"], "from_m": r["from_m"], "to_m": r["to_m"], "distance_m": length,
+                        "pace_s": r["time"] / length * 1000, "split_s": r["time"], "cum_s": cum,
+                        "gain_m": r["up"], "loss_m": r["down"], "grade_pct": round(net / length * 100, 1),
+                        "max_grade_pct": round(r["max_grade"], 1), "landmarks": landmarks,
+                        "terrain": "subida" if net / length > .012 else "bajada" if net / length < -.012 else "llano",
+                        "note": " · ".join(x["note"] for x in landmarks) or None})
+        return out
+
+    kms = [{**row, "km": row["segment"]} for row in aggregate(1000.)]
+    segments = aggregate(segment_m)
+    half_s = sum(max(0., min(b, distance / 2) - a) * weight * k for a, b, _, weight in pieces if a < distance / 2)
+    return {"kms": kms, "segments": segments, "segment_unit": "imperial" if segment_m == MILE_M else "metric",
+            "total_s": round(target_s), "avg_pace_s": target_s / distance * 1000, "flat_pace_s": k * 1000,
+            "half_s": half_s, "course_factor": round(course_factor(profile), 4)}
 
 
 TERRAIN = {"subida": N_("uphill"), "bajada": N_("downhill"), "llano": N_("flat")}  # ids stay Spanish (API data)
@@ -292,11 +310,11 @@ def strategy_tips(total_s: float, cf: float, heat_pct: float) -> list[str]:
     return tips
 
 
-def watch_steps(kms: list[dict], tolerance_s: float = 6.0) -> list[dict]:
+def watch_steps(kms: list[dict], tolerance_s: float = 6.0, unit_system: str = "metric") -> list[dict]:
     """Garmin steps: one distance step per km (pace window ±tolerance) — the watch alerts per km."""
     steps = []
     for x in kms:
         steps.append({"kind": "run", "duration_type": "distance", "duration_value": x["distance_m"],
                       "pace_slow": round(x["pace_s"] + tolerance_s, 1), "pace_fast": round(x["pace_s"] - tolerance_s, 1),
-                      "zone": None, "note": f"Km {x['km']}: {x['note'] or _(TERRAIN[x['terrain']])}"[:120]})
+                      "zone": None, "note": f"{'Mi' if unit_system == 'imperial' else 'Km'} {x.get('segment', x.get('km'))}: {x['note'] or _(TERRAIN[x['terrain']])}"[:120]})
     return steps

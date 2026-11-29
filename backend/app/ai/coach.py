@@ -172,7 +172,7 @@ def _strip_heavy(ws: list[dict]) -> list[dict]:
 def run_tool(s: Session, name: str, args: dict) -> Any:
     today = dt.date.today()
     if name == "get_athlete_profile":
-        return S.athlete_profile(s)
+        return {**S.athlete_profile(s), "unit_system": S.get_settings(s)["unit_system"]}
     if name == "update_athlete_profile":
         return S.update_athlete(s, **args)
     if name == "get_plan_overview":
@@ -218,7 +218,7 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
                 "recorrido": {k: st["course"][k] for k in ("name", "approx", "flat", "gain_m", "loss_m", "factor")},
                 "prediccion": {k: fmt_time(v) for k, v in st["prediction"]["modes"].items()}, "tiempo": st["weather"],
                 "km": [f"{k['km']}: {fmt_pace(k['pace_s'])} {k['terrain']}{' — ' + k['note'] if k['note'] else ''}" for k in st["kms"]],
-                "comida": st["fuel"]}
+                "segments": st["segments"], "unit_system": S.get_settings(s)["unit_system"], "avg_pace_s_km": st["avg_pace_s"], "comida": st["fuel"]}
     if name == "search_race_calendar":
         from ..integrations import orycron
         if args.get("external_id"):
@@ -373,6 +373,7 @@ def context_snapshot(s: Session) -> str:
         return [{"id": r["id"], "nombre": r["name"], "fecha": r["date"], "km": round(r["distance_m"] / 1000, 1) if r.get("distance_m") else None,
                  "prioridad": r["priority"]} for r in S.list_races(s) if r["days_to_go"] >= 0]
 
+    snap["unit_system"] = S.get_settings(s)["unit_system"]
     for key, fn in (("atleta", athlete), ("plan", plan), ("proximos_entrenos", next_days), ("readiness", readiness),
                     ("carga", load), ("actividades_14d", activities), ("records", records), ("predicciones", predictions),
                     ("carreras", races)):
@@ -381,7 +382,7 @@ def context_snapshot(s: Session) -> str:
 
 
 def system_prompt(s: Session) -> str:
-    return SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language_name()) + SNAPSHOT_INTRO + context_snapshot(s)
+    return SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language_name()) + f"\nThe athlete prefers {S.get_settings(s)['unit_system']} units. Use miles, feet, pounds and min/mi in prose for imperial, otherwise metric. All tool arguments and numeric data remain canonical metric (m, km, kg, s/km); convert user input before tool calls. Never snap measured, custom or official race distances. Plans and adaptations use their persisted generation policy.\n" + SNAPSHOT_INTRO + context_snapshot(s)
 
 
 # Small free models sometimes leak tokens from other scripts (Hangul, CJK, Cyrillic...) into Spanish text.

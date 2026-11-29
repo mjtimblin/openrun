@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { fmtDistance } from './units'
 import { getLang, locale, t } from './i18n'
 
 export type Step = {
@@ -53,7 +54,7 @@ export type PlanWeek = {
 }
 
 export type PaceRange = { slow: number; fast: number; slow_fmt: string; fast_fmt: string }
-export type Prediction = { seconds: number; time: string; pace: string }
+export type Prediction = { seconds: number; time: string; pace: string; pace_s_km: number }
 
 export type Plan = {
   id: number
@@ -117,11 +118,7 @@ export const api = {
   del: <T,>(u: string) => req<T>('DELETE', u),
 }
 
-export const fmtPace = (s?: number | null) => {
-  if (!s) return ''
-  const r = Math.round(s)
-  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`
-}
+export { fmtPace } from './units'
 
 export const ZONE_LABEL: Record<string, string> = {
   recovery: t('Recovery'), easy: t('Easy'), long: t('Long'), marathon: t('Marathon'), half: t('Half'),
@@ -194,7 +191,7 @@ export const fmtTime = (s?: number | null) => {
   const r = Math.round(s), h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), sec = r % 60
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
 }
-export const fmtKm = (m?: number | null) => (m ? `${+(m / 1000).toFixed(m % 1000 ? 1 : 0)} km` : '')
+export const fmtKm = (m?: number | null) => m == null ? '' : fmtDistance(m)
 
 export type LapRow = {
   i: number; type: string; step: number | null; distance_m: number; duration_s: number; pace: number | null

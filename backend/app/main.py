@@ -6,7 +6,7 @@ import re
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -501,6 +501,7 @@ def network_info(request: Request):
 
 
 class SettingsIn(BaseModel):
+    unit_system: Literal["metric", "imperial"] = "metric"
     auto_sync: bool | None = None
     sync_time: str | None = None
     auto_adapt: bool | None = None
@@ -623,7 +624,7 @@ def activity_analysis(aid: int, refresh: bool = False, s: Session = DB):
     if not act:
         raise HTTPException(404)
     if act.data.get("analysis") and not refresh:
-        return act.data["analysis"]
+        return S.present_analysis(s, act.data["analysis"])
     try:
         res = S.analyze_activity(s, act)
     except Exception as e:  # noqa: BLE001

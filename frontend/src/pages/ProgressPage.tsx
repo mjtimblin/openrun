@@ -1,3 +1,5 @@
+import { fmtPace } from '../units'
+import { paceUnit } from '../units'
 import { useEffect, useState } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, daysBetween, DIST_LABEL, fmtDate, garminActivityUrl, iso, useApi, VERDICT } from '../api'
@@ -5,9 +7,9 @@ import { Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
 import { t } from '../i18n'
 
 type Section = 'records' | 'pred' | 'load' | 'health'
-type PR = { time_s: number; time: string; pace: string; date: string; approx: boolean; name?: string; external_id?: string; source?: string }
+type PR = { time_s: number; time: string; pace: string; pace_s_km: number; date: string; approx: boolean; name?: string; external_id?: string; source?: string }
 type Records = { records: Record<'all' | '1y' | '6m' | '1m', Record<string, PR>>; history_since: string | null; n_activities: number }
-type Times = Record<string, { seconds: number; time: string; pace: string }>
+type Times = Record<string, { seconds: number; time: string; pace: string; pace_s_km: number }>
 type Pred = {
   models: Record<string, { label: string; source?: string; vdot?: number; times: Times }>
   consensus: Times; consensus_vdot: number | null; best_effort_vdot: number | null; current_vdot: number | null
@@ -68,7 +70,7 @@ function RecordsView() {
                 <>
                   <div className="grow">
                     <div className="big-time">{r.time}</div>
-                    <div className="meta num">{r.pace} /km · {fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}{r.approx ? ` · ${t('approx.')}` : ''}</div>
+                    <div className="meta num">{fmtPace(r.pace_s_km)} {paceUnit()} · {fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}{r.approx ? ` · ${t('approx.')}` : ''}</div>
                   </div>
                   <div className="right row" style={{ flexWrap: 'nowrap' }}>
                     {daysBetween(r.date, today) <= 30 && <span className="chip chip-accent">{t('NEW')}</span>}
@@ -115,7 +117,7 @@ function PredictionsView() {
             <div key={k} className="list-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
               <div className="row spread">
                 <b>{DIST_LABEL[k]}</b>
-                <span><b className="big-time">{data.consensus[k]?.time ?? '–'}</b> <span className="small muted">{data.consensus[k]?.pace}/km</span></span>
+                <span><b className="big-time">{data.consensus[k]?.time ?? '–'}</b> <span className="small muted">{fmtPace(data.consensus[k]?.pace_s_km)}{paceUnit()}</span></span>
               </div>
               <div className="small muted num">{models.map((m) => `${data.models[m].label} ${data.models[m].times[k]?.time ?? '–'}`).join(' · ')}</div>
             </div>
@@ -128,7 +130,7 @@ function PredictionsView() {
               {PRED_KEYS.map((k) => (
                 <tr key={k}>
                   <td style={{ fontWeight: 600 }}>{DIST_LABEL[k]}</td>
-                  <td className="n"><b className="big-time" style={{ fontSize: 17 }}>{data.consensus[k]?.time ?? '–'}</b><div className="small muted">{data.consensus[k]?.pace}/km</div></td>
+                  <td className="n"><b className="big-time" style={{ fontSize: 17 }}>{data.consensus[k]?.time ?? '–'}</b><div className="small muted">{fmtPace(data.consensus[k]?.pace_s_km)}{paceUnit()}</div></td>
                   {models.map((m) => <td key={m} className="n num">{data.models[m].times[k]?.time ?? '–'}</td>)}
                 </tr>
               ))}

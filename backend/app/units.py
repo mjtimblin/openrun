@@ -1,0 +1,77 @@
+"""Presentation and versioned prescription units. All numbers crossing APIs stay metric."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+MILE_M = 1609.344
+LB_KG = 0.45359237
+FOOT_M = 0.3048
+METRIC_POLICY = "metric-v1"
+IMPERIAL_POLICY = "imperial-v1"
+
+
+def validate_unit_system(value: str) -> str:
+    if value not in ("metric", "imperial"):
+        raise ValueError("unit_system must be metric or imperial")
+    return value
+
+
+def distance(meters: float, units: str = "metric") -> str:
+    if units == "imperial":
+        return f"{meters / MILE_M:.4f}".rstrip("0").rstrip(".") + " mi"
+    return f"{meters / 1000:g} km" if abs(meters) >= 1000 else f"{meters:g} m"
+
+
+def pace(seconds_per_km: float, units: str = "metric") -> str:
+    s = round(seconds_per_km * (MILE_M / 1000 if units == "imperial" else 1))
+    return f"{s // 60}:{s % 60:02d}/{'mi' if units == 'imperial' else 'km'}"
+
+
+def elevation(meters: float, units: str = "metric") -> str:
+    return f"{round(meters / FOOT_M)} ft" if units == "imperial" else f"{meters:g} m"
+
+
+@dataclass(frozen=True)
+class DistancePolicy:
+    version: str = METRIC_POLICY
+
+    def __post_init__(self):
+        if self.version not in (METRIC_POLICY, IMPERIAL_POLICY):
+            raise ValueError(f"Unknown prescription policy: {self.version}")
+
+    @property
+    def imperial(self) -> bool:
+        return self.version == IMPERIAL_POLICY
+
+    @property
+    def units(self) -> str:
+        return "imperial" if self.imperial else "metric"
+
+    def rep(self, meters: float) -> float:
+        """Select native reps BEFORE dose/budget calculations, never measured/race distances.
+
+        Implementation decisions: 300/600/1000/1200 m -> 0.1875/0.375/0.625/0.75 mi;
+        longer reps use quarter-mile increments. Equal-distance recoveries use the same catalog.
+        """
+        if not self.imperial:
+            return meters
+        catalog = {100: .06, 200: .125, 300: .1875, 400: .25, 600: .375,
+                   800: .5, 1000: .625, 1200: .75, 1600: 1}
+        miles = catalog.get(meters)
+        if miles is None:
+            miles = max(.0625, math.floor(meters / MILE_M * 4 + 1e-9) / 4)
+        return miles * MILE_M
+
+    def floor_km(self, km: float, step_km: float = .5) -> float:
+        """Native easy/long/block increments: quarter miles, always DOWN to respect caps.
+
+        Warmups/cooldowns use half/quarter miles via this same rule. Tiny padding uses
+        sixteenth miles; no upward minimum is imposed on an exhausted budget.
+        """
+        step = (.25 if step_km >= .25 else .0625) * MILE_M / 1000 if self.imperial else step_km
+        return max(0, math.floor(km / step + 1e-9) * step)
+
+
+def policy_for(units: str) -> str:
+    return IMPERIAL_POLICY if validate_unit_system(units) == "imperial" else METRIC_POLICY

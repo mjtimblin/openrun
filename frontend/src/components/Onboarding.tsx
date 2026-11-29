@@ -1,3 +1,4 @@
+import { weightUnit, weightValue, weightKg, fmtDistance } from '../units'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { PlanForm } from '../pages/PlanPage'
@@ -12,21 +13,23 @@ const STEPS = [t('About you'), t('Your data'), t('Your goal'), t('Ready')]
 
 function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
   const [a, setA] = useState({ name, sex: 'male', age: '', weight_kg: '', max_hr: '', rest_hr: '' })
+  const [savedWeight, setSavedWeight] = useState<number | null>(null)
+  const [weightEdited, setWeightEdited] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (k: string, v: string) => setA((p) => ({ ...p, [k]: v }))
   const num = (v: string) => (v.trim() === '' ? null : +v)
   useEffect(() => {  // coming back to this step: show what was saved
-    api.get<Record<string, string | number | null>>('/api/athlete').then((x) => setA((p) => ({
+    api.get<Record<string, string | number | null>>('/api/athlete').then((x) => { setSavedWeight(x.weight_kg == null ? null : +x.weight_kg); setA((p) => ({
       ...p, sex: String(x.sex ?? p.sex),
-      ...Object.fromEntries((['age', 'weight_kg', 'max_hr', 'rest_hr'] as const).filter((k) => x[k] != null).map((k) => [k, String(x[k])])),
-    }))).catch(() => {})
+      ...Object.fromEntries((['age', 'weight_kg', 'max_hr', 'rest_hr'] as const).filter((k) => x[k] != null).map((k) => [k, String(k === 'weight_kg' ? +weightValue(+x[k]!).toFixed(2) : x[k])])),
+    })) }).catch(() => {})
   }, [])
   return (
     <form className="stack" onSubmit={async (e) => {
       e.preventDefault()
       setErr(null)
       try {
-        await api.put('/api/athlete', { name: a.name, sex: a.sex, age: num(a.age), weight_kg: num(a.weight_kg), max_hr: num(a.max_hr), rest_hr: num(a.rest_hr) })
+        await api.put('/api/athlete', { name: a.name, sex: a.sex, age: num(a.age), weight_kg: weightEdited ? (num(a.weight_kg) == null ? null : weightKg(+a.weight_kg)) : savedWeight, max_hr: num(a.max_hr), rest_hr: num(a.rest_hr) })
         onNext()
       } catch (e) { setErr((e as Error).message) }
     }}>
@@ -35,7 +38,7 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
         <label className="field">{t('Name')}<input value={a.name} onChange={(e) => set('name', e.target.value)} /></label>
         <label className="field">{t('Sex')}<select value={a.sex} onChange={(e) => set('sex', e.target.value)}><option value="male">{t('Male')}</option><option value="female">{t('Female')}</option></select></label>
         <label className="field">{t('Age')}<input type="number" inputMode="numeric" min={10} max={100} required value={a.age} onChange={(e) => set('age', e.target.value)} /></label>
-        <label className="field">{t('Weight (kg)')}<input type="number" inputMode="decimal" min={30} max={200} value={a.weight_kg} onChange={(e) => set('weight_kg', e.target.value)} /></label>
+        <label className="field">{t('Weight ({unit})', { unit: weightUnit() })}<input type="number" inputMode="decimal" min={weightValue(30)} max={weightValue(200)} step="any" value={a.weight_kg} onChange={(e) => { setWeightEdited(true); set('weight_kg', e.target.value) }} /></label>
         <label className="field">{t('Max HR (optional)')}<input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></label>
         <label className="field">{t('Resting HR (optional)')}<input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></label>
       </div>
@@ -62,7 +65,7 @@ function YourData({ st, refresh, onNext }: { st: OnbState; refresh: () => Promis
       </div>
       {pick === 'garmin' && <GarminCard onChange={refresh} />}
       {pick === 'files' && <HistoryImportCard />}
-      {st.activities > 0 && <Banner tone="ok">{t('{n} activities loaded', { n: st.activities })}{st.weekly_km != null ? ` · ${t('recent average {km} km/week', { km: st.weekly_km })}` : ''}.</Banner>}
+      {st.activities > 0 && <Banner tone="ok">{t('{n} activities loaded', { n: st.activities })}{st.weekly_km != null ? ` · ${t('recent average {distance}/week', { distance: fmtDistance(st.weekly_km * 1000, 1) })}` : ''}.</Banner>}
       <div className="row">
         <button className="btn btn-primary" onClick={() => refresh().then(onNext)}>{st.activities ? t('Continue') : t('Continue without data')}<Icon name="chevronRight" size={16} /></button>
       </div>

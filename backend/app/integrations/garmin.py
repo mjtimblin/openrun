@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Any
 
 from ..i18n import _
-from ..training.vdot import fmt_pace
+from ..training.workouts import present_workout
+from ..units import pace
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ END_CONDITIONS = {"open": (1, "lap.button"), "time": (2, "time"), "distance": (3
 # The range stays in the step's note as a guide. Bump GARMIN_FORMAT when the conversion changes so
 # workouts already on the watch are sent again.
 NO_ALERT_ZONES = {"recovery", "easy", "long"}
-GARMIN_FORMAT = 2
+GARMIN_FORMAT = 3
 
 
 # ---------------------------------------------------------------- workout conversion
@@ -38,13 +39,13 @@ def _speed(pace_s_per_km: float) -> float:
     return round(1000.0 / pace_s_per_km, 4)
 
 
-def _step_to_garmin(step: dict, order: list[int], child_id: int | None) -> dict:
+def _step_to_garmin(step: dict, order: list[int], child_id: int | None, unit_system: str = "metric") -> dict:
     order[0] += 1
     sid, skey = STEP_TYPES[step["kind"]]
     if step["kind"] == "repeat":
         order_here = order[0]
         group_id = order_here
-        children = [_step_to_garmin(s, order, group_id) for s in step["steps"]]
+        children = [_step_to_garmin(s, order, group_id, unit_system) for s in step["steps"]]
         return {
             "type": "RepeatGroupDTO", "stepOrder": order_here, "childStepId": child_id,
             "stepType": {"stepTypeId": sid, "stepTypeKey": skey, "displayOrder": sid},
@@ -60,9 +61,11 @@ def _step_to_garmin(step: dict, order: list[int], child_id: int | None) -> dict:
         "endConditionValue": float(step.get("duration_value") or 0) if cid != 1 else None,
         "description": (step.get("note") or "")[:500] or None,
     }
+    if cid == 3 and unit_system == "imperial":
+        out["preferredEndConditionUnit"] = {"unitKey": "mile", "factor": 160934.4}
     easy = step.get("zone") in NO_ALERT_ZONES
     if easy and step.get("pace_slow") and step.get("pace_fast"):
-        guide = _("Guide pace {fast}-{slow}/km", fast=fmt_pace(step["pace_fast"]), slow=fmt_pace(step["pace_slow"]))
+        guide = _("Guide pace {fast}–{slow}", fast=pace(step["pace_fast"], unit_system), slow=pace(step["pace_slow"], unit_system))
         out["description"] = " · ".join(x for x in (out["description"], guide) if x)[:500]
     if step.get("pace_slow") and step.get("pace_fast") and not easy:
         # Garmin pace targets are speeds in m/s; slower pace = lower limit (targetValueOne)
@@ -81,7 +84,9 @@ def _step_to_garmin(step: dict, order: list[int], child_id: int | None) -> dict:
 def workout_to_garmin(workout: dict) -> dict:
     sport = {"sportTypeId": 1, "sportTypeKey": "running", "displayOrder": 1}
     order = [0]
-    steps = [_step_to_garmin(s, order, None) for s in workout["steps"]]
+    unit_system = workout.get("unit_system", "metric")
+    workout = present_workout(workout, unit_system)
+    steps = [_step_to_garmin(s, order, None, unit_system) for s in workout["steps"]]
     name = workout["title"][:60]
     if workout.get("date"):
         name = f"OR {workout['date'][5:]} {name}"[:60]

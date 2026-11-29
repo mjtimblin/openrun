@@ -1,0 +1,286 @@
+"""Canonical storage, explicit policies and unit-aware boundaries (no live Garmin calls)."""
+import copy
+import datetime as dt
+import json
+import uuid
+
+import pytest
+from sqlmodel import Session
+
+from app import services as S
+from app.db import PlannedWorkout, User, engine, init_db
+from app.integrations.garmin import workout_to_garmin
+from app.tenancy import as_user
+from app.training import adapt
+from app.training import race_plan as RP
+from app.training import workouts as W
+from app.training.plan import PlanRequest, _Ctx, _families, _fit_native, alternatives, generate_plan
+from app.training.vdot import training_paces
+from app.units import IMPERIAL_POLICY, METRIC_POLICY, MILE_M, DistancePolicy, distance, elevation, pace
+
+
+def test_formats_and_catalog():
+    policy = DistancePolicy(IMPERIAL_POLICY)
+    for meters, miles in [(100, .06), (200, .125), (300, .1875), (400, .25), (600, .375),
+                          (800, .5), (1000, .625), (1200, .75), (1600, 1)]:
+        assert policy.rep(meters) == pytest.approx(miles * MILE_M)
+        assert distance(policy.rep(meters), "imperial") == f"{miles:g} mi"
+        assert DistancePolicy().rep(meters) == meters
+    assert pace(300, "imperial") == "8:03/mi"
+    assert pace(300) == "5:00/km"
+    assert elevation(30.48, "imperial") == "100 ft"
+    for cap in [0, .01, .1, .4, 1.1, 5.999999, 20]:
+        assert 0 <= policy.floor_km(cap) <= cap + 1e-9
+    with pytest.raises(ValueError):
+        DistancePolicy("future-policy")
+
+
+def test_every_family_uses_explicit_native_policy_and_recursive_precision():
+    for hills in (True, False):
+        p = training_paces(45, IMPERIAL_POLICY)
+        ctx = _Ctx("half", p, 60, 18, hills, IMPERIAL_POLICY)
+        for family, builders in _families(ctx).items():
+            for variant, build in builders:
+                for dose in (1., .35):
+                    w = build(1, dose)
+                    assert w.prescription_policy == IMPERIAL_POLICY, (family, variant)
+                    wire = json.loads(json.dumps(w.to_dict()))
+                    loaded = W.Workout.from_dict(wire)
+                    assert loaded.distance_km == pytest.approx(w.distance_km, abs=1e-12)
+                    assert loaded.duration_min == pytest.approx(w.duration_min, abs=1e-12)
+                    fitted = _fit_native(w, p, 7.99, ctx)
+                    assert fitted.distance_km <= 7.99 + 1e-9
+                    assert fitted.prescription_policy == IMPERIAL_POLICY
+                    assert "/km" not in W.describe_steps(fitted.steps, unit_system="imperial")
+
+
+def test_exact_reps_reload_export_and_readiness():
+    p = training_paces(45, IMPERIAL_POLICY)
+    for original, expected in [(100, 96.56064), (200, 201.168)]:
+        w = W.repetitions(p, 6, original)
+        wire = json.loads(json.dumps(w.to_dict()))
+        repeat = next(s for s in wire["steps"] if s["kind"] == "repeat")
+        assert repeat["steps"][0]["duration_value"] == pytest.approx(expected, abs=1e-10)
+        assert repeat["steps"][1]["duration_value"] == pytest.approx(expected, abs=1e-10)
+        assert distance(expected, "imperial") in W.present_workout(wire, "imperial")["title"]
+        before = copy.deepcopy(wire)
+        W.present_workout(wire, "imperial")
+        assert wire == before
+        for status in ("amber", "red"):
+            changed, _ = adapt.adjust_for_readiness(wire, status, 45)
+            assert changed["prescription_policy"] == IMPERIAL_POLICY
+            assert changed["distance_km"] < wire["distance_km"]
+        reduced, _ = adapt.adjust_for_readiness(wire, "amber", 45)
+        assert "(reduced)" in W.present_workout(reduced, "imperial")["title"]
+        count = next(s["repeat"] for s in reduced["steps"] if s["kind"] == "repeat")
+        assert f"{count}×" in W.present_workout(reduced, "imperial")["title"]
+        assert adapt.deload_workouts([wire], 45)[0]["prescription_policy"] == IMPERIAL_POLICY
+        assert adapt.repace_workout(wire, 46)["steps"][1]["steps"][0]["duration_value"] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon", "base"])
+@pytest.mark.parametrize("days", [1, 2, 4, 7])
+def test_native_plan_actual_safety_and_official_races(goal, days):
+    cap = 18.19 if days == 2 else 36.09
+    req = PlanRequest(goal=goal, start_date=dt.date(2027, 1, 4), days_per_week=days,
+                      current_weekly_km=cap, max_weekly_km=cap, longest_recent_run_km=8.19,
+                      prescription_policy=IMPERIAL_POLICY, seed=17)
+    result = generate_plan(req)
+    assert result["prescription_policy"] == IMPERIAL_POLICY
+    previous_longs = [8.19]
+    previous_load = cap
+    for week in result["weeks"]:
+        runs = week["workouts"]
+        if week["phase"] != "taper":
+            assert week["low_intensity_pct"] >= 70
+        is_race = any(w["type"] == "race" for w in runs)
+        if not is_race:
+            actual = sum(w["distance_km"] for w in runs)
+            assert actual <= week["target_km"] + 1e-9
+            assert actual <= cap + 1e-9
+            assert week["planned_km"] == pytest.approx(actual)
+            assert all(w["distance_km"] <= max(previous_longs[-4:]) * 1.1 + 1e-9 for w in runs)
+        if not week["is_recovery"] and week["phase"] != "taper":
+            assert week["planned_km"] <= previous_load * 1.1 + 1e-9
+            previous_load = week["planned_km"]
+        previous_longs.append(max(w["distance_km"] for w in runs))
+        assert all(w["prescription_policy"] == IMPERIAL_POLICY for w in runs)
+    if goal != "base":
+        race = next(w for w in result["weeks"][-1]["workouts"] if w["type"] == "race")
+        assert race["steps"][0]["duration_value"] == {"5k": 5000, "10k": 10000, "half": 21097.5, "marathon": 42195}[goal]
+
+
+def test_metric_default_and_legacy_alternatives():
+    req = dict(goal="10k", start_date=dt.date(2027, 1, 4), seed=3)
+    assert generate_plan(PlanRequest(**req)) == generate_plan(PlanRequest(**req, prescription_policy=METRIC_POLICY))
+    legacy = W.vo2_intervals(training_paces(45), 4, 800).to_dict()
+    legacy.pop("prescription_policy")
+    assert W.Workout.from_dict(legacy).prescription_policy == METRIC_POLICY
+    assert all(w.prescription_policy == METRIC_POLICY for w in alternatives(legacy, goal="10k", vdot=45, weekly_km=40))
+    native = W.vo2_intervals(training_paces(45, IMPERIAL_POLICY), 4, 800).to_dict()
+    assert all(w.prescription_policy == IMPERIAL_POLICY for w in alternatives(native, goal="10k", vdot=45, weekly_km=40, prescription_policy=IMPERIAL_POLICY))
+    custom = {"title": "My exact 200 m test", "description": "Keep this 5:00/km text", "steps": []}
+    assert W.present_workout(custom, "imperial") == custom
+
+
+def test_mile_splits_conserve_sparse_samples_stationary_and_partial():
+    stream = {"d": [0, 0, 100, 2000, 2 * MILE_M, 2 * MILE_M, 3500], "t": [0, 10, 40, 650, 1000, 1020, 1110],
+              "ele": [0, 0, 5, 25, 35, 35, 45], "hr": [120] * 7}
+    rows = S.segment_splits(stream, MILE_M)
+    assert len(rows) == 3
+    assert [r["distance_m"] for r in rows[:2]] == pytest.approx([MILE_M] * 2)
+    assert sum(r["distance_m"] for r in rows) == pytest.approx(3500)
+    assert sum(r["time_s"] for r in rows) == pytest.approx(1110)
+    assert sum(r["gain_m"] for r in rows) == pytest.approx(45)
+    assert rows[0]["hr"] == 120
+    assert S.km_splits(stream)[0]["distance_m"] == 1000
+    assert S.segment_splits({"d": [None, 0, 100, 90, 200], "t": [None, 0, 30, 35, 60]}, MILE_M)[0]["distance_m"] == 200
+    assert S.segment_splits({}) == []
+
+
+def test_race_segments_conserve_exact_course_and_time():
+    profile = [(0, 10), (713, 40), (2500, 0), (5000, 60)]
+    result = RP.pace_plan(profile, 1537, {2: "Official km 2"}, segment_m=MILE_M)
+    assert len(result["kms"]) == 5
+    assert len(result["segments"]) == 4
+    assert result["segments"][0]["distance_m"] == pytest.approx(MILE_M)
+    assert sum(s["distance_m"] for s in result["segments"]) == pytest.approx(5000)
+    assert sum(s["split_s"] for s in result["segments"]) == pytest.approx(1537)
+    assert sum(s["split_s"] for s in result["kms"]) == pytest.approx(1537)
+    assert result["segments"][0]["landmarks"][0]["at_m"] == 1000
+    steps = RP.watch_steps(result["segments"], unit_system="imperial")
+    assert sum(s["duration_value"] for s in steps) == pytest.approx(5000)
+
+
+def test_garmin_recursive_metadata_does_not_change_execution():
+    wire = W.repetitions(training_paces(45, IMPERIAL_POLICY), 4, 200).to_dict()
+    imperial = workout_to_garmin({**wire, "unit_system": "imperial"})
+    metric = workout_to_garmin({**wire, "unit_system": "metric"})
+    def leaves(steps):
+        for step in steps:
+            if step["type"] == "RepeatGroupDTO":
+                yield from leaves(step["workoutSteps"])
+            else:
+                yield step
+    one = list(leaves(imperial["workoutSegments"][0]["workoutSteps"]))
+    two = list(leaves(metric["workoutSegments"][0]["workoutSteps"]))
+    for a, b in zip(one, two):
+        assert a["endConditionValue"] == b["endConditionValue"]
+        assert a.get("targetValueOne") == b.get("targetValueOne")
+        assert a.get("targetValueTwo") == b.get("targetValueTwo")
+        assert a["preferredEndConditionUnit"] == {"unitKey": "mile", "factor": 160934.4}
+        assert "preferredTargetUnit" not in a
+        assert "targetValueUnit" not in a
+    assert "0.125 mi" in imperial["workoutName"]
+    assert "/mi" in one[0]["description"]
+    assert "/km" in two[0]["description"]
+
+
+def test_per_user_settings_policy_persistence_and_export_resync(monkeypatch):
+    init_db()
+    with Session(engine) as s:
+        if s.get(User, 1) is None:
+            s.add(User(id=1, username="unit-default"))
+            s.commit()
+        users = [User(username=f"unit-{uuid.uuid4().hex}", lang=lang) for lang in ("en", "es")]
+        s.add_all(users)
+        s.commit()
+        ids = [u.id for u in users]
+    for uid, units in zip(ids, ("imperial", "metric")):
+        with as_user(uid), Session(engine) as s:
+            assert S.get_settings(s)["unit_system"] == "metric"
+            S.update_settings(s, unit_system=units)
+            S.update_settings(s, auto_push=False)
+            assert S.get_settings(s)["unit_system"] == units
+            with pytest.raises(ValueError):
+                S.update_settings(s, unit_system="yards")
+    pushes = []
+    monkeypatch.setattr(S.garmin, "push_workout", lambda data: pushes.append(data) or {"workout_id": len(pushes)})
+    monkeypatch.setattr(S.garmin, "delete_workout", lambda wid: None)
+    with as_user(ids[0]), Session(engine) as s:
+        plan = S.create_plan(s, {"goal": "base", "start_date": dt.date.today().isoformat(), "weeks": 4, "seed": 42})
+        assert plan["prescription_policy"] == IMPERIAL_POLICY
+        exact = S.add_extra_run(s, dt.date.today().isoformat(), .125 * MILE_M / 1000)
+        assert exact["distance_km"] * 1000 == pytest.approx(201.168)
+        pw = s.get(PlannedWorkout, exact["id"])
+        before = copy.deepcopy(pw.data)
+        S.push_changed(s)
+        count = len(pushes)
+        assert count > 0
+        assert S.push_changed(s) == []
+        S.update_settings(s, unit_system="metric")
+        assert S.plan_overview(s)["prescription_policy"] == IMPERIAL_POLICY
+        S.push_changed(s)
+        assert len(pushes) > count
+        s.refresh(pw)
+        assert pw.data == before
+        pw.status = "done"
+        s.add(pw)
+        s.commit()
+        count = len(pushes)
+        assert not S.push_to_garmin(s, [pw.id])[0]["ok"]
+        assert len(pushes) == count
+    with as_user(ids[1]), Session(engine) as s:
+        assert S.get_settings(s)["unit_system"] == "metric"
+        assert S.plan_overview(s) is None
+
+
+def test_http_scheduler_coach_and_mcp_keep_account_units(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import auth, main, mcp_server, scheduler
+    from app.ai import coach
+
+    init_db()
+    with Session(engine) as s:
+        users = [User(username=f"unit-context-{uuid.uuid4().hex}", lang=lang) for lang in ("es", "en")]
+        s.add_all(users)
+        s.commit()
+        ids = [u.id for u in users]
+    for uid, units in zip(ids, ("imperial", "metric")):
+        token = auth.new_personal_token(uid)
+        client = TestClient(main.app, headers={"Authorization": f"Bearer {token}"})
+        response = client.put("/api/settings", json={"unit_system": units})
+        assert response.status_code == 200
+        assert response.json()["unit_system"] == units
+        assert client.put("/api/settings", json={"unit_system": "yards"}).status_code == 422
+        assert client.put("/api/settings", json={"auto_push": False}).json()["unit_system"] == units
+        with as_user(uid), Session(engine) as s:
+            S.update_settings(s, sync_time="00:00", auto_sync=True)
+            assert coach.run_tool(s, "get_athlete_profile", {})["unit_system"] == units
+            assert f"prefers {units} units" in coach.system_prompt(s)
+        monkeypatch.setenv("OPENRUN_USER_ID", str(uid))
+        monkeypatch.setattr(mcp_server, "REMOTE_URL", "")
+        result = mcp_server.call("get_athlete_profile", {})
+        assert json.loads(result.content[0].text)["unit_system"] == units
+    monkeypatch.setattr(scheduler, "user_ids", lambda: ids)
+    monkeypatch.setattr(scheduler.G, "cooling_down", lambda: False)
+    monkeypatch.setattr(scheduler, "_hourly", lambda ran: None)
+    monkeypatch.setattr(S, "backup_db", lambda: {})
+    monkeypatch.setattr(S, "daily_routine", lambda s: S.get_settings(s)["unit_system"])
+    assert scheduler.tick() == dict(zip(ids, ("imperial", "metric")))
+    for uid, units in zip(ids, ("imperial", "metric")):
+        with as_user(uid), Session(engine) as s:
+            assert S.get_settings(s)["unit_system"] == units
+
+
+@pytest.mark.parametrize("km", [0.0, 0.2, 1.0, 3.0])
+def test_short_native_adaptations_never_grow_to_constructor_minimums(km):
+    paces = training_paces(45, IMPERIAL_POLICY)
+    w = W.easy_run(paces, km)
+    w.steps[0].duration_value = km * 1000  # explicit custom distances are not snapped
+    W.recompute(w)
+    w.intensity = "high"
+    data = w.to_dict()
+    for status in ("red", "amber"):
+        adjusted, _ = adapt.adjust_for_readiness(data, status, 45)
+        assert adjusted["distance_km"] <= data["distance_km"] + 1e-9
+        assert adjusted["prescription_policy"] == IMPERIAL_POLICY
+    for mode in ("rest", "reduce"):
+        adjusted = adapt.deload_workouts([data], 45, mode)[0]
+        assert adjusted["distance_km"] <= data["distance_km"] * (.5 if mode == "rest" else .7) + 1e-9
+    for mode in ("shakeout", "recovery", "easy"):
+        pw = PlannedWorkout(date="2030-01-01", data=copy.deepcopy(data))
+        S._soften(pw, 45, "test", mode)
+        assert pw.data["distance_km"] <= data["distance_km"] + 1e-9
+        assert pw.data["prescription_policy"] == IMPERIAL_POLICY

@@ -1,3 +1,4 @@
+import { fmtDistance, paceUnit } from '../units'
 import { useEffect, useState } from 'react'
 import { api, fmtPace, VERDICT, ZONE_LABEL, zoneLevel, zoneVar, type Analysis, type LapRow } from '../api'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
@@ -31,7 +32,7 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th className="hide-sm">#</th><th>{t('Type')}</th><th className="n">{t('Dist.')}</th><th className="n">{t('Pace')}</th><th className="n hide-sm">{t('Target')}</th><th className="n">{t('HR')}</th><th></th></tr></thead>
+        <thead><tr><th className="hide-sm">#</th><th>{t('Type')}</th><th className="n">{t('Dist.')}</th><th className="n">{t('Pace')} ({paceUnit()})</th><th className="n hide-sm">{t('Target')}</th><th className="n">{t('HR')}</th><th></th></tr></thead>
         <tbody>
           {laps.filter((l) => l.distance_m >= 50).map((l) => (
             <tr key={l.i}>
@@ -40,7 +41,7 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
                 {l.zone && <span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(l.zone)) }} title={ZONE_LABEL[l.zone]} />}
                 {LAP_TYPE[l.type] ?? l.type}
               </span></td>
-              <td className="n">{l.distance_m >= 1000 ? `${(l.distance_m / 1000).toFixed(2)} km` : `${Math.round(l.distance_m)} m`}</td>
+              <td className="n">{fmtDistance(l.distance_m)}</td>
               <td className="n">{fmtPace(l.pace)}{l.target && <div className="small muted only-mobile">{fmtPace(l.target[0])}–{fmtPace(l.target[1])}</div>}</td>
               <td className="n muted hide-sm">{l.target ? `${fmtPace(l.target[0])}–${fmtPace(l.target[1])}` : ''}</td>
               <td className="n">{l.avg_hr ?? ''}</td>

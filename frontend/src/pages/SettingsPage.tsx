@@ -1,3 +1,5 @@
+import { unitSystem } from '../units'
+import { type UnitSystem } from '../units'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, useApi } from '../api'
 import type { Me } from '../App'
@@ -847,7 +849,8 @@ function UsersCard({ me }: { me: Me }) {
   )
 }
 
-function ThemeCard() {
+function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
+  const [unitError, setUnitError] = useState<string | null>(null)
   const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(() => {
     try { return (localStorage.getItem('theme') as 'light' | 'dark') || 'system' } catch { return 'system' }
   })
@@ -861,6 +864,12 @@ function ThemeCard() {
       <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance and language')} status={null} />
       <div style={{ marginTop: 12 }}>
         <Segmented label={t('Theme')} value={theme} onChange={setTheme} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} />
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <Segmented label={t('Units')} value={unitSystem()} options={[["metric", t('Metric')], ["imperial", t('Imperial')]]}
+          onChange={(value: UnitSystem) => { api.put('/api/settings', { unit_system: value }).then(() => onUnits(value)).catch((e) => setUnitError(e.message)) }} />
+        <p className="small muted">{t('Changing units updates presentation. Existing plans keep their prescribed distances; new plans use the selected units.')}</p>
+        {unitError && <Banner tone="bad">{unitError}</Banner>}
       </div>
       <div style={{ marginTop: 12 }}>
         <Segmented label={t('Language')} value={getLang()} options={LANGS}
@@ -887,7 +896,7 @@ function Section({ title }: { title: string }) {
   return <h2 className="micro" style={{ margin: '12px 0 -4px', letterSpacing: '.06em' }}>{title}</h2>
 }
 
-export default function SettingsPage({ onChange, me, onMe }: { onChange: () => void; me: Me | null; onMe: () => void }) {
+export default function SettingsPage({ onChange, me, onMe, onUnits }: { onUnits: (value: UnitSystem) => void; onChange: () => void; me: Me | null; onMe: () => void }) {
   const net = useApi<Net>('/api/network')
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
@@ -906,7 +915,7 @@ export default function SettingsPage({ onChange, me, onMe }: { onChange: () => v
       <Section title={t('App')} />
       <MobileCard data={net.data ?? null} selfHost={selfHost} />
       <NotificationsCard />
-      <ThemeCard />
+      <ThemeCard onUnits={onUnits} />
       <SupportCard />
       {me?.is_admin && <><Section title={t('Administration')} /><UsersCard me={me} /></>}
       <p className="small muted">OpenRun · {t('only you can see your data')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
