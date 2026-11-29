@@ -78,7 +78,7 @@ export const es: Record<string, string> = {
   'Before the plan': 'Antes del plan',
   'Until then, keep following your current plan. Here is the first week.': 'Hasta entonces sigue tu plan actual. Aquí ves la primera semana.',
   'Temperature + dew point = {f} °F': 'Temperatura + punto de rocío = {f} °F',
-  '{temp} °C · dew point {dew} °C at {hour}h': '{temp} °C · rocío {dew} °C a las {hour}h',
+  '{temp} · dew point {dew} at {hour}h': '{temp} · rocío {dew} a las {hour}h',
   'On the watch': 'En el reloj',
   'Sending…': 'Enviando…',
   'Send to watch': 'Enviar al reloj',

@@ -1,4 +1,4 @@
-import { distanceUnit, inputKm, fmtDistance } from '../units'
+import { distanceUnit, inputKm, fmtDistance, fmtTemperature } from '../units'
 import { useState } from 'react'
 import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
@@ -18,7 +18,7 @@ function WeatherChip({ date, w }: { date: string; w: Workout }) {
   return (
     <div style={{ marginTop: 12 }}>
       <span className="chip" title={t('Temperature + dew point = {f} °F', { f: data.sum_f })}>
-        <Icon name="sun" size={14} />{t('{temp} °C · dew point {dew} °C at {hour}h', { temp: Math.round(data.temp), dew: Math.round(data.dew), hour: data.hour })}
+        <Icon name="sun" size={14} />{t('{temp} · dew point {dew} at {hour}h', { temp: fmtTemperature(data.temp), dew: fmtTemperature(data.dew), hour: data.hour })}
       </span>
       {data.too_hot && <div style={{ marginTop: 8 }}><Banner>{t('Extreme heat: run first thing in the morning, on a treadmill, or swap it for an easy run. Drink before and during.')}</Banner></div>}
     </div>

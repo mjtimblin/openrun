@@ -39,3 +39,7 @@ export const fmtStepDuration = (seconds: number) => {
   const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = +(seconds % 60).toFixed(1)
   return [h ? `${h} h` : '', m ? `${m} min` : '', s || (!h && !m) ? `${s} s` : ''].filter(Boolean).join(' ')
 }
+
+export const temperatureUnit = () => current === 'imperial' ? '°F' : '°C'
+export const temperatureValue = (celsius: number) => current === 'imperial' ? celsius * 9 / 5 + 32 : celsius
+export const fmtTemperature = (celsius?: number | null) => celsius == null || !Number.isFinite(celsius) ? '–' : `${Math.round(temperatureValue(celsius))} ${temperatureUnit()}`
