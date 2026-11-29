@@ -453,8 +453,8 @@ def test_pace_ranges_fastest_first_every_boundary(monkeypatch, units):
     wire = W.Workout("tempo", "Test", "", [step], "high").to_dict()
     assert wire["steps"][0]["pace_slow"] == slow
     hard = workout_to_garmin({**wire, "unit_system": units})["workoutSegments"][0]["workoutSteps"][0]
-    assert hard["targetValueOne"] == round(1000 / slow, 4)
-    assert hard["targetValueTwo"] == round(1000 / fast, 4)
+    assert hard["targetValueOne"] == round(1000 / fast, 4)
+    assert hard["targetValueTwo"] == round(1000 / slow, 4)
     wire["steps"][0]["zone"] = "easy"
     easy = workout_to_garmin({**wire, "unit_system": units})["workoutSegments"][0]["workoutSteps"][0]
     assert expected in easy["description"]
@@ -464,3 +464,32 @@ def test_pace_ranges_fastest_first_every_boundary(monkeypatch, units):
     assert expected in coach.context_snapshot(None)
     assert PACE_RANGE_INSTRUCTION in coach.system_prompt(None)
     assert PACE_RANGE_INSTRUCTION in _instructions()
+
+
+@pytest.mark.parametrize("units", ["metric", "imperial"])
+def test_garmin_native_pace_range_is_fastest_first_in_nested_repeats(units):
+    from copy import deepcopy
+
+    from app.units import MILE_M, pace
+
+    # The reported 7:21–7:11 /mi range must render as 7:11–7:21 /mi.
+    fast, slow = 431 / (MILE_M / 1000), 441 / (MILE_M / 1000)
+    hard = W.Step("run", "time", 600, "threshold", slow, fast)
+    hr = W.Step("run", "time", 60, hr_low=130, hr_high=150)
+    group = W.Step("repeat", repeat=3, steps=[hard, hr])
+    wire = W.Workout("tempo", "Test", "", [group], "high").to_dict()
+    original = deepcopy(wire)
+    payload = workout_to_garmin({**wire, "unit_system": units})
+    steps = payload["workoutSegments"][0]["workoutSteps"][0]["workoutSteps"]
+    target, heart = steps
+    assert target["targetType"]["workoutTargetTypeKey"] == "pace.zone"
+    assert target["targetValueOne"] == round(1000 / fast, 4)
+    assert target["targetValueTwo"] == round(1000 / slow, 4)
+    displayed = [pace(1000 / target[key], units) for key in ("targetValueOne", "targetValueTwo")]
+    assert displayed == [pace(fast, units), pace(slow, units)]
+    if units == "imperial":
+        assert displayed == ["7:11/mi", "7:21/mi"]
+    assert target["endConditionValue"] == 600
+    assert heart["targetValueOne"] == 130
+    assert heart["targetValueTwo"] == 150
+    assert wire == original
