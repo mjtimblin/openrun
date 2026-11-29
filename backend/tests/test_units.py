@@ -284,3 +284,108 @@ def test_short_native_adaptations_never_grow_to_constructor_minimums(km):
         S._soften(pw, 45, "test", mode)
         assert pw.data["distance_km"] <= data["distance_km"] + 1e-9
         assert pw.data["prescription_policy"] == IMPERIAL_POLICY
+
+
+@pytest.mark.parametrize("goal,days,longest,seed", [("half", 4, 12, 1), ("5k", 5, 4.8, 3)])
+def test_native_weeks_keep_positive_long_runs_and_fit_actual_budgets(goal, days, longest, seed):
+    result = generate_plan(PlanRequest(goal=goal, start_date=dt.date(2027, 1, 4), days_per_week=days,
+                                      current_weekly_km=12, longest_recent_run_km=longest,
+                                      prescription_policy=IMPERIAL_POLICY, seed=seed))
+    for week in result["weeks"]:
+        runs = [w for w in week["workouts"] if w["sport"] == "running"]
+        assert all(w["distance_km"] > 0 and w["duration_min"] > 0 for w in runs)
+        if any(w["type"] == "race" for w in runs):
+            continue
+        long = next(w for w in runs if w["type"] == "long")
+        assert len(runs) == days
+        assert max(w["distance_km"] for w in runs) <= long["distance_km"] + 1e-9
+        assert sum(w["distance_km"] for w in runs) <= week["target_km"] + 1e-9
+        for w in runs:
+            leaves = workout_to_garmin({**w, "unit_system": "imperial"})["workoutSegments"][0]["workoutSteps"]
+            assert all(step.get("endConditionValue", 1) > 0 for step in leaves if step["type"] != "RepeatGroupDTO")
+
+
+def test_native_fitting_and_readiness_refresh_all_repeat_title_formats():
+    paces = training_paces(45, IMPERIAL_POLICY)
+    for w in [W.fartlek(paces), W.fartlek(paces, "pyramid"), W.long_run(paces, 10, style="strides")]:
+        original = next(s.repeat for s in w.steps if s.kind == "repeat")
+        fitted = _fit_native(w, paces, w.distance_km - .2)
+        count = next(s.repeat for s in fitted.steps if s.kind == "repeat")
+        assert count < original
+        for units in ("metric", "imperial"):
+            title = W.present_workout(fitted.to_dict(), units)["title"]
+            assert (f"{count}×" if fitted.type == "fartlek" else f"+ {count} strides") in title
+    w = W.fartlek(paces, "mona")
+    fitted = _fit_native(w, paces, w.distance_km - .2)
+    body_s = sum(s.duration_value * mult for s, mult in W._iter_leaf([s for s in fitted.steps if s.kind == "repeat"]))
+    assert f"({body_s / 60:g}′)" in fitted.title
+    adjusted, _ = adapt.adjust_for_readiness(W.fartlek(paces).to_dict(), "amber", 45)
+    count = next(s["repeat"] for s in adjusted["steps"] if s["kind"] == "repeat")
+    assert f"{count}×" in W.present_workout(adjusted, "imperial")["title"]
+    # The originally reported low-volume plan goes through both session and weekly fitting.
+    result = generate_plan(PlanRequest(goal="base", start_date=dt.date(2027, 1, 4), days_per_week=2,
+                                      current_weekly_km=10, longest_recent_run_km=3,
+                                      prescription_policy=IMPERIAL_POLICY, seed=0))
+    for week in result["weeks"]:
+        for data in week["workouts"]:
+            if data["type"] == "fartlek" and data.get("title_measurements", {}).get("values", {}).get("n"):
+                count = next(s["repeat"] for s in data["steps"] if s["kind"] == "repeat")
+                assert f"{count}×" in W.present_workout(data, "imperial")["title"]
+
+
+@pytest.mark.parametrize("goal", ["5k", "10k", "half", "marathon"])
+def test_full_dose_race_sets_select_catalog_before_scaling(goal):
+    from app.training.plan import RACE_SETS
+    paces = training_paces(45, IMPERIAL_POLICY)
+    ctx = _Ctx(goal, paces, 100, 40, True, IMPERIAL_POLICY)
+    builders = dict(_families(ctx)["race"])
+    for i, (reps, meters, _rest) in enumerate(RACE_SETS[goal]):
+        w = builders[f"race_{i}"](0, 1.)
+        repeat = next(s for s in w.steps if s.kind == "repeat")
+        assert repeat.repeat == reps
+        assert repeat.steps[0].duration_value == pytest.approx(paces.distance_policy.rep(meters))
+
+
+def test_metric_alternations_preserve_pre_units_baseline():
+    result = generate_plan(PlanRequest(goal="10k", start_date=dt.date(2027, 1, 4), days_per_week=5,
+                                      current_weekly_km=30, seed=1))
+    w = next(w for w in result["weeks"][5]["workouts"] if w.get("variant") == "alternations")
+    assert next(s["repeat"] for s in w["steps"] if s["kind"] == "repeat") == 3
+    assert w["distance_km"] == 9.5
+
+
+def test_standalone_policy_and_message_presentation_survive_swaps_and_preference_changes(monkeypatch):
+    init_db()
+    with Session(engine) as s:
+        user = User(username=f"unit-swap-{uuid.uuid4().hex}", lang="en")
+        s.add(user)
+        s.commit()
+        uid = user.id
+    with as_user(uid), Session(engine) as s:
+        S.update_settings(s, unit_system="imperial", auto_push=False)
+        extra = S.add_extra_run(s, "2030-01-01", 8.)
+        moved = S.move_workout(s, extra["id"], "2030-01-02")
+        assert moved["moved"][0]["title"] == moved["title"]
+        assert "mi" in moved["title"]
+        swapped = S.swap_workout(s, extra["id"], "light:strides")
+        assert swapped["prescription_policy"] == IMPERIAL_POLICY
+        assert swapped["swapped_from"] == moved["title"]
+        # Keep canonical metadata, so an existing replacement note follows later unit changes.
+        S.update_settings(s, unit_system="metric")
+        pw = s.get(PlannedWorkout, extra["id"])
+        assert S.workout_dict(pw, "metric")["swapped_from"] == "Extra run 8 km"
+        S.update_settings(s, unit_system="imperial")
+        monkeypatch.setattr(S, "replan_check", lambda s: {"missed": [{"id": pw.id, "slot": {"date": "2030-01-03", "replaces_id": None}}]})
+        message = S.replan_apply(s, pw.id, True)["message"]
+        assert W.present_workout(pw.data, "imperial")["title"] in message
+        assert "km" not in message
+        # A legacy standalone workout stays metric even if a new imperial plan is active.
+        legacy = PlannedWorkout(date="2030-01-04", data=W.easy_run(training_paces(45), 8).to_dict())
+        legacy.data.pop("prescription_policy")
+        s.add(legacy)
+        s.commit()
+        S.create_plan(s, {"goal": "base", "start_date": "2030-01-01", "weeks": 4})
+        assert S._swap_context(s, legacy)["prescription_policy"] == METRIC_POLICY
+        assert S._swap_context(s, pw)["prescription_policy"] == IMPERIAL_POLICY
+        custom = {"title": "My exact 8 km effort", "swapped_from": "Original 1 km test"}
+        assert W.present_workout(custom, "imperial") == custom

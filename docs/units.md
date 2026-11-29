@@ -18,9 +18,9 @@ The following are **delegated implementation decisions**, not previously user-ap
 - Other longer repetitions: floor to quarter miles. The fallback minimum for a repetition is 0.0625 mi. Equal-distance recoveries use exactly the selected repetition distance.
 - Easy/long/progression blocks and warmups/cooldowns: floor to quarter-mile increments (e.g. nominal 2 km warmup → 1 mi; 2.5 km → 1.5 mi; 1.5 km cooldown → 0.75 mi).
 - Short distributed blocks and padding: floor to sixteenth-mile increments. No upward minimum is imposed on an exhausted session/weekly budget.
-- Timed work/recovery durations and ratios are not converted. Safety fitting reduces complete repetitions, uniformly for multi-set sessions, or substitutes easy running if a complete session cannot fit.
+- Timed work/recovery durations and ratios are not converted. Safety fitting reduces complete repetitions, uniformly for multi-set sessions, or simplifies the session if a complete variant cannot fit (long runs retain their long-run role).
 
-Actual recursive totals—not rounded labels—are revalidated against weekly volume, rolling single-session spike limits, intensity budgets and long-run duration/distance ceilings. Non-recovery progression is capped against the previous actual loading week. Race week retains its exact official race exception. Serialization preserves canonical totals without one-decimal truncation.
+Actual recursive totals—not rounded labels—are revalidated against weekly volume, rolling single-session spike limits, intensity budgets and long-run duration/distance ceilings. Non-recovery progression is capped against the previous actual loading week. Race week retains its exact official race exception. Weekly fitting reserves the long-run slot and positive quarter-mile blocks for the other runs, reducing non-long sessions first. If an exceptionally low weekly ceiling cannot support the requested frequency, exhausted slots are omitted rather than saved or uploaded as zero-distance workouts. Serialization preserves canonical totals without one-decimal truncation.
 
 ## Presentation and segmentation
 
@@ -42,7 +42,7 @@ The factor is Garmin's metadata factor, **not meters per mile**. No invented `pr
 
 The pinned `garminconnect==0.3.20` is unchanged: upload forwards the generated JSON; no library upgrade is needed for these extra fields.
 
-**Verified locally:** 193 backend tests (including 33 unit-policy regressions), Ruff, recursive payload comparisons, metric execution invariance, resynchronization/history guards, genuine mile segmentation, precision round-trips, tenant isolation, frontend conversion tests, TypeScript/Vite build, ESLint and localization checks. ESLint retains five pre-existing Fast Refresh warnings; Vite reports its large-chunk advisory.
+**Verified locally:** 202 backend tests (including 42 unit-policy regressions), Ruff, recursive payload comparisons, metric execution invariance, resynchronization/history guards, genuine mile segmentation, precision round-trips, tenant isolation, frontend conversion, auth-error/retry and unit-display regression tests, TypeScript/Vite build, ESLint and localization checks. ESLint retains five pre-existing Fast Refresh warnings; Vite reports its large-chunk advisory.
 
 **Not verified:** live Garmin Connect acceptance/editor preservation or physical watch rendering. No account/device access was available. Metadata is based on external running integrations, not a universal Garmin guarantee. Pace display may still follow the account/device unit settings; OpenRun never changes those automatically.
 

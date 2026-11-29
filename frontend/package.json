@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "i18n:check": "node scripts/check-i18n.mjs",
-    "test:units": "node --test scripts/test-units.mjs"
+    "test:units": "node --test scripts/test-units.mjs scripts/test-unit-regressions.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

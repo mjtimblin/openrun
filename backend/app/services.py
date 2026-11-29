@@ -287,7 +287,7 @@ def move_workout(s: Session, workout_id: int, new_date: str, swap: bool = False)
     s.commit()
     on_watch = [x.id for x in changed if x.garmin_workout_id]
     pushed = push_to_garmin(s, on_watch) if on_watch else []  # re-schedule on the watch (push deletes the old copy)
-    return {**workout_dict(pw, get_settings(s)["unit_system"]), "moved": [{"id": x.id, "date": x.date, "title": x.data.get("title")} for x in changed],
+    return {**workout_dict(pw, get_settings(s)["unit_system"]), "moved": [{"id": x.id, "date": x.date, "title": W.present_workout(x.data, get_settings(s)["unit_system"]).get("title")} for x in changed],
             "warnings": _hard_day_warnings(s, {old_date, new_date}),
             "watch": {"ok": sum(1 for r in pushed if r.get("ok")), "failed": sum(1 for r in pushed if not r.get("ok"))}}
 
@@ -301,7 +301,7 @@ def _swap_context(s: Session, pw: PlannedWorkout) -> dict:
     return {"goal": plan.goal if plan else "base", "vdot": a.vdot or meta.get("vdot") or 40.0,
             "weekly_km": meta.get("target_km") or _run_km(s, d - dt.timedelta(days=d.weekday())) or 30.0,
             "hills": bool(plan.summary.get("hills", True)) if plan else True,
-            "prescription_policy": plan.summary.get("prescription_policy", METRIC_POLICY) if plan else METRIC_POLICY}
+            "prescription_policy": pw.data.get("prescription_policy", plan.summary.get("prescription_policy", METRIC_POLICY) if pw.plan_id and plan else METRIC_POLICY)}
 
 
 def workout_alternatives(s: Session, workout_id: int) -> list[dict]:
@@ -327,7 +327,9 @@ def swap_workout(s: Session, workout_id: int, key: str) -> dict:
     if not w:
         raise ValueError(_("That alternative is not available for this workout"))
     w.date, w.phase = pw.date, pw.data.get("phase", "")
-    pw.data = {**w.to_dict(), "swapped_from": pw.data.get("swapped_from") or pw.data.get("title")}
+    original = pw.data
+    pw.data = {**w.to_dict(), "swapped_from": original.get("swapped_from") or original.get("title"),
+               "swapped_from_measurements": original.get("swapped_from_measurements") if original.get("swapped_from") else original.get("title_measurements")}
     pw.status = "modified"
     s.add(pw)
     s.commit()
@@ -717,7 +719,7 @@ def replan_apply(s: Session, workout_id: int, accept: bool) -> dict:
             rep.status, rep.note = "skipped", _("Replaced by “{title}” (rescheduled)", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"))
             s.add(rep)
             touched.append(rep)
-        result = _("“{title}” moves to {date}.", title=pw.data.get("title"), date=f"{sl['date'][8:]}/{sl['date'][5:7]}")
+        result = _("“{title}” moves to {date}.", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"), date=f"{sl['date'][8:]}/{sl['date'][5:7]}")
     else:
         pw.status, pw.note = "skipped", _("Skipped")
         result = _("“{title}” marked as skipped.", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"))

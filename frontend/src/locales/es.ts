@@ -814,6 +814,7 @@ export const es: Record<string, string> = {
   'Clear the race date': 'Quitar la fecha de carrera',
   'Set by the race date': 'Según la fecha de carrera',
   "Loading…": "Cargando…",
+  "Retry": "Reintentar",
   "Units": "Unidades",
   "Metric": "Métrico",
   "Imperial": "Imperial",

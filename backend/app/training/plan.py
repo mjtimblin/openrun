@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from ..i18n import _
-from ..units import METRIC_POLICY, DistancePolicy
+from ..units import METRIC_POLICY, MILE_M, DistancePolicy
 from . import workouts as W
 from .vdot import RACE_DISTANCES_M, TrainingPaces, fmt_time, predict_race_time, race_predictions, training_paces, vdot_from_race
 
@@ -294,7 +294,7 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
             ("split_tempo", lambda k, s: W.split_tempo(P, 2 if t_total < 27 else 3,
                                                        max(6, round(t_total * s / (2 if t_total < 27 else 3))))),
             ("progressive_tempo", lambda k, s: W.progressive_tempo(P, max(16, round((c.t_min + 6) * s)))),
-            ("alternations", lambda k, s: W.alternations(P, max(2, min(5, round(c.t_km * s / (2 * rep(1000) / 1000)))))),
+            ("alternations", lambda k, s: W.alternations(P, max(2, min(5, round(c.t_km * s / (2 * rep(1000) / 1000 if P.distance_policy.imperial else 1.4)))))),
             ("tempo_reps", lambda k, s: W.tempo_plus_reps(P, max(10, round((c.t_min - 5) * s)), 4 if c.r_km < 2.5 else 6)),
         ],
         "vo2": [
@@ -339,7 +339,11 @@ def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
                 if P.distance_policy.imperial:
                     # Select the native block before distributing the scaled dose.
                     dose_per_rep = r[0] * rep(r[1]) * s / reps
-                    metres = max((m for m in range(1000, r[1] + 1, 500) if rep(m) <= dose_per_rep + 1e-9), default=1000)
+                    # Include catalog entries outside the legacy 500 m grid, and the
+                    # source recipe itself, so a full dose never loses a native block.
+                    candidates = {800, 1000, 1200, 1600, r[1], *range(1000, r[1] + 1, 500)}
+                    metres = max((m for m in candidates if m <= r[1] and rep(m) <= dose_per_rep + 1e-9),
+                                 default=min(800, r[1]))
                 else:
                     metres = max(1000, round(r[0] * r[1] * s / reps / 500) * 500)  # shorter reps once at 2
                 return W.race_pace_intervals(P, zone, reps, min(metres, r[1]), r[2], _label(c.goal))
@@ -427,21 +431,16 @@ def _fit_native(w: W.Workout, paces: TrainingPaces, cap_km: float, ctx: _Ctx | N
         repeat = next((step for step in w.steps if step.kind == "repeat" and step.repeat > 1), None)
         if repeat is None:
             fallback_cap = min(cap_km, cap_min * 60 / paces.easy.mid()) if cap_min is not None else cap_km
-            fallback = W.easy_run(paces, paces.distance_policy.floor_km(fallback_cap))
-            fallback.family, fallback.variant = "easy", "easy"
+            km = paces.distance_policy.floor_km(fallback_cap)
+            # Preserve the long-run slot when a complex variant cannot fit.
+            fallback = W.long_run(paces, km) if w.type == "long" else W.easy_run(paces, km)
+            fallback.family, fallback.variant = ("long", "easy") if w.type == "long" else ("easy", "easy")
             return fallback
         for step in w.steps:
             if step.kind == "repeat":
                 step.repeat = max(1, step.repeat - 1)
         W.recompute(w)
-        # Repeated-dose title parameters are structured, not parsed strings.
-        if w.title_measurements:
-            values = dict(w.title_measurements["values"])
-            for key in ("reps", "n"):
-                if key in values:
-                    values[key] = repeat.repeat
-            w.title_measurements = {**w.title_measurements, "values": values}
-            w.title = W.present_workout(w.to_dict())["title"]
+        W.refresh_repeat_title(w)
     return w
 
 
@@ -815,13 +814,30 @@ def generate_plan(req: PlanRequest) -> dict:
             for day, workout in list(assigned.items()):
                 if workout:
                     assigned[day] = _fit_native(workout, paces, spike_cap, ctx, cap_min=cap_min if workout.type == "long" else None)
+            # Reserve the long run and a positive native block for every other run.
+            # Reduce other sessions first; never spend the entire excess on the long slot.
+            minimum = .25 * MILE_M / 1000
+            other_days = [d for d, w in assigned.items() if w and d != L]
+            while other_days and vol < minimum * (len(other_days) + 1):
+                # Too little volume for the requested frequency: keep the long slot first.
+                day = other_days.pop()
+                assigned[day] = None
+            if assigned.get(L):
+                reserve = max(0, vol - minimum * len(other_days))
+                assigned[L] = _fit_native(assigned[L], paces, min(assigned[L].distance_km, reserve), cap_min=cap_min)
+            long_distance = assigned[L].distance_km if assigned.get(L) else spike_cap
+            for day in other_days:
+                assigned[day] = _fit_native(assigned[day], paces, min(spike_cap, long_distance), ctx)
             excess = sum(w.distance_km for w in assigned.values() if w) - vol
-            for day in sorted(assigned, key=lambda d: assigned[d].intensity != "low" if assigned[d] else True):
+            for day in sorted(other_days, key=lambda d: assigned[d].intensity != "low"):
                 w = assigned[day]
-                if w and excess > 1e-9:
+                if excess > 1e-9:
                     before = w.distance_km
-                    assigned[day] = _fit_native(w, paces, max(0, before - excess), ctx)
+                    assigned[day] = _fit_native(w, paces, max(minimum, before - excess), ctx)
                     excess -= before - assigned[day].distance_km
+            # An impossibly small custom weekly ceiling may not fit even one block per day.
+            # Omit exhausted slots instead of persisting/uploading zero-distance workouts.
+            assigned = {d: w for d, w in assigned.items() if w and w.distance_km > 0}
 
         longs.append(max((w.distance_km for w in assigned.values() if w), default=0))
         if policy.imperial and not is_rec and phase != "taper":
