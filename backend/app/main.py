@@ -618,20 +618,14 @@ def activity_detail(aid: int, refresh: bool = False, s: Session = DB):
 
 @app.get("/api/activities/{aid}/analysis")
 def activity_analysis(aid: int, refresh: bool = False, s: Session = DB):
-    from .db import Activity
-
-    act = s.get(Activity, aid)
-    if not act:
-        raise HTTPException(404)
-    if act.data.get("analysis") and not refresh:
-        return S.present_analysis(s, act.data["analysis"])
     try:
-        res = S.analyze_activity(s, act)
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, _("Could not read the Garmin laps: {e}", e=e)) from e
-    if res is None:
-        raise HTTPException(400, _("Lap analysis is only available for Garmin activities"))
-    return res
+        return S.load_activity_analysis(s, aid, refresh)
+    except S.ActivityNotFound as e:
+        raise HTTPException(404) from e
+    except S.ActivityAnalysisUnavailable as e:
+        raise HTTPException(400, _("Lap analysis is only available for Garmin activities")) from e
+    except S.ActivityLapProviderError as e:
+        raise HTTPException(502, _("Could not read the Garmin laps: {e}", e=e.__cause__)) from e
 
 
 @app.get("/api/pace-insights")

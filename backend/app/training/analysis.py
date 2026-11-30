@@ -47,11 +47,14 @@ def step_index_map(steps: list[dict]) -> dict[int, dict]:
 def normalize_laps(raw: list[dict]) -> list[dict]:
     laps = []
     for lp in raw:
-        dist, dur = lp.get("distance") or 0, lp.get("movingDuration") or lp.get("duration") or 0
+        dist = lp.get("distance")
+        dur = lp.get("movingDuration")
+        if dur is None:
+            dur = lp.get("duration")
         laps.append({
             "i": lp.get("lapIndex"), "type": (lp.get("intensityType") or "").upper(), "step": lp.get("wktStepIndex"),
-            "distance_m": round(dist, 1), "duration_s": round(dur, 1),
-            "pace": round(dur / (dist / 1000), 1) if dist > 50 and dur else None,
+            "distance_m": round(dist, 1) if dist is not None else None, "duration_s": round(dur, 1) if dur is not None else None,
+            "pace": round(dur / (dist / 1000), 1) if dist is not None and dist > 50 and dur else None,
             "avg_hr": lp.get("averageHR"), "max_hr": lp.get("maxHR"), "compliance": lp.get("directWorkoutComplianceScore"),
         })
     return laps
@@ -65,7 +68,7 @@ def analyze(laps: list[dict], planned: dict | None, lthr: int | None = None) -> 
         st = steps.get(lp["step"]) if lp["step"] is not None else None
         row = {**lp, "zone": st.get("zone") if st else None, "kind": st.get("kind") if st else None,
                "target": [st.get("pace_slow"), st.get("pace_fast")] if st and st.get("pace_slow") else None, "status": None, "dev_pct": None}
-        if row["target"] and lp["pace"] and lp["distance_m"] >= 150:
+        if row["target"] and all(v is not None and v > 0 for v in row["target"]) and lp["pace"] and (lp["distance_m"] or 0) >= 150:
             slow, fast = row["target"]
             if lp["pace"] < fast:
                 row["dev_pct"] = round((fast - lp["pace"]) / fast * 100, 1)  # positive = faster than range

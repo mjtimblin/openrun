@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -19,8 +20,9 @@ from .training import records as R
 from .training import workouts as W
 from .training.plan import TYPE_FAMILY, PlanRequest, _fit_native, alternatives, generate_plan, resolve_vdot
 from .training.vdot import RACE_DISTANCES_M, fmt_time, parse_time, race_predictions, training_paces, vdot_from_race
-from .units import METRIC_POLICY, MILE_M, PACE_RANGE_INSTRUCTION, elevation, pace, policy_for, validate_unit_system
+from .units import METRIC_POLICY, MILE_M, PACE_RANGE_INSTRUCTION, elevation, pace, pace_range, policy_for, validate_unit_system
 from .units import distance as units_distance
+from .units import duration as units_duration
 
 
 def get_athlete(s: Session) -> Athlete:
@@ -1193,24 +1195,164 @@ from .training import analysis as AN  # noqa: E402
 from .training import heat as HEAT  # noqa: E402
 
 
-def analyze_activity(s: Session, act: Activity, laps_raw: list[dict] | None = None) -> dict | None:
-    if act.sport != "running" or (laps_raw is None and not act.external_id.startswith("garmin:")):
-        return None
-    if laps_raw is None:
-        laps_raw = garmin.fetch_laps(act.external_id)
-    pw = s.exec(select(PlannedWorkout).where(PlannedWorkout.activity_id == act.id)).first()
-    res = AN.analyze(AN.normalize_laps(laps_raw), pw.data if pw else None, get_athlete(s).lthr)
+class ActivityNotFound(ValueError):
+    pass
+
+
+class ActivityAnalysisUnavailable(ValueError):
+    pass
+
+
+class ActivityLapProviderError(RuntimeError):
+    pass
+
+
+def _linked_workout(s: Session, act: Activity) -> PlannedWorkout | None:
+    return s.exec(select(PlannedWorkout).where(PlannedWorkout.activity_id == act.id).order_by(PlannedWorkout.id)).first()
+
+
+def _comparison_key(s: Session, pw: PlannedWorkout | None) -> str:
+    athlete = s.exec(select(Athlete)).first()
+    data = [1, pw.id if pw else None, pw.data.get("steps", []) if pw else [], athlete.lthr if athlete else None]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def _save_activity_analysis(s: Session, act: Activity, laps: list[dict], pw: PlannedWorkout | None) -> dict:
+    athlete = s.exec(select(Athlete)).first()
+    res = AN.analyze(laps, pw.data if pw else None, athlete.lthr if athlete else None)
     res.update(planned_id=pw.id if pw else None, planned_title=pw.data.get("title") if pw else None,
-               analyzed_at=dt.datetime.now().isoformat(timespec="seconds"))
+               analyzed_at=dt.datetime.now().isoformat(timespec="seconds"), comparison_key=_comparison_key(s, pw))
     act.data = {**act.data, "analysis": res}
     s.add(act)
     s.commit()
     return present_analysis(s, res)
 
 
+def analyze_activity(s: Session, act: Activity, laps_raw: list[dict] | None = None) -> dict | None:
+    if act.sport != "running" or (laps_raw is None and not act.external_id.startswith("garmin:")):
+        return None
+    if laps_raw is None:
+        laps_raw = garmin.fetch_laps(act.external_id)
+    return _save_activity_analysis(s, act, AN.normalize_laps(laps_raw), _linked_workout(s, act))
+
+
+def load_activity_analysis(s: Session, activity_id: int, refresh: bool = False) -> dict:
+    """Shared website/tool cache policy. Cached recorded laps can be re-compared offline."""
+    # SELECT, not Session.get: always enforce tenancy even with a warm identity map.
+    act = s.exec(select(Activity).where(Activity.id == activity_id)).first()
+    if not act:
+        raise ActivityNotFound("Activity not found")
+    if act.sport != "running":
+        raise ActivityAnalysisUnavailable("Recorded lap analysis is only available for Garmin running activities")
+    cached = act.data.get("analysis")
+    pw = _linked_workout(s, act)
+    if isinstance(cached, dict) and isinstance(cached.get("laps"), list) and not refresh:
+        if cached.get("planned_id") == (pw.id if pw else None) and cached.get("comparison_key") == _comparison_key(s, pw):
+            return present_analysis(s, cached)
+        # Discard old targets, not recorded data. Also upgrades legacy caches without a fingerprint.
+        fields = ("i", "type", "step", "distance_m", "duration_s", "pace", "avg_hr", "max_hr", "compliance")
+        return _save_activity_analysis(s, act, [{k: row.get(k) for k in fields} for row in cached["laps"]], pw)
+    if not act.external_id.startswith("garmin:"):
+        raise ActivityAnalysisUnavailable("Recorded lap analysis is only available for Garmin running activities")
+    try:
+        raw = garmin.fetch_laps(act.external_id)
+    except Exception as e:  # noqa: BLE001 - shared typed boundary for website 502 / tool partial result
+        raise ActivityLapProviderError("Could not read the Garmin laps") from e
+    return _save_activity_analysis(s, act, AN.normalize_laps(raw), pw)
+
+
+ACTIVITY_TOOL_BYTE_BUDGET = 55_000
+
+
+def _measurement_display(distance_m, duration_s, pace_s_km, units: str) -> dict:
+    return {"distance": units_distance(distance_m, units) if distance_m is not None else None,
+            "duration": units_duration(duration_s) if duration_s is not None else None,
+            "pace": pace(pace_s_km, units) if pace_s_km is not None else None}
+
+
+def get_activity(s: Session, activity_id: int, lap_offset: int = 0, lap_limit: int = 100) -> dict:
+    """Compact recorded laps and the website's whole-activity comparison; never fetch streams."""
+    for name, value, minimum, maximum in (("activity_id", activity_id, 1, None),
+                                         ("lap_offset", lap_offset, 0, None), ("lap_limit", lap_limit, 1, 100)):
+        if type(value) is not int or value < minimum or (maximum is not None and value > maximum):
+            raise ValueError(f"{name} must be an integer >= {minimum}" + (f" and <= {maximum}" if maximum else ""))
+    act = s.exec(select(Activity).where(Activity.id == activity_id)).first()
+    if not act:
+        raise ActivityNotFound("Activity not found")
+    units = get_settings(s)["unit_system"]
+    pw = _linked_workout(s, act)
+    planned = None
+    if pw:
+        w = workout_dict(pw, units)
+        dist = w.get("distance_km")
+        dist = dist * 1000 if dist is not None else None
+        dur = w.get("duration_min")
+        dur = dur * 60 if dur is not None else None
+        planned = {"id": pw.id, "date": pw.date, "title": w.get("title"), "type": w.get("type"),
+                   "distance_m": dist, "duration_s": dur, "display": _measurement_display(dist, dur, None, units)}
+    data = act.data
+    dist, dur = data.get("distance_m"), data.get("duration_s")
+    avg_pace = round(dur / (dist / 1000), 1) if dist and dur else data.get("pace_s_km")
+    activity = {"id": act.id, "date": act.date, "name": data.get("name"), "sport": act.sport,
+                "source": act.external_id.split(":", 1)[0], "distance_m": dist, "duration_s": dur,
+                "pace_s_km": avg_pace, "avg_hr": data.get("avg_hr"), "max_hr": data.get("max_hr"),
+                "trimp": act.trimp, "training_effect": data.get("training_effect")}
+    warning = None
+    try:
+        an = load_activity_analysis(s, activity_id)
+    except ActivityAnalysisUnavailable:
+        an = {}
+        status, reason = "unavailable", "unsupported_source_or_sport"
+    except ActivityLapProviderError:
+        an = {}
+        status, reason = "unavailable", "provider_error"
+        warning = "Garmin laps could not be retrieved; analysis is unavailable. Try again later."
+    else:
+        if not an["laps"]:
+            status, reason = "no_laps", "no_recorded_laps"
+        elif pw is None:
+            status, reason = "unavailable", "no_linked_workout"
+        elif not an.get("n_work"):
+            status, reason = "unscored", "no_scored_quality_laps"
+        else:
+            status, reason = "available", None
+    analysis = {"status": status, "reason": reason, "available": status == "available", "warning": warning,
+                **{k: an.get(k) for k in ("analyzed_at", "verdict", "n_work", "on_target_pct", "avg_dev_pct", "work_hr")},
+                "notes": an.get("notes", [])}
+    rows = an.get("laps", [])
+    result = {"unit_system": units, "activity": activity, "display": _measurement_display(dist, dur, avg_pace, units),
+              "planned_workout": planned, "analysis": analysis, "laps": [],
+              "pagination": {"total": len(rows), "returned": 0, "offset": lap_offset, "next_offset": None, "truncated": False}}
+    page = result["pagination"]
+    for row in rows[lap_offset:lap_offset + lap_limit]:
+        target = row.get("target")
+        slow, fast = target if target else (None, None)
+        lap = {k: row.get(k) for k in ("type", "distance_m", "duration_s", "avg_hr", "max_hr", "compliance", "kind", "zone", "status", "dev_pct")}
+        lap.update(lap_index=row.get("i"), workout_step_index=row.get("step"), pace_s_km=row.get("pace"),
+                   target_pace_fast_s_km=fast, target_pace_slow_s_km=slow,
+                   display={**_measurement_display(row.get("distance_m"), row.get("duration_s"), row.get("pace"), units),
+                            "target_pace_range": pace_range(fast, slow, units) if fast is not None and slow is not None else None})
+        result["laps"].append(lap)
+    # Measure the same serialization used by both coach providers and both MCP transports,
+    # in UTF-8 bytes (a stricter limit than their character slicing).
+    while True:
+        page["returned"] = len(result["laps"])
+        end = lap_offset + page["returned"]
+        page["next_offset"] = end if end < len(rows) else None
+        if len(json.dumps(result, ensure_ascii=False, default=str).encode()) < ACTIVITY_TOOL_BYTE_BUDGET:
+            break
+        if not result["laps"]:
+            raise ValueError("Activity summary exceeds the tool response budget")
+        result["laps"].pop()
+        page["truncated"] = True
+    if page["truncated"] and not page["returned"]:
+        raise ValueError("Recorded lap exceeds the tool response budget")
+    return result
+
+
 def present_analysis(s: Session, analysis: dict) -> dict:
     out = dict(analysis)
-    pw = s.get(PlannedWorkout, analysis["planned_id"]) if analysis.get("planned_id") else None
+    pw = s.exec(select(PlannedWorkout).where(PlannedWorkout.id == analysis["planned_id"])).first() if analysis.get("planned_id") else None
     if pw:
         out["planned_title"] = W.present_workout(pw.data, get_settings(s)["unit_system"])["title"]
     return out

@@ -61,11 +61,52 @@ When OpenRun runs locally (`./run.sh`), leave out `OPENRUN_URL` and the token: t
 |---|---|
 | Athlete | `get_athlete_profile`, `update_athlete_profile`, `calculate_vdot` |
 | Plan and workouts | `get_plan_overview`, `get_workouts`, `generate_plan`, `create_workout`, `move_workout`, `delete_workout`, `add_extra_run`, `push_to_garmin` |
-| Activities and fitness | `get_recent_activities`, `get_training_load`, `get_personal_records`, `get_race_predictions` |
+| Activities and fitness | `get_recent_activities`, `get_activity`, `get_training_load`, `get_personal_records`, `get_race_predictions` |
 | Readiness and adaptation | `get_readiness`, `adapt_today_to_readiness`, `not_feeling_100`, `get_missed_sessions`, `reschedule_missed`, `report_break` |
 | Races | `list_races`, `add_race`, `delete_race`, `get_race_strategy`, `search_race_calendar` |
 
 Tools that replace the plan, add races or report a break tell the model to confirm with you first.
+
+### Review an individual activity
+
+1. Call `get_recent_activities` and take the activity's internal OpenRun `id` (not its Garmin ID).
+2. Call `get_activity` with that ID, for example:
+
+   ```json
+   {"activity_id": 42, "lap_offset": 0, "lap_limit": 100}
+   ```
+
+   Over authenticated HTTP: `POST /api/tools/get_activity` with a body of
+   `{"args": {"activity_id": 42, "lap_offset": 0, "lap_limit": 100}}` and your bearer token.
+3. If `pagination.next_offset` is not null, request that offset to continue.
+
+The same tool is available in the in-app coach, local MCP and remote MCP. It returns
+an allowlisted activity summary, the actually linked planned workout, recorded laps
+(including short/zero-distance laps), and the website's **Actual vs plan** comparison.
+No GPS, streams or synthetic distance splits are returned. `activity_id` must be a
+positive integer, `lap_offset` a nonnegative integer, and `lap_limit` an integer from
+1 to 100 (defaults: 0 and 100). Invalid, missing and inaccessible IDs do not trigger
+provider access; inaccessible and nonexistent activities have the same not-found error.
+
+`unit_system` is the account's current preference. Numbers remain canonical metric;
+`display` fields already contain configured-unit labels and must not be converted again.
+Each lap has named `target_pace_fast_s_km` / `target_pace_slow_s_km` values, never an
+ambiguous slow-first range. `dev_pct` is positive for faster-than-target and negative
+for slower-than-target, exactly as on the website; null means not scored.
+
+`analysis.status` / `reason` distinguish available comparisons, unscored easy sessions,
+missing links, unsupported sources/sports, no recorded laps, and provider failures.
+A provider outage returns the available summary with a warning, not a pretend empty
+successful analysis. Cached laps remain usable offline, and changed links/steps are
+re-compared without fetching Garmin. Only analysis cache data is persisted; this tool
+does not adapt training, change VDOT, or upload anything. Website refresh still refetches.
+
+`pagination` contains `total`, `returned`, `offset`, `next_offset` and `truncated`.
+Analysis aggregates always describe the **whole activity**, not the current lap page.
+The UTF-8 JSON response stays below 55,000 bytes; `truncated: true` means the requested
+page was shortened to fit, so continue at `next_offset`. Exceptionally oversized
+summary or individual lap content returns a tool error rather than invalid JSON or
+an unadvanceable continuation.
 
 ## Troubleshooting
 
