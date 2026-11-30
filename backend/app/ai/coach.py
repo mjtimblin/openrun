@@ -50,6 +50,8 @@ How to work:
 - When the athlete asks for a workout, create it with create_workout (structure + zones) and briefly explain why
   (the physiological adaptation sought and the evidence). Offer to send it to Garmin with push_to_garmin.
 - To change an existing workout use create_workout with replace_id.
+- To review an individual activity or execution of a planned session, use get_activity with its internal ID from get_recent_activities.
+- Tool display strings already follow configured units; do not convert them again. Numeric measurements remain metric.
 - Be concrete: numbers, dates, paces (read paces from the tools). Keep answers short.
 - Only running workouts can be sent to Garmin (not strength). Don't promise actions your tools can't do.
 - NEVER use tools that change data (generate_plan, create_workout, move_workout, delete_workout, add_extra_run,
@@ -91,6 +93,12 @@ TOOLS: list[dict[str, Any]] = [
      "input_schema": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}, "required": ["start", "end"]}},
     {"name": "get_recent_activities", "description": "Recent real activities: distance, pace, HR, TRIMP, training effect.",
      "input_schema": {"type": "object", "properties": {"days": {"type": "integer", "default": 21}}}},
+    {"name": "get_activity", "description": "Review one activity by positive internal OpenRun activity_id from get_recent_activities (not a Garmin ID). Includes recorded laps and the website's linked-plan comparison, explicit availability, canonical metric numeric measurements and configured-unit display strings. Paginate laps with lap_offset and lap_limit; aggregates cover the entire activity. No GPS or streams.",
+     "input_schema": {"type": "object", "properties": {
+         "activity_id": {"type": "integer", "minimum": 1},
+         "lap_offset": {"type": "integer", "minimum": 0, "default": 0},
+         "lap_limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100}},
+         "required": ["activity_id"], "additionalProperties": False}},
     {"name": "get_readiness", "description": "Today's readiness: 0-100 score and its parts (HRV, sleep, resting HR, load, feel check-in), the proposal for today's workout and the last 14 days of wellness.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_training_load", "description": "Load: CTL (fitness 42d), ATL (fatigue 7d), TSB (form) and ACWR, last 28 days.",
@@ -184,6 +192,10 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
                 "weeks": [{k: v for k, v in w.items() if k != "workouts"} | {"n_workouts": len(w["workouts"])} for w in p["weeks"]]}
     if name == "get_workouts":
         return _strip_heavy(S.list_workouts(s, args["start"], args["end"]))
+    if name == "get_activity":
+        if "activity_id" not in args or set(args) - {"activity_id", "lap_offset", "lap_limit"}:
+            raise ValueError("get_activity requires activity_id and accepts only lap_offset and lap_limit")
+        return S.get_activity(s, **args)
     if name == "get_recent_activities":
         return S.recent_activities(s, args.get("days", 21))
     if name == "get_readiness":

@@ -65,3 +65,23 @@ App-owned distance labels (including generated workout titles, summaries, steps,
 Pace ranges are presented fastest first (lower seconds per distance), across workout details, zone tables, lap targets, profile tooltips, coach/MCP instructions and Garmin guide notes and native pace targets. Canonical named `pace_slow`/`pace_fast` fields are unchanged. Garmin `pace.zone` targets send the faster bound as `targetValueOne` (higher m/s) and the slower bound as `targetValueTwo`; heart-rate ranges remain low-to-high. Export format 5 makes future workouts eligible for resynchronization with this corrected order. Existing saved AI prose is not rewritten.
 
 Garmin pace-bound ordering is corroborated by live checks reported in [garmin-mcp #58](https://github.com/tamcore/garmin-mcp/pull/58) and [waypoint #109](https://github.com/gordcurrie/waypoint/pull/109). Local tests cover both measurement preferences, nested repeat targets, the reported 7:11–7:21 /mi range, unchanged HR order, and unchanged canonical workout data. These are not a substitute for an OpenRun live upload/device check.
+
+## Individual activity tool (`get_activity`)
+
+The coach and both MCP transports expose `get_activity(activity_id, lap_offset=0,
+lap_limit=100)`. Use the internal `id` from `get_recent_activities`, not a Garmin ID.
+`unit_system` reflects the requesting account's current setting on every request,
+including when recorded laps and comparisons come from cache.
+
+`activity`, `planned_workout` and `laps` use canonical metric numbers, with explicit
+suffixes such as `distance_m`, `duration_s`, `pace_s_km`,
+`target_pace_fast_s_km` and `target_pace_slow_s_km`. Missing measurements are null.
+The top-level `display`, `planned_workout.display` and each lap's `display` contain
+formatted distance, duration and pace using the shared unit helpers: metric distance
+and min/km or miles and min/mi. These strings already follow preference: do not
+convert them again. `display.target_pace_range` is always fastest first.
+
+Switching units reformats cached numeric measurements and structured generated
+workout titles without changing stored prescriptions or snapping measured distances.
+Custom activity names and workout titles are not rewritten. Comparison scoring,
+thresholds and whole-activity aggregates are independent of presentation and pagination.

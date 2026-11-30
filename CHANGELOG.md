@@ -4,6 +4,9 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+- `get_activity` for the AI coach and local/remote MCP: recorded laps, website-equivalent linked-workout comparisons, current configured-unit display strings, and safe pagination without GPS or streams.
+
 ### Changed
 - **Activities** is now its own section (it was the last tab of Progress), with 3 or 12 months of history and totals for distance, time and elevation gain. Each row shows distance, time, pace, climb and heart rate.
 - Every activity opens with a summary: distance, time, average pace, elevation gain and loss, average/max HR and cadence. The elevation profile comes right after the map.
