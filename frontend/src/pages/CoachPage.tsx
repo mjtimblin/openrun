@@ -31,11 +31,14 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const info = useApi<Info>('/api/coach/info')
-  const end = useRef<HTMLDivElement>(null)
+  const messages = useRef<HTMLDivElement>(null)
   const ta = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => { api.get<Msg[]>('/api/chat').then(setMsgs).catch(() => {}) }, [])
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs, busy])
+  useEffect(() => {
+    const el = messages.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [msgs, busy])
   useEffect(() => {
     const el = ta.current
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }
@@ -95,7 +98,7 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="chat">
-      <div className="row spread" style={{ marginBottom: 8 }}>
+      <div className="chat-toolbar row spread">
         {info.data && (
           <span className={`chip ${info.data.configured ? '' : 'chip-warn'}`}>
             <Icon name="sparkles" size={14} />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}
@@ -109,7 +112,7 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
           {t('The coach has no AI provider configured. Options with no extra subscription are in')} <a href={tabHash('settings')}>{t('Settings › AI coach')}</a> {t('(free Gemini or NVIDIA, local Ollama, or your Claude via MCP).')}
         </Banner>
       )}
-      <div className="msgs" aria-live="polite">
+      <div className="msgs" ref={messages} aria-live="polite">
         {msgs.length === 0 && !info.data?.demo && (
           <div className="card">
             <p className="text-2">{t('Ask anything. The coach reads your plan, activities, HRV, load, records and races, and creates workouts with paces computed from your VDOT (never made up).')}</p>
@@ -124,7 +127,6 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
           <div key={i} className={`msg ${m.role}`}>{m.role === 'assistant' ? <Markdown text={m.text} /> : m.text}</div>
         ))}
         {busy && <div className="toolcard"><span className="chip"><Icon name="refresh" size={13} className="spin" />{status ? `${status}…` : t('Thinking…')}</span></div>}
-        <div ref={end} />
       </div>
       {!info.data?.demo && <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
         <label className="sr-only" htmlFor="coach-input">{t('Message to the coach')}</label>

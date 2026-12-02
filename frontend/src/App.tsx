@@ -291,7 +291,7 @@ export default function App() {
           {me ? <a href={tabHash('settings')} style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>open source</a>
         </div>
       </nav>
-      <div className="content">
+      <div className={tab === 'coach' ? 'content content-coach' : 'content'}>
         <header className="topbar">
           <h1>{TITLES[tab]}</h1>
           <div className="row">
@@ -300,7 +300,7 @@ export default function App() {
             <a href={tabHash('settings')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('Settings')}><Icon name="user" /></a>
           </div>
         </header>
-        <main className="main" key={`${me?.id}:${units}:${tick}`}>
+        <main className={tab === 'coach' ? 'main main-coach' : 'main'} key={`${me?.id}:${units}:${tick}`}>
           {me?.is_demo && <Banner tone="info">{t('Demo account with sample data. Garmin, the AI coach and account changes are off; anything you change is reset every day.')}</Banner>}
           {err && !needPin && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
           {tab === 'today' && (onb?.needed && plan === null
