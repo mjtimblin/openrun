@@ -7,6 +7,7 @@ import { getLang, LANGS, locale, setLang, t, type Lang } from '../i18n'
 import { isIOS, isStandalone } from '../device'
 import PrivacySheet from '../components/Privacy'
 import { InstallGuide } from '../components/Tour'
+import { inviteHash, resetHash, tabHash } from '../routes'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
 type GStatus = { connected: boolean; name?: string; needs_mfa?: boolean; error?: string; last_sync?: string | null }
@@ -313,7 +314,7 @@ export function HistoryImportCard() {
         <div style={{ marginTop: 12 }}>
           <Banner tone="ok">
             {t('{n} runs imported', { n: st.imported ?? 0 })}{st.oldest ? ` (${fmtDate(st.oldest, { month: 'short', year: 'numeric' })} – ${fmtDate(st.newest ?? st.oldest, { month: 'short', year: 'numeric' })})` : ''}, {t('{n} with efforts for records, {d} already present.', { n: st.with_efforts ?? 0, d: st.duplicates ?? 0 })}{' '}
-            <a href="#progreso">{t('View records')}</a>
+            <a href={tabHash('progress')}>{t('View records')}</a>
           </Banner>
         </div>
       )}
@@ -779,7 +780,7 @@ function UsersCard({ me }: { me: Me }) {
   const [note, setNote] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [reset, setReset] = useState<{ user: string; url: string } | null>(null)
-  const link = (c: string) => `${window.location.origin}/#invitacion=${c}`
+  const link = (c: string) => `${window.location.origin}/${inviteHash(c)}`
   if (!data) return null
   return (
     <div className="card stack">
@@ -813,7 +814,7 @@ function UsersCard({ me }: { me: Me }) {
                 <td><AiLimit u={u} def={data.ai_default_limit} onSaved={reload} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}>{u.id !== me.id && !u.is_demo && (
                   <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Password reset link for {user}', { user: u.username })} title={t('Password reset link')} onClick={async () => {
-                    try { const r = await api.post<Invite>(`/api/users/${u.id}/reset-link`); setReset({ user: u.name || u.username, url: `${window.location.origin}/#restablecer=${r.code}` }) } catch (e) { setErr((e as Error).message) }
+                    try { const r = await api.post<Invite>(`/api/users/${u.id}/reset-link`); setReset({ user: u.name || u.username, url: `${window.location.origin}/${resetHash(r.code)}` }) } catch (e) { setErr((e as Error).message) }
                   }}><Icon name="key" size={16} /></button>
                 )}{u.id !== me.id && (
                   <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Delete {user}', { user: u.username })} onClick={async () => {

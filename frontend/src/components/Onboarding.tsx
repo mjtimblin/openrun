@@ -4,6 +4,7 @@ import { PlanForm } from '../pages/PlanPage'
 import { GarminCard, HistoryImportCard } from '../pages/SettingsPage'
 import { Banner, Icon } from '../ui'
 import { t } from '../i18n'
+import { tabHash } from '../routes'
 
 // First run for a new user: about you → where your runs come from → goal and plan → done.
 export type OnbState = { done: boolean; needed: boolean; activities: number; garmin: boolean; profile: boolean; weekly_km: number | null; longest_km: number | null; vdot: number | null }
@@ -103,7 +104,7 @@ export default function Onboarding({ name, onFinish }: { name: string; onFinish:
             <ul className="small text-2" style={{ margin: 0, paddingLeft: 18 }}>
               <li>{t('Today shows the workout of the day and a two-tap check-in.')}</li>
               <li>{t('If you miss a key session, I\'ll suggest where to reschedule it.')}</li>
-              <li>{t('Turn on alerts in')} <a href="#ajustes">{t('Settings › Notifications')}</a> {t('(on iPhone, first add the app to the home screen).')}</li>
+              <li>{t('Turn on alerts in')} <a href={tabHash('settings')}>{t('Settings › Notifications')}</a> {t('(on iPhone, first add the app to the home screen).')}</li>
               <li>{t('The AI coach answers questions and can change your plan.')}</li>
             </ul>
             <div className="row"><button className="btn btn-primary" onClick={finish}>{t('Start')}<Icon name="chevronRight" size={16} /></button></div>

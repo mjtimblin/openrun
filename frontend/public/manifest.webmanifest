@@ -3,7 +3,7 @@
   "short_name": "OpenRun",
   "description": "Open-source running coach: plan, Garmin, HRV and AI coach",
   "lang": "en",
-  "start_url": "/#hoy",
+  "start_url": "/#today",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0B0D10",
@@ -15,7 +15,7 @@
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
-    { "name": "Today", "url": "/#hoy" },
+    { "name": "Today", "url": "/#today" },
     { "name": "Coach", "url": "/#coach" }
   ]
 }

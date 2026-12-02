@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, useApi } from '../api'
 import { Banner, Icon, Markdown } from '../ui'
 import { getLang, t } from '../i18n'
+import { tabHash } from '../routes'
 
 type Msg = { role: 'user' | 'assistant' | 'tool'; text: string; tools?: string[] }
 type Info = { provider: string; model: string; configured: boolean; demo?: boolean }
@@ -105,7 +106,7 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
       {info.data?.demo && <Banner tone="info">{t('The AI coach is off in the demo. In your own install it reads your data and changes your plan; it can run on a free provider, locally with Ollama, or from Claude Desktop via MCP.')}</Banner>}
       {info.data && !info.data.configured && !info.data.demo && (
         <Banner>
-          {t('The coach has no AI provider configured. Options with no extra subscription are in')} <a href="#ajustes">{t('Settings › AI coach')}</a> {t('(free Gemini or NVIDIA, local Ollama, or your Claude via MCP).')}
+          {t('The coach has no AI provider configured. Options with no extra subscription are in')} <a href={tabHash('settings')}>{t('Settings › AI coach')}</a> {t('(free Gemini or NVIDIA, local Ollama, or your Claude via MCP).')}
         </Banner>
       )}
       <div className="msgs" aria-live="polite">

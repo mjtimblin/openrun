@@ -4,6 +4,7 @@ import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import { PlanForm, planPrefs } from './PlanPage'
 import RaceStrategy from '../components/RaceStrategy'
 import { t } from '../i18n'
+import { raceStrategyId, tabSlug } from '../routes'
 
 type CalItem = { external_id: string; name: string; date: string | null; status: string; url: string; running: boolean }
 type CalEvent = { external_id: string; url: string; date: string | null; time: string | null; location: string | null; price: string | null; route: string | null; distances_km: number[] }
@@ -185,15 +186,15 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
   const [planFor, setPlanFor] = useState<Race | null>(null)
   const [last, setLast] = useState<AddResult | null>(null)
   const [strategy, setStrategy] = useState<Race | null>(() => {
-    const m = window.location.hash.match(/^#carreras\/estrategia\/(\d+)/)
-    return m ? ({ id: +m[1] } as Race) : null
+    const id = raceStrategyId()
+    return id ? ({ id } as Race) : null
   })
   const changed = () => { reloadRaces(); reload() }
   const upcoming = (data ?? []).filter((r) => r.days_to_go >= 0)
   const past = (data ?? []).filter((r) => r.days_to_go < 0).reverse()
   const planWeek = (d: string) => plan?.weeks.find((w) => w.start <= d && d <= w.end)?.index
 
-  if (strategy) return <RaceStrategy race={strategy} onBack={() => { setStrategy(null); if (window.location.hash.includes('/')) window.location.hash = 'carreras' }} />
+  if (strategy) return <RaceStrategy race={strategy} onBack={() => { setStrategy(null); if (window.location.hash.includes('/')) window.location.hash = tabSlug('races') }} />
   return (
     <div className="stack">
       <div className="row spread">

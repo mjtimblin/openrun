@@ -3,6 +3,7 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContai
 import { api, daysBetween, DIST_LABEL, fmtDate, garminActivityUrl, iso, useApi, VERDICT } from '../api'
 import { Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
 import { t } from '../i18n'
+import { tabHash } from '../routes'
 
 type Section = 'records' | 'pred' | 'load' | 'health'
 type PR = { time_s: number; time: string; pace: string; date: string; approx: boolean; name?: string; external_id?: string; source?: string }
@@ -53,7 +54,7 @@ function RecordsView() {
         {data.history_since && (
           <span className="small muted">
             {t('History since {date} · {n} activities', { date: fmtDate(data.history_since, { day: 'numeric', month: 'short', year: 'numeric' }), n: data.n_activities })} ·{' '}
-            <a href="#ajustes" onClick={() => setTimeout(() => document.getElementById('importar')?.scrollIntoView({ behavior: 'smooth' }), 300)}>{t('Import earlier years')}</a>
+            <a href={tabHash('settings')} onClick={() => setTimeout(() => document.getElementById('importar')?.scrollIntoView({ behavior: 'smooth' }), 300)}>{t('Import earlier years')}</a>
           </span>
         )}
       </div>

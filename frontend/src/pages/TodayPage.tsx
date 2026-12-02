@@ -7,6 +7,7 @@ import { Banner, Empty, Icon, Skeleton } from '../ui'
 import ReadinessCard from '../components/ReadinessCard'
 import { ReplanCard } from '../components/Replan'
 import { t } from '../i18n'
+import { raceStrategyHash, tabHash, type Tab } from '../routes'
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -154,7 +155,7 @@ function WeeklyReviewCard() {
 
 function RaceSoonCard({ r }: { r: Race }) {
   return (
-    <a className="card race-soon" href={`#carreras/estrategia/${r.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+    <a className="card race-soon" href={raceStrategyHash(r.id)} style={{ textDecoration: 'none', color: 'inherit' }}>
       <div className="row spread" style={{ flexWrap: 'nowrap' }}>
         <div style={{ minWidth: 0 }}>
           <div className="micro">{r.days_to_go === 0 ? t('Race day!') : r.days_to_go === 1 ? t('Tomorrow') : t('In {n} days', { n: r.days_to_go })}</div>
@@ -167,7 +168,7 @@ function RaceSoonCard({ r }: { r: Race }) {
   )
 }
 
-export default function TodayPage({ plan, reload, go }: { plan: Plan | null | undefined; reload: () => void; go: (t: string) => void }) {
+export default function TodayPage({ plan, reload, go }: { plan: Plan | null | undefined; reload: () => void; go: (t: Tab) => void }) {
   const today = iso(new Date())
   const races = useApi<Race[]>('/api/races')
   const [sel, setSel] = useState<string | null>(null)
@@ -200,7 +201,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
             : <div className="small muted">{t('Before the plan')}</div>)}
         </div>
         {nextRace && (
-          <a href="#carreras" className="chip" style={{ textDecoration: 'none' }}>
+          <a href={tabHash('races')} className="chip" style={{ textDecoration: 'none' }}>
             <span className={`prio prio-${nextRace.priority}`} style={{ width: 18, height: 18, fontSize: 10 }}>{nextRace.priority}</span>
             {nextRace.name.length > 28 ? nextRace.name.slice(0, 26) + '…' : nextRace.name} · {nextRace.days_to_go} d
           </a>

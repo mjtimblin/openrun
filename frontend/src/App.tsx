@@ -13,23 +13,20 @@ import Tour from './components/Tour'
 import { REPO_URL } from './project'
 import { Banner, Icon, type IconName } from './ui'
 import { getLang, LANGS, setLang, t, type Lang } from './i18n'
+import { inviteCode, localizeHash, resetCode, tabFromHash, tabHash, tabSlug, type Tab } from './routes'
 
-export type Tab = 'hoy' | 'plan' | 'actividades' | 'carreras' | 'progreso' | 'coach' | 'ajustes'
 const TABS: [Tab, string, IconName][] = [
-  ['hoy', t('Today'), 'home'],
+  ['today', t('Today'), 'home'],
   ['plan', t('Plan'), 'calendar'],
-  ['actividades', t('Activities'), 'activity'],
-  ['carreras', t('Races'), 'flag'],
-  ['progreso', t('Progress'), 'trophy'],
+  ['activities', t('Activities'), 'activity'],
+  ['races', t('Races'), 'flag'],
+  ['progress', t('Progress'), 'trophy'],
   ['coach', t('Coach'), 'message'],
-  ['ajustes', t('Settings'), 'settings'],
+  ['settings', t('Settings'), 'settings'],
 ]
-const TITLES: Record<Tab, string> = { hoy: t('Today'), plan: t('Plan'), actividades: t('Activities'), carreras: t('Races'), progreso: t('Progress'), coach: t('AI coach'), ajustes: t('Settings') }
+const TITLES: Record<Tab, string> = { today: t('Today'), plan: t('Plan'), activities: t('Activities'), races: t('Races'), progress: t('Progress'), coach: t('AI coach'), settings: t('Settings') }
 
-const readHash = (): Tab => {
-  const h = window.location.hash.slice(1).split('/')[0] as Tab
-  return TABS.some(([k]) => k === h) ? h : 'hoy'
-}
+const readHash = (): Tab => tabFromHash() ?? 'today'
 
 type GStatus = { connected: boolean; name?: string; last_sync?: string | null }
 
@@ -43,7 +40,7 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   if (!st) return null
-  if (!st.connected) return <a className="chip chip-warn" href="#ajustes" aria-label={t('Connect Garmin')}><Icon name="watch" size={14} /><span className="topbar-label">{t('Connect Garmin')}</span><span className="topbar-short">Garmin</span></a>
+  if (!st.connected) return <a className="chip chip-warn" href={tabHash('settings')} aria-label={t('Connect Garmin')}><Icon name="watch" size={14} /><span className="topbar-label">{t('Connect Garmin')}</span><span className="topbar-short">Garmin</span></a>
   return (
     <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('Sync with Garmin')} aria-label={t('Sync with Garmin')}
       onClick={async () => {
@@ -59,14 +56,8 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
 
 export type Me = { id: number; username: string; name: string; is_admin: boolean; lang?: Lang | null; is_demo?: boolean }
 
-const inviteFromHash = () => {
-  const m = window.location.hash.match(/^#invitacion=([\w-]+)/)
-  return m ? m[1] : null
-}
-const resetFromHash = () => {
-  const m = window.location.hash.match(/^#restablecer=([\w-]+)/)
-  return m ? m[1] : null
-}
+const inviteFromHash = () => inviteCode()
+const resetFromHash = () => resetCode()
 
 function AuthScreen({ onOk }: { onOk: () => void }) {
   const [code, setCode] = useState<string | null>(inviteFromHash)
@@ -109,7 +100,7 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
           if (mode === 'register') await api.post('/api/auth/register', { code, username, name, password, privacy })
           else if (mode === 'reset') await api.post('/api/auth/reset', { code: resetCode, password })
           else await api.post('/api/auth', { username, password })
-          if (newPw) window.location.hash = 'hoy'
+          if (newPw) window.location.hash = tabSlug('today')
           onOk()
         } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
       }}>
@@ -237,11 +228,12 @@ export default function App() {
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis) }
   }, [loadStatus])
   useEffect(() => {
-    const on = () => setTab(readHash())
+    localizeHash()
+    const on = () => { localizeHash(); setTab(readHash()) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
-  const go = (t: string) => { window.location.hash = t }
+  const go = (tab: Tab) => { window.location.hash = tabSlug(tab) }
   const synced = () => { reload(); loadStatus(); setTick((x) => x + 1) }
 
   if (needPin) return <AuthScreen onOk={() => { setNeedPin(false); loadMe(); synced() }} />
@@ -250,12 +242,12 @@ export default function App() {
       <nav className="sidebar" aria-label={t('Main')}>
         <div className="brand"><img src="/icon.svg" width={28} height={28} alt="" style={{ borderRadius: 8 }} />OpenRun</div>
         {TABS.map(([k, l, ic]) => (
-          <a key={k} href={`#${k}`} className="navitem" aria-current={tab === k ? 'page' : undefined} style={{ textDecoration: 'none' }}>
+          <a key={k} href={tabHash(k)} className="navitem" aria-current={tab === k ? 'page' : undefined} style={{ textDecoration: 'none' }}>
             <Icon name={ic} />{l}
           </a>
         ))}
         <div className="sidebar-foot small muted">
-          {me ? <a href="#ajustes" style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>open source</a>
+          {me ? <a href={tabHash('settings')} style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>open source</a>
         </div>
       </nav>
       <div className="content">
@@ -263,27 +255,27 @@ export default function App() {
           <h1>{TITLES[tab]}</h1>
           <div className="row">
             {!me?.is_demo && <SyncChip st={gst} onSynced={synced} />}
-            <a href="#coach" className="btn btn-ghost btn-icon mobile-only" aria-label={t('AI coach')}><Icon name="message" /></a>
-            <a href="#ajustes" className="btn btn-ghost btn-icon mobile-only" aria-label={t('Settings')}><Icon name="user" /></a>
+            <a href={tabHash('coach')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('AI coach')}><Icon name="message" /></a>
+            <a href={tabHash('settings')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('Settings')}><Icon name="user" /></a>
           </div>
         </header>
         <main className="main" key={tick}>
           {me?.is_demo && <Banner tone="info">{t('Demo account with sample data. Garmin, the AI coach and account changes are off; anything you change is reset every day.')}</Banner>}
           {err && !needPin && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
-          {tab === 'hoy' && (onb?.needed && plan === null
+          {tab === 'today' && (onb?.needed && plan === null
             ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
             : <TodayPage plan={plan} reload={reload} go={go} />)}
           {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
-          {tab === 'actividades' && <ActivitiesPage />}
-          {tab === 'carreras' && <RacesPage plan={plan ?? null} reload={reload} />}
-          {tab === 'progreso' && <ProgressPage />}
+          {tab === 'activities' && <ActivitiesPage />}
+          {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
+          {tab === 'progress' && <ProgressPage />}
           {tab === 'coach' && <CoachPage onChange={reload} />}
-          {tab === 'ajustes' && <SettingsPage onChange={synced} me={me} onMe={loadMe} />}
+          {tab === 'settings' && <SettingsPage onChange={synced} me={me} onMe={loadMe} />}
         </main>
       </div>
       {tour && <Tour onClose={closeTour} />}
       <nav className="bottombar" aria-label={t('Main')}>
-        {TABS.filter(([k]) => k !== 'ajustes' && k !== 'coach').map(([k, l, ic]) => (
+        {TABS.filter(([k]) => k !== 'settings' && k !== 'coach').map(([k, l, ic]) => (
           <button key={k} className="tabbtn" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>
             <Icon name={ic} size={24} />{l}
           </button>

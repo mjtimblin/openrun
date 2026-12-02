@@ -89,7 +89,7 @@ Run **only one instance**: two would both run the daily routine and push every w
 ## Users and invitations
 
 - The first start creates the admin account (`OPENRUN_ADMIN_USER`, default `admin`) with `OPENRUN_PASSWORD`. Change the password later in *Settings › Your account*.
-- **Invite someone**: *Settings › Users › Create invitation*, then send the link (`https://…/#invitacion=…`). It works once and expires after 14 days. With `OPENRUN_OPEN_SIGNUP=1` anyone can sign up without a link.
+- **Invite someone**: *Settings › Users › Create invitation*, then send the link (`https://…/#invitation=…`). It works once and expires after 14 days. With `OPENRUN_OPEN_SIGNUP=1` anyone can sign up without a link.
 - Each user has their own plan, workouts, activities, health data, races, coach chat, settings, Garmin account and MCP token. Every data table carries `user_id` and the filter is applied in the ORM ([architecture.md](architecture.md#multi-user)).
 - New users get a guided setup (profile → Garmin or files → goal and plan).
 - The AI provider and its key are shared; each user has a daily request limit (`OPENRUN_AI_DAILY_LIMIT`, editable per user in *Settings › Users*). Admins are unlimited unless you set a limit.
@@ -157,7 +157,7 @@ Stop the app, replace `openrun.db` with the restored file (and delete `openrun.d
 ## Sharing the server with friends
 
 - **Invite**: *Settings › Users › Create invitation* and send the link (single use, expires in 14 days). On a phone, *Send* opens the share sheet.
-- **Forgotten password**: the key icon next to a user creates a one-time reset link (`/#restablecer=…`, expires in 3 days). No email server needed.
+- **Forgotten password**: the key icon next to a user creates a one-time reset link (`/#reset=…`, expires in 3 days). No email server needed.
 - **Privacy**: sign-up requires accepting a plain-language privacy notice. Each user can download all their data (JSON) or delete their account from *Settings › Your account*.
 - **Admin overview**: last seen, Garmin connection and last sync per user, AI usage, and backup status.
 - **Garmin rate limits**: every user shares the server's IP. The daily routine and intraday sync handle at most 2 users per minute, and pause for 30 minutes after a 429. Token folders are `0700` (files `0600`).

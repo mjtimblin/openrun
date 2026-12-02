@@ -1352,18 +1352,18 @@ def today_message(s: Session) -> tuple[str, str] | None:
 def morning_notifications(s: Session, log: dict, connected: bool) -> None:
     sync = next((x for x in log["steps"] if x["step"] == "sync"), None)
     if sync and not sync["ok"] and any(k in (sync.get("error") or "").lower() for k in ("auth", "401", "login", "token", "not connected", "no conectado")):
-        notify(s, None, _("Garmin disconnected"), _("Reconnect Garmin in Settings to sync and send workouts to the watch."), "/#ajustes", "garmin")
+        notify(s, None, _("Garmin disconnected"), _("Reconnect Garmin in Settings to sync and send workouts to the watch."), i18n.route("settings"), "garmin")
     msg = today_message(s)
     if msg:
-        notify(s, "morning", msg[0], msg[1], "/#hoy", "today")
+        notify(s, "morning", msg[0], msg[1], i18n.route("today"), "today")
     lost = next((x for x in log["steps"] if x["step"] == "missed" and x["ok"]), None)
     pend = (lost or {}).get("result", {}).get("pending") or []
     if pend:
-        notify(s, "morning", _("Shall we make up the session?"), _("I didn't see “{title}”. There's a slot to reschedule it this week: check Today.", title=pend[0]), "/#hoy", "replan")
+        notify(s, "morning", _("Shall we make up the session?"), _("I didn't see “{title}”. There's a slot to reschedule it this week: check Today.", title=pend[0]), i18n.route("today"), "replan")
     if dt.date.today().weekday() == 0:
         rev = meta_get(s, "weekly_reviews").get((_monday(dt.date.today()) - dt.timedelta(days=7)).isoformat())
         if rev:
-            notify(s, "weekly", _("Your weekly summary"), rev["comment"][:200], "/#hoy", "weekly")
+            notify(s, "weekly", _("Your weekly summary"), rev["comment"][:200], i18n.route("today"), "weekly")
 
 
 VERDICT_TEXT = {"on_target": N_("on target ✅"), "too_easy": N_("easier than planned"), "too_hard": N_("harder than planned")}
@@ -1392,7 +1392,7 @@ def intraday_sync(s: Session) -> dict:
                 body += " " + res["notes"][0]
         else:
             body = _("Synced. Check the map and your splits.")
-        notify(s, "analysis", title, body, "/#progreso", f"act-{act.id}")
+        notify(s, "analysis", title, body, i18n.route("progress"), f"act-{act.id}")
     return {"new": len(new)}
 
 

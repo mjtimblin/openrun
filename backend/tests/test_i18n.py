@@ -72,6 +72,21 @@ def test_every_server_string_has_a_spanish_entry():
     assert sorted(u for u in used if u not in ES) == []
 
 
+def test_hash_routes_follow_language():
+    tok = i18n.set_request_lang("es")
+    try:
+        assert i18n.route("today") == "/#hoy"
+        assert i18n.route("settings") == "/#ajustes"
+    finally:
+        i18n.reset_request_lang(tok)
+    tok = i18n.set_request_lang("en")
+    try:
+        assert i18n.route("today") == "/#today"
+        assert i18n.route("settings") == "/#settings"
+    finally:
+        i18n.reset_request_lang(tok)
+
+
 def test_sign_in_message_follows_browser_language():
     from fastapi.testclient import TestClient
 

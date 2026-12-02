@@ -86,7 +86,7 @@ def manifest_webmanifest():
         "short_name": "OpenRun",
         "description": _("Open-source running coach: plan, Garmin, HRV and AI coach"),
         "lang": i18n.lang(),
-        "start_url": "/#hoy",
+        "start_url": i18n.route("today"),
         "scope": "/",
         "display": "standalone",
         "background_color": "#0B0D10",
@@ -98,8 +98,8 @@ def manifest_webmanifest():
             {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"},
         ],
         "shortcuts": [
-            {"name": _("Today"), "url": "/#hoy"},
-            {"name": _("Coach"), "url": "/#coach"},
+            {"name": _("Today"), "url": i18n.route("today")},
+            {"name": _("Coach"), "url": i18n.route("coach")},
         ],
     }, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
@@ -604,7 +604,7 @@ def push_unsubscribe(body: PushSubIn):
 @app.post("/api/push/test")
 def push_test(s: Session = DB):
     msg = S.today_message(s) or ("OpenRun", _("Notifications work. I'll let you know about your workout, your analyses and the weekly summary."))
-    n = S.notify(s, None, msg[0], msg[1], "/#hoy", "test")
+    n = S.notify(s, None, msg[0], msg[1], i18n.route("today"), "test")
     if not n:
         raise HTTPException(400, _("No device is subscribed or the notification service rejected it"))
     return {"sent": n}

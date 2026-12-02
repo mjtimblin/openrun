@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from . import demo
 from . import services as S
 from .db import User, engine
-from .i18n import _
+from .i18n import _, route
 from .integrations import garmin as G
 from .tenancy import as_user
 
@@ -82,7 +82,7 @@ def _alert_admins(title: str, body: str) -> None:
         admins = [u.id for u in s.exec(select(User).where(User.is_admin == True)).all()]  # noqa: E712
     for uid in admins:
         try:
-            push.send(uid, title, body, "/#ajustes", "ops")
+            push.send(uid, title, body, route("settings"), "ops")
         except Exception:  # noqa: BLE001
             log.warning("admin alert failed", exc_info=True)
 

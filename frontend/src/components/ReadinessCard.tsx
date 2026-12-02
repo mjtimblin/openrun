@@ -3,6 +3,7 @@ import { api, useApi, type Readiness, type Workout } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
+import { tabHash } from '../routes'
 
 // Daily readiness: 0-100 score from HRV, sleep, resting HR, load and a 2-question check-in. When it
 // is low and today's session is hard, the app proposes a softer version; the athlete decides.
@@ -72,7 +73,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
 
   return (
     <div className="card">
-      <div className="card-head"><span className="micro">{t('How you are today')}</span><a className="small" href="#ajustes">{t('Measure HRV')}</a></div>
+      <div className="card-head"><span className="micro">{t('How you are today')}</span><a className="small" href={tabHash('settings')}>{t('Measure HRV')}</a></div>
       <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
         <div className={`ring ready-${st}`} aria-label={r.score != null ? t('Score {n} out of 100', { n: r.score }) : undefined}>
           {r.score != null ? <b className="num" style={{ fontSize: 18 }}>{r.score}</b> : <Icon name={RICON[st]} size={24} />}

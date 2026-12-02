@@ -97,3 +97,20 @@ def all_langs(text: str, **kw) -> set[str]:
         if s:
             out.add(s.format(**kw) if kw else s)
     return out
+
+
+# Hash routes are part of the UI, so they follow the language too (frontend/src/routes.ts).
+ROUTES: dict[str, dict[str, str]] = {
+    "today": {"en": "today", "es": "hoy"},
+    "plan": {"en": "plan", "es": "plan"},
+    "activities": {"en": "activities", "es": "actividades"},
+    "races": {"en": "races", "es": "carreras"},
+    "progress": {"en": "progress", "es": "progreso"},
+    "coach": {"en": "coach", "es": "coach"},
+    "settings": {"en": "settings", "es": "ajustes"},
+}
+
+
+def route(name: str) -> str:
+    """Front-end hash path for a tab, in the current language."""
+    return "/#" + ROUTES[name].get(lang(), ROUTES[name]["en"])
