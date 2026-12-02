@@ -1,3 +1,4 @@
+import { fmtDistance } from '../units'
 import { useState } from 'react'
 import { api, useApi, type Readiness, type Workout } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
@@ -99,7 +100,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
 
       {view.proposal && (
         <div className="proposal">
-          <div className="small"><b>{t('Proposal for today:')}</b> “{view.proposal.from}” → <b>“{view.proposal.to}”</b> ({view.proposal.to_km} km)</div>
+          <div className="small"><b>{t('Proposal for today:')}</b> “{view.proposal.from}” → <b>“{view.proposal.to}”</b> ({fmtDistance(view.proposal.to_km * 1000)})</div>
           {view.explanation
             ? <p className="small text-2" style={{ margin: '6px 0 0' }}><Icon name="sparkles" size={14} /> {view.explanation}</p>
             : <button className="btn btn-ghost btn-sm" style={{ paddingLeft: 0 }} disabled={busy} onClick={() => run(() => api.get<View>('/api/readiness?explain=true'))}><Icon name="sparkles" size={16} />{t('Why?')}</button>}

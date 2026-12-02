@@ -1,3 +1,5 @@
+import { fmtPace } from '../units'
+import { distanceUnit, paceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
@@ -57,6 +59,9 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     longest_recent_run_km: '12' as number | string, level: 'intermediate', recent_race_distance: '10k', recent_race_time: '', goal_time: '',
     max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], ...initial,
   }))
+  const [distanceEdits, setDistanceEdits] = useState<Record<string, string>>({})
+  const shownDistance = (key: 'current_weekly_km' | 'longest_recent_run_km' | 'max_weekly_km') => distanceEdits[key] ?? (f[key] === '' ? '' : String(+inputKm(+f[key]).toFixed(4)))
+  const savedDistance = (key: 'current_weekly_km' | 'longest_recent_run_km' | 'max_weekly_km') => key in distanceEdits ? (num(distanceEdits[key]) === undefined ? undefined : canonicalKm(num(distanceEdits[key])!)) : num(f[key])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const set = (k: string, v: unknown) => setF((p) => ({ ...p, [k]: v }))
@@ -69,12 +74,12 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     e.preventDefault()
     if (!runDays.length) { setErr(t('Pick at least one day to run.')); return }
     if (f.race_date && f.race_date <= iso(new Date())) { setErr(t('The race date must be in the future.')); return }
-    const km = num(f.current_weekly_km), longest = num(f.longest_recent_run_km)
-    if (km === undefined || longest === undefined) { setErr(t('Fill in your current km per week and your longest recent run.')); return }
+    const km = savedDistance('current_weekly_km'), longest = savedDistance('longest_recent_run_km')
+    if (km === undefined || longest === undefined) { setErr(t('Fill in your current weekly distance and your longest recent run.')); return }
     setBusy(true)
     setErr(null)
     const body: Record<string, unknown> = { ...f, long_run_day: longDay, weeks: f.race_date ? undefined : num(f.weeks),
-      max_weekly_km: num(f.max_weekly_km) || undefined, current_weekly_km: km, longest_recent_run_km: longest }
+      max_weekly_km: savedDistance('max_weekly_km') || undefined, current_weekly_km: km, longest_recent_run_km: longest }
     for (const k of ['race_date', 'recent_race_time', 'goal_time']) if (!body[k]) delete body[k]
     if (!f.recent_race_time) delete body.recent_race_distance
     if (f.goal === 'base') delete body.goal_time
@@ -123,15 +128,15 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
             {runDays.map((i) => <option key={i} value={i}>{DAY_NAMES[i]}</option>)}
           </select>
         </label>
-        <label className="field">{t('Max km per week (optional)')}
-          <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} placeholder={t('No limit')} value={f.max_weekly_km}
-            onChange={(e) => set('max_weekly_km', e.target.value.replace(/\D/g, ''))} />
+        <label className="field">{t('Maximum distance per week ({unit}, optional)', { unit: distanceUnit() })}
+          <input type="text" inputMode="decimal" maxLength={8} placeholder={t('No limit')} value={shownDistance('max_weekly_km')}
+            onChange={(e) => setDistanceEdits((p) => ({ ...p, max_weekly_km: dec(e.target.value) }))} />
         </label>
-        <label className="field">{t('Current km/week')}
-          <input type="text" inputMode="decimal" maxLength={5} value={f.current_weekly_km} onChange={(e) => set('current_weekly_km', dec(e.target.value))} />
+        <label className="field">{t('Current distance/week ({unit})', { unit: distanceUnit() })}
+          <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('current_weekly_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, current_weekly_km: dec(e.target.value) }))} />
         </label>
-        <label className="field">{t('Longest recent run (km)')}
-          <input type="text" inputMode="decimal" maxLength={5} value={f.longest_recent_run_km} onChange={(e) => set('longest_recent_run_km', dec(e.target.value))} />
+        <label className="field">{t('Longest recent run ({unit})', { unit: distanceUnit() })}
+          <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('longest_recent_run_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, longest_recent_run_km: dec(e.target.value) }))} />
         </label>
         <label className="field">{t('Level')}
           <select value={f.level} onChange={(e) => set('level', e.target.value)}>
@@ -233,7 +238,7 @@ function useTokens() {
 
 function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void }) {
   const c = useTokens()
-  const data = plan.weeks.map((w) => ({ name: `${t('W')}${w.index}`, index: w.index, plan: w.planned_km, done: w.done_km, low: w.low_intensity_pct }))
+  const data = plan.weeks.map((w) => ({ name: `${t('W')}${w.index}`, index: w.index, plan: +inputKm(w.planned_km).toFixed(2), done: +inputKm(w.done_km).toFixed(2), low: w.low_intensity_pct }))
   return (
     <ResponsiveContainer width="100%" height={150}>
       <BarChart data={data} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} barGap={-14}
@@ -244,9 +249,9 @@ function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void
           if (i) onPick(i)
         }}>
         <XAxis dataKey="name" stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={40} unit=" km" />
+        <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={40} unit={` ${distanceUnit()}`} />
         <Tooltip cursor={{ fill: c.border, opacity: 0.4 }} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' }}
-          formatter={(v, n) => [`${v} km`, n === 'plan' ? t('Planned') : t('Done')]}
+          formatter={(v, n) => [`${v} ${distanceUnit()}`, n === 'plan' ? t('Planned') : t('Done')]}
           labelFormatter={(l, p) => `${l} · ${t('{pct}% low intensity', { pct: p?.[0]?.payload?.low ?? '' })}`} />
         <Bar dataKey="plan" fill={c.track} radius={[4, 4, 0, 0]} barSize={14} />
         <Bar dataKey="done" fill={c.accent} radius={[4, 4, 0, 0]} barSize={14} />
@@ -270,7 +275,7 @@ function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; d
       onClick={() => { if (!dnd.suppressClick.current) onPick(w) }}>
       <span className="t">{w.race_id ? '🏁 ' : ''}{w.title.replace(/^🏁\s*/, '')}</span>
       <span className="m row" style={{ gap: 6 }}>
-        {w.sport === 'running' ? `${w.distance_km} km` : t('Strength')}
+        {w.sport === 'running' ? fmtDistance(w.distance_km * 1000, 2) : t('Strength')}
         {w.garmin_workout_id && <Icon name="watch" size={13} label={t('On Garmin')} />}
         {w.extra && <span>· {t('optional')}</span>}
         {w.status === 'modified' && <span>· {t('adjusted')}</span>}
@@ -298,7 +303,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
           </div>
           <div className="row small muted" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
             <div className="progress grow" style={{ maxWidth: 220 }}><span style={{ width: `${pct}%` }} /></div>
-            <span className="num">{w.done_km}/{w.planned_km} km</span>
+            <span className="num">{+inputKm(w.done_km).toFixed(1)}/{fmtDistance(w.planned_km * 1000, 1)}</span>
             <span className="num" style={{ whiteSpace: 'nowrap' }}>· {t('{pct}% easy', { pct: w.low_intensity_pct })}</span>
           </div>
         </div>
@@ -350,8 +355,8 @@ function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: s
               {free.map((x) => <option key={x} value={x}>{fmtDate(x, { weekday: 'long', day: 'numeric', month: 'short' })}</option>)}
             </select>
           </label>
-          <label className="field">{t('Km (empty = automatic)')}
-            <input type="number" min={2} max={25} step={0.5} inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder="auto" />
+          <label className="field">{t('Distance ({unit}, optional)', { unit: distanceUnit() })}
+            <input type="number" min={inputKm(2)} max={inputKm(25)} step="any" inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder="auto" />
           </label>
         </div>
       )}
@@ -361,8 +366,8 @@ function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: s
         <button className="btn btn-primary" disabled={busy || !d} onClick={async () => {
           setBusy(true)
           try {
-            const r = await api.post<{ title: string; week_km: number; warnings: string[] }>('/api/workouts/extra', { date: d, km: km ? +km : undefined })
-            onDone([t('{title} added · week {km} km', { title: r.title, km: r.week_km }), ...r.warnings].join(' · '), r.warnings.length > 0)
+            const r = await api.post<{ title: string; week_km: number; warnings: string[] }>('/api/workouts/extra', { date: d, km: km ? canonicalKm(+km) : undefined })
+            onDone([t('{title} added · week {distance}', { title: r.title, distance: fmtDistance(r.week_km * 1000, 2) }), ...r.warnings].join(' · '), r.warnings.length > 0)
           } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
         }}><Icon name="plus" />{t('Add')}</button>
       </div>
@@ -452,7 +457,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
           <div className="table-wrap"><table style={{ marginTop: 8 }}>
             <tbody>
               {paces.map(([k, p]) => (
-                <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{p.slow_fmt}–{p.fast_fmt} /km</td></tr>
+                <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{fmtPace(p.slow)}–{fmtPace(p.fast)} {paceUnit()}</td></tr>
               ))}
               {Object.entries(plan.predictions_start).map(([k, p]) => (
                 <tr key={k}><td>{t('Prediction')} {DIST_LABEL[k] ?? k}</td><td className="n">{p.time} → {plan.predictions_end[k]?.time}</td></tr>

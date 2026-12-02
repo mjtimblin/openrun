@@ -1,3 +1,4 @@
+import { fmtSmallLength, unitSystem, distanceUnit, paceUnit, elevationUnit, distanceValue, distanceMeters, elevationValue, fmtDistance, fmtElevation } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmtPace, fmtTime } from '../api'
@@ -7,10 +8,10 @@ import { t } from '../i18n'
 const RouteMap = lazy(() => import('./RouteMap'))
 
 type Streams = Partial<Record<'t' | 'd' | 'hr' | 'speed' | 'gap' | 'ele' | 'cad' | 'power' | 'stride' | 'gct' | 'vo', (number | null)[]>>
-type Split = { km: number; distance_m: number; time_s: number; pace_s: number | null; hr: number | null; cad: number | null; gain_m: number }
+type Split = { km: number; segment: number; distance_m: number; time_s: number; pace_s: number | null; hr: number | null; cad: number | null; gain_m: number }
 export type Detail = {
   activity: { id: number; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number }
-  has_streams: boolean; streams: Streams; coords: [number, number][]; splits: Split[]
+  has_streams: boolean; streams: Streams; coords: [number, number][]; splits: Split[]; segments: Split[]
   dynamics: { cadence: number | null; stride_cm: number | null; gct_ms: number | null; vertical_osc_cm: number | null; power_w: number | null }
 }
 
@@ -49,10 +50,10 @@ function Summary({ d }: { d: Detail }) {
   const pace = a.distance_m && a.duration_s ? a.duration_s / (a.distance_m / 1000) : null
   const down = d.streams.ele ? descent(d.streams.ele) : 0
   const cells: [string, React.ReactNode][] = [
-    [t('Distance'), a.distance_m ? <>{(a.distance_m / 1000).toFixed(2)} <small>km</small></> : '–'],
+    [t('Distance'), a.distance_m ? <>{fmtDistance(a.distance_m, 2)}</> : '–'],
     [t('Time'), fmtTime(a.duration_s)],
-    [t('Avg pace'), pace ? <>{fmtPace(pace)} <small>/km</small></> : '–'],
-    [t('Elevation gain'), a.elevation_gain != null || down ? <>↑{Math.round(a.elevation_gain ?? 0)}{down ? <small> ↓{down}</small> : null} <small>m</small></> : '–'],
+    [t('Avg pace'), pace ? <>{fmtPace(pace)} <small>{paceUnit()}</small></> : '–'],
+    [t('Elevation gain'), a.elevation_gain != null || down ? <>↑{fmtElevation(a.elevation_gain ?? 0)}{down ? <small> ↓{fmtElevation(down)}</small> : null}</> : '–'],
     [t('Avg HR'), a.avg_hr ? <>{Math.round(a.avg_hr)}{a.max_hr ? <small> / {Math.round(a.max_hr)} {t('max')}</small> : null}</> : '–'],
     [t('Cadence'), a.avg_cadence ? <>{Math.round(a.avg_cadence)} <small>{t('spm')}</small></> : '–'],
   ]
@@ -76,7 +77,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
     const s = d.streams
     const sp = smooth(s.speed ?? [], 6)
     return (s.d ?? []).map((dist, i) => ({
-      i, km: dist != null ? +(dist / 1000).toFixed(2) : null,
+      i, km: dist != null ? +distanceValue(dist).toFixed(3) : null,
       pace: sp[i] && sp[i]! > 1.2 ? Math.min(1000 / sp[i]!, 600) : null,
       hr: s.hr?.[i] || null, ele: s.ele?.[i] ?? null,
     })).filter((r) => r.km != null)
@@ -90,10 +91,10 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   const coordIdx = hover != null && d.coords.length ? Math.round((hover / n) * (d.coords.length - 1)) : null
   const onMove = (e: unknown) => { const i = (e as { activeTooltipIndex?: number }).activeTooltipIndex; setHover(i ?? null) }
   const dy = d.dynamics
-  const paces = d.splits.map((x) => x.pace_s ?? 0).filter(Boolean)
+  const paces = d.segments.map((x) => x.pace_s ?? 0).filter(Boolean)
   const best = paces.length ? Math.min(...paces) : 0
   const common = { syncId: `act-${activityId}`, margin: { top: 6, right: 8, left: 0, bottom: 0 }, onMouseMove: onMove, onMouseLeave: () => setHover(null) }
-  const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit=" km" tickCount={6} />
+  const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickCount={6} />
 
   return (
     <div className="stack">
@@ -109,12 +110,12 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       )}
       {d.streams.ele && (
         <div>
-          <div className="micro">{t('Elevation profile')}{d.activity.elevation_gain ? ` · ↑${Math.round(d.activity.elevation_gain)} m` : ''}</div>
+          <div className="micro">{t('Elevation profile')}{d.activity.elevation_gain ? ` · ↑${fmtElevation(d.activity.elevation_gain)}` : ''}</div>
           <ResponsiveContainer width="100%" height={90}>
             <AreaChart data={rows} {...common}>
               {xAxis}
-              <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(v) => `${Math.round(v)}`} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${Math.round(Number(v))} m`, t('Elevation')]} labelFormatter={(l) => `km ${l}`} />
+              <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(v) => `${Math.round(elevationValue(v))}`} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
               <Area dataKey="ele" stroke={c.ele} fill={c.ele} fillOpacity={0.2} strokeWidth={1.5} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
@@ -126,7 +127,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
           <LineChart data={rows} {...common}>
             {xAxis}
             <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} reversed domain={['dataMin - 10', 'dataMax + 10']} tickFormatter={(v) => fmtPace(v)} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${fmtPace(Number(v))}/km`, t('Pace')]} labelFormatter={(l) => `km ${l}`} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${fmtPace(Number(v))}${paceUnit()}`, t('Pace')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
             <Line dataKey="pace" stroke={c.accent} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
           </LineChart>
         </ResponsiveContainer>
@@ -138,25 +139,25 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
             <LineChart data={rows} {...common}>
               {xAxis}
               <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${t('bpm')}`, t('HR')]} labelFormatter={(l) => `km ${l}`} />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${t('bpm')}`, t('HR')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
               <Line dataKey="hr" stroke={c.hr} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
             </LineChart>
           </ResponsiveContainer>
         </div>
       )}
-      {d.splits.length > 0 && (
+      {d.segments.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Km</th><th className="n">{t('Pace')}</th><th></th><th className="n">{t('HR')}</th><th className="n hide-sm">{t('Cad.')}</th><th className="n">{t('Climb')}</th></tr></thead>
+            <thead><tr><th>{distanceUnit()}</th><th className="n">{t('Pace')}</th><th></th><th className="n">{t('HR')}</th><th className="n hide-sm">{t('Cad.')}</th><th className="n">{t('Climb')}</th></tr></thead>
             <tbody>
-              {d.splits.map((x) => (
-                <tr key={x.km}>
-                  <td className="num">{x.distance_m < 950 ? `${(x.distance_m / 1000).toFixed(2)}` : x.km}</td>
+              {d.segments.map((x) => (
+                <tr key={x.segment}>
+                  <td className="num">{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m, 3) : x.segment}</td>
                   <td className="n">{fmtPace(x.pace_s)}</td>
                   <td style={{ width: '35%' }}><div className="progress"><span style={{ width: `${x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0}%` }} /></div></td>
                   <td className="n">{x.hr ?? ''}</td>
                   <td className="n hide-sm">{x.cad ?? ''}</td>
-                  <td className="n">{x.gain_m ? `+${x.gain_m}` : ''}</td>
+                  <td className="n">{x.gain_m ? `+${fmtElevation(x.gain_m)}` : ''}</td>
                 </tr>
               ))}
             </tbody>
@@ -166,9 +167,9 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       {(dy.stride_cm || dy.gct_ms || dy.vertical_osc_cm || dy.power_w) && (<div>
         <div className="micro" style={{ marginBottom: 6 }}>{t('Running form')}</div>
       <div className="mini-stats">
-                {dy.stride_cm && <div><span className="micro">{t('Stride')}</span><b>{(dy.stride_cm / 100).toFixed(2)} <small>m</small></b></div>}
+                {dy.stride_cm && <div><span className="micro">{t('Stride')}</span><b>{unitSystem() === 'imperial' ? (dy.stride_cm / 30.48).toFixed(2) : (dy.stride_cm / 100).toFixed(2)} <small>{elevationUnit()}</small></b></div>}
         {dy.gct_ms && <div><span className="micro">{t('Ground contact')}</span><b>{Math.round(dy.gct_ms)} <small>ms</small></b></div>}
-        {dy.vertical_osc_cm && <div><span className="micro">{t('Vert. oscillation')}</span><b>{dy.vertical_osc_cm.toFixed(1)} <small>cm</small></b></div>}
+        {dy.vertical_osc_cm && <div><span className="micro">{t('Vert. oscillation')}</span><b>{fmtSmallLength(dy.vertical_osc_cm)}</b></div>}
         {dy.power_w && <div><span className="micro">{t('Power')}</span><b>{Math.round(dy.power_w)} <small>W</small></b></div>}
       </div>
       </div>)}

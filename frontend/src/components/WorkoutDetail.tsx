@@ -1,3 +1,4 @@
+import { paceUnit, fmtDistance } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, fmtDur, fmtPace, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
 import { ExerciseList, RoutineBlock } from './Exercises'
@@ -6,7 +7,7 @@ import StepProfile, { KIND } from './StepProfile'
 import { t } from '../i18n'
 
 function dur(s: Step) {
-  if (s.duration_type === 'distance') return s.duration_value >= 1000 ? `${+(s.duration_value / 1000).toFixed(2)} km` : `${s.duration_value} m`
+  if (s.duration_type === 'distance') return fmtDistance(s.duration_value)
   if (s.duration_type === 'time') return s.duration_value >= 60 ? `${+(s.duration_value / 60).toFixed(1)}′` : `${s.duration_value}″`
   return t('until lap button')
 }
@@ -29,7 +30,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
             <span className="stepbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />
             <div className="grow">
               <div><strong>{KIND[s.kind]}</strong> · {dur(s)}{s.zone ? <span className="muted"> · {ZONE_LABEL[s.zone] ?? s.zone}</span> : null}</div>
-              {s.pace_slow && s.pace_fast ? <div className="num" style={{ fontWeight: 600 }}>{fmtPace(s.pace_slow)}–{fmtPace(s.pace_fast)} /km</div> : null}
+              {s.pace_slow && s.pace_fast ? <div className="num" style={{ fontWeight: 600 }}>{fmtPace(s.pace_slow)}–{fmtPace(s.pace_fast)} {paceUnit()}</div> : null}
               {s.note ? <div className="muted small">{s.note}</div> : null}
             </div>
           </li>
@@ -42,7 +43,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
 export function WorkoutMeta({ w }: { w: Workout }) {
   return (
     <span className="num">
-      {w.sport === 'running' ? `${w.distance_km} km · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)} · ${t('strength')}`}
+      {w.sport === 'running' ? `${fmtDistance(w.distance_km * 1000)} · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)} · ${t('strength')}`}
     </span>
   )
 }
@@ -66,7 +67,7 @@ function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: 
               {a.same_stimulus ? t('Same goal') : a.intensity === 'low' ? t('Easier') : t('Similar')}
             </span>
           </span>
-          <span className="num small muted">{a.distance_km} km · {fmtDur(a.duration_min)}</span>
+          <span className="num small muted">{fmtDistance(a.distance_km * 1000)} · {fmtDur(a.duration_min)}</span>
           <span className="small text-2 clamp3">{a.description}</span>
         </button>
       ))}

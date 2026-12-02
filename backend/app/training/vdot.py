@@ -16,6 +16,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from ..units import METRIC_POLICY, DistancePolicy
+
 RACE_DISTANCES_M = {
     "1500": 1500.0,
     "mile": 1609.344,
@@ -90,6 +92,7 @@ class TrainingPaces:
     interval: PaceRange
     repetition: PaceRange
     recovery: PaceRange
+    distance_policy: DistancePolicy = DistancePolicy()
 
     def as_dict(self) -> dict:
         out = {"vdot": round(self.vdot, 1)}
@@ -106,13 +109,14 @@ def _race_pace(vdot: float, key: str) -> float:
     return predict_race_time(vdot, d) / (d / 1000)
 
 
-def training_paces(vdot: float) -> TrainingPaces:
+def training_paces(vdot: float, prescription_policy: str = METRIC_POLICY) -> TrainingPaces:
     """Training paces as fractions of VDOT (Daniels' Running Formula):
     E 59-74%, M ~ predicted marathon pace, T 83-88%, I 95-100%, R ~ 105-110%."""
     f = lambda x: pace_s_per_km_at_fraction(vdot, x)  # noqa: E731
     mp, hmp, tkp, fkp = (_race_pace(vdot, k) for k in ("marathon", "half", "10k", "5k"))
     return TrainingPaces(
         vdot=vdot,
+        distance_policy=DistancePolicy(prescription_policy),
         recovery=PaceRange(f(0.59) + 15, f(0.59)),
         easy=PaceRange(f(0.62), f(0.72)),
         long=PaceRange(f(0.64), f(0.74)),
@@ -149,7 +153,7 @@ def parse_time(text: str) -> float:
 
 def race_predictions(vdot: float) -> dict:
     return {
-        k: {"seconds": round(t := predict_race_time(vdot, d)), "time": fmt_time(t), "pace": fmt_pace(t / (d / 1000))}
+        k: {"seconds": round(t := predict_race_time(vdot, d)), "time": fmt_time(t), "pace": fmt_pace(t / (d / 1000)), "pace_s_km": t / (d / 1000)}
         for k, d in RACE_DISTANCES_M.items()
         if k in ("5k", "10k", "half", "marathon")
     }

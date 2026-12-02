@@ -1,3 +1,4 @@
+import { distanceUnit, paceUnit, distanceValue, fmtElevation, fmtSpeed, fmtDistance, distanceMeters } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, fmtDate, fmtPace, fmtTime, type Race } from '../api'
@@ -7,7 +8,7 @@ import { t } from '../i18n'
 
 const RouteMap = lazy(() => import('./RouteMap'))
 
-type Km = { km: number; distance_m: number; pace_s: number; split_s: number; cum_s: number; gain_m: number; loss_m: number
+type Km = { km: number; segment: number; distance_m: number; pace_s: number; split_s: number; cum_s: number; gain_m: number; loss_m: number
   grade_pct: number; max_grade_pct: number; terrain: 'subida' | 'bajada' | 'llano'; note: string | null }
 export type Strategy = {
   race: Race; mode: string; start_time: string; target_s: number; total_s: number; avg_pace_s: number; flat_pace_s: number; half_s: number | null
@@ -15,7 +16,7 @@ export type Strategy = {
     profile: [number, number][]; coords: [number, number][] | null; factor: number }
   prediction: { vdot: number | null; flat_s: number | null; course_s: number | null; modes: Record<string, number>; goal_s: number | null }
   weather: { temp: number; dew: number; rain_pct: number | null; wind_kmh: number | null; hour: number; days_ahead: number; slowdown_pct?: number } | null
-  heat_pct: number; kms: Km[]; fuel: string[]; tips: string[]
+  heat_pct: number; kms: Km[]; segments: Km[]; fuel: string[]; tips: string[]
 }
 
 const MODE_LABEL: Record<string, string> = { conservative: t('Safe'), realistic: t('Realistic'), ambitious: t('Ambitious'), custom: t('My time') }
@@ -114,9 +115,9 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
   if (err && !st) return <div className="stack"><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('Races')}</button><Banner tone="bad">{err}</Banner></div>
   if (!st) return <div className="stack"><Skeleton h={120} /><Skeleton h={220} /><Skeleton h={300} /></div>
 
-  const profile = st.course.profile.map(([d, e]) => ({ km: +(d / 1000).toFixed(2), ele: e }))
-  const paceData = st.kms.map((k) => ({ ...k, label: `${k.km}`, fast: Math.max(...st.kms.map((x) => x.pace_s)) + 12 - k.pace_s }))
-  const paces = st.kms.map((k) => k.pace_s)
+  const profile = st.course.profile.map(([d, e]) => ({ km: +distanceValue(d).toFixed(3), ele: e }))
+  const paceData = st.segments.map((k) => ({ ...k, label: `${k.segment}`, fast: Math.max(...st.segments.map((x) => x.pace_s)) + 12 - k.pace_s }))
+  const paces = st.segments.map((k) => k.pace_s)
   const lo = Math.min(...paces), hi = Math.max(...paces)
   const modes = Object.entries(st.prediction.modes)
   const w = st.weather
@@ -129,14 +130,14 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
         <h2 style={{ marginTop: 6 }}>{st.race.name}</h2>
         <div className="row" style={{ marginTop: 12, gap: 24, alignItems: 'flex-end' }}>
           <div><div className="micro">{t('Goal')}</div><div className="big-time">{fmtTime(st.target_s)}</div></div>
-          <div><div className="micro">{t('Average')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>{fmtPace(st.avg_pace_s)}/km</div></div>
+          <div><div className="micro">{t('Average')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>{fmtPace(st.avg_pace_s)}{paceUnit()}</div></div>
           <div><div className="micro">{t('Halfway')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>{fmtTime(st.half_s)}</div></div>
-          <div><div className="micro">{t('Elevation gain')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>+{st.course.gain_m} m</div></div>
+          <div><div className="micro">{t('Elevation gain')}</div><div className="num" style={{ fontSize: 22, fontWeight: 700 }}>+{fmtElevation(st.course.gain_m)}</div></div>
         </div>
         <div className="row small" style={{ marginTop: 12 }}>
           {st.prediction.flat_s && <span className="chip">{t('On the flat you would run {time}', { time: fmtTime(st.prediction.flat_s) })} (VDOT {st.prediction.vdot})</span>}
           {st.course.factor > 1.005 && <span className="chip">{t('Course +{pct}% vs flat', { pct: ((st.course.factor - 1) * 100).toFixed(1) })}</span>}
-          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{Math.round(w.temp)} °C · {t('dew point')} {Math.round(w.dew)} °C{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${Math.round(w.wind_kmh)} km/h` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
+          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{Math.round(w.temp)} °C · {t('dew point')} {Math.round(w.dew)} °C{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${fmtSpeed(w.wind_kmh)}` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
             : <span className="chip">{t('Weather forecast available 16 days before')}</span>}
         </div>
       </div>
@@ -158,16 +159,16 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
       </div>
 
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Profile and pace per km')}</span></div>
+        <div className="card-head"><span className="micro">{t('Profile and pace per segment')}</span></div>
         <ResponsiveContainer width="100%" height={150}>
           <AreaChart data={profile} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
             onMouseMove={(e) => { const i = (e as { activeTooltipIndex?: number }).activeTooltipIndex; setHover(i != null && coords ? Math.round((i / Math.max(1, profile.length - 1)) * (coords.length - 1)) : null) }}
             onMouseLeave={() => setHover(null)}>
             <defs><linearGradient id="eleFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={c.accent} stopOpacity={0.35} /><stop offset="100%" stopColor={c.accent} stopOpacity={0.04} /></linearGradient></defs>
-            <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit=" km" tickCount={6} />
-            <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => `${Math.round(v)} m`}
+            <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickCount={6} />
+            <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => fmtElevation(v)}
               domain={[(min: number) => Math.max(0, Math.floor((min - 15) / 10) * 10), (max: number) => Math.ceil((max + 10) / 10) * 10]} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} m`, t('Elevation')]} labelFormatter={(l) => `km ${l}`} />
+            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${l}`} />
             <Area dataKey="ele" stroke={c.accent} strokeWidth={2} fill="url(#eleFill)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>
@@ -176,12 +177,12 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             <XAxis dataKey="label" stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} interval={0} />
             <YAxis hide domain={[0, Math.ceil(hi - lo + 14)]} />
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: c.border, opacity: 0.4 }}
-              formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}/km`, t('Pace')]} labelFormatter={(l, p) => {
+              formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}${paceUnit()}`, t('Pace')]} labelFormatter={(l, p) => {
                 const k = p?.[0]?.payload as Km | undefined
                 return k ? `Km ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `Km ${l}`
               }} />
             <Bar dataKey="fast" radius={[4, 4, 0, 0]} isAnimationActive={false}>
-              {paceData.map((k) => <Cell key={k.km} fill={k.terrain === 'subida' ? c.up : k.terrain === 'bajada' ? c.down : c.flat} />)}
+              {paceData.map((k) => <Cell key={k.segment} fill={k.terrain === 'subida' ? c.up : k.terrain === 'bajada' ? c.down : c.flat} />)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -203,25 +204,25 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
 
       <div className="card">
         <div className="card-head row spread">
-          <span className="micro">{t('Km-by-km plan')}</span>
+          <span className="micro">{t('Segment-by-segment plan')}</span>
           <button className="btn btn-primary btn-sm" onClick={async () => {
             setPush({ tone: 'info', text: t('Saving…') })
             try {
               const r = await api.post<{ garmin: { ok: boolean; error?: string } | null }>(`/api/races/${race.id}/strategy/push`)
-              setPush(r.garmin ? (r.garmin.ok ? { tone: 'ok', text: t('On your watch: one step per km with its pace (±6 s). Sync Garmin Connect.') } : { tone: 'bad', text: t('Saved in the plan, but Garmin failed: {err}', { err: r.garmin.error ?? '' }) })
+              setPush(r.garmin ? (r.garmin.ok ? { tone: 'ok', text: t('On your watch: one step per segment with its pace target. Sync Garmin Connect.') } : { tone: 'bad', text: t('Saved in the plan, but Garmin failed: {err}', { err: r.garmin.error ?? '' }) })
                 : { tone: 'ok', text: t('Saved as the race-day workout. Connect Garmin to send it to the watch.') })
             } catch (e) { setPush({ tone: 'bad', text: (e as Error).message }) }
           }}><Icon name="watch" size={16} />{t('Send to watch')}</button>
         </div>
         {push && <div style={{ marginBottom: 10 }}><Banner tone={push.tone}>{push.text}</Banner></div>}
         <div className="splits">
-          {st.kms.map((k) => (
-            <div key={k.km} className="split" style={{ ['--tc' as string]: TERRAIN_COLOR[k.terrain] }}>
-              <div className="split-km num">{k.km}</div>
+          {st.segments.map((k) => (
+            <div key={k.segment} className="split" style={{ ['--tc' as string]: TERRAIN_COLOR[k.terrain] }}>
+              <div className="split-km num">{k.segment}{k.distance_m < distanceMeters(1) - 1 && <div className="small muted">{fmtDistance(k.distance_m)}</div>}</div>
               <div className="split-main">
                 <div className="row" style={{ gap: 8 }}>
-                  <b className="num">{fmtPace(k.pace_s)}/km</b>
-                  <span className="small muted">{TERRAIN_LABEL[k.terrain] ?? k.terrain}{k.gain_m || k.loss_m ? ` · +${k.gain_m}/−${k.loss_m} m` : ''}</span>
+                  <b className="num">{fmtPace(k.pace_s)}{paceUnit()}</b>
+                  <span className="small muted">{TERRAIN_LABEL[k.terrain] ?? k.terrain}{k.gain_m || k.loss_m ? ` · +${fmtElevation(k.gain_m)}/−${fmtElevation(k.loss_m)}` : ''}</span>
                 </div>
                 {k.note && <div className="small text-2">{k.note}</div>}
               </div>
