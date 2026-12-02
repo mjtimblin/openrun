@@ -349,6 +349,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: var(--s4) 0; }
   .main-coach { padding-bottom: calc(var(--bottombar-height) + var(--s4)); }
 }
 .chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.chat[hidden] { display: none; }
 .chat-toolbar { flex: none; margin-bottom: var(--s2); }
 .chat-toolbar .chip { min-height: 28px; height: auto; white-space: normal; overflow-wrap: anywhere; }
 .chat-toolbar .chip svg { flex: none; }

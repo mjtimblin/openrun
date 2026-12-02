@@ -1,5 +1,5 @@
 import { setUnitSystem, type UnitSystem } from './units'
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api, type GStatus, type Plan } from './api'
 import CoachPage from './pages/CoachPage'
 import ActivitiesPage from './pages/ActivitiesPage'
@@ -300,18 +300,21 @@ export default function App() {
             <a href={tabHash('settings')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('Settings')}><Icon name="user" /></a>
           </div>
         </header>
-        <main className={tab === 'coach' ? 'main main-coach' : 'main'} key={`${me?.id}:${units}:${tick}`}>
+        <main className={tab === 'coach' ? 'main main-coach' : 'main'} key={me?.id}>
           {me?.is_demo && <Banner tone="info">{t('Demo account with sample data. Garmin, the AI coach and account changes are off; anything you change is reset every day.')}</Banner>}
           {err && !needPin && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
-          {tab === 'today' && (onb?.needed && plan === null
-            ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
-            : <TodayPage plan={plan} reload={reload} go={go} />)}
-          {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
-          {tab === 'activities' && <ActivitiesPage />}
-          {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
-          {tab === 'progress' && <ProgressPage />}
-          {tab === 'coach' && <CoachPage onChange={reload} />}
-          {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={loadMe} />}
+          <Fragment key={`${units}:${tick}`}>
+            {tab === 'today' && (onb?.needed && plan === null
+              ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
+              : <TodayPage plan={plan} reload={reload} go={go} />)}
+            {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
+            {tab === 'activities' && <ActivitiesPage />}
+            {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
+            {tab === 'progress' && <ProgressPage />}
+            {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={loadMe} />}
+          </Fragment>
+          {/* Keep the active stream alive across navigation and page refresh triggers. */}
+          <CoachPage active={tab === 'coach'} onChange={reload} />
         </main>
       </div>
       {tour && <Tour onClose={closeTour} />}

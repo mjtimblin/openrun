@@ -26,23 +26,30 @@ const TOOL_LABEL: Record<string, string> = {
 const CHANGES = /workout|plan|garmin|feeling|adapt|calculate|race|extra/
 const PROVIDER_NAME: Record<string, string> = { anthropic: 'Claude (API)', gemini: 'Gemini', nvidia: 'NVIDIA', ollama: 'Ollama (local)', groq: 'Groq', openrouter: 'OpenRouter', openai: 'OpenAI' }
 
-export default function CoachPage({ onChange }: { onChange: () => void }) {
+export default function CoachPage({ active, onChange }: { active: boolean; onChange: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
-  const info = useApi<Info>('/api/coach/info')
+  const info = useApi<Info>(active ? '/api/coach/info' : null)
+  const historyRequested = useRef(false)
   const messages = useRef<HTMLDivElement>(null)
   const ta = useRef<HTMLTextAreaElement>(null)
 
-  useEffect(() => { api.get<Msg[]>('/api/chat').then(setMsgs).catch(() => {}) }, [])
+  useEffect(() => {
+    if (!active || historyRequested.current) return
+    historyRequested.current = true
+    api.get<Msg[]>('/api/chat').then((history) => {
+      setMsgs((current) => current.length ? current : history)
+    }).catch(() => { historyRequested.current = false })
+  }, [active])
   useEffect(() => {
     const el = messages.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [msgs, busy])
+    if (active && el) el.scrollTop = el.scrollHeight
+  }, [active, msgs, busy])
   useEffect(() => {
     const el = ta.current
-    if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }
-  }, [text])
+    if (active && el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }
+  }, [active, text])
 
   const [status, setStatus] = useState<string | null>(null)
 
@@ -97,14 +104,14 @@ export default function CoachPage({ onChange }: { onChange: () => void }) {
   }
 
   return (
-    <div className="chat">
+    <div className="chat" hidden={!active}>
       <div className="chat-toolbar row spread">
         {info.data && (
           <span className={`chip ${info.data.configured ? '' : 'chip-warn'}`}>
             <Icon name="sparkles" size={14} />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}
           </span>
         )}
-        {msgs.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => api.del('/api/chat').then(() => setMsgs([]))}><Icon name="plus" size={16} />{t('New conversation')}</button>}
+        {msgs.length > 0 && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => api.del('/api/chat').then(() => setMsgs([]))}><Icon name="plus" size={16} />{t('New conversation')}</button>}
       </div>
       {info.data?.demo && <Banner tone="info">{t('The AI coach is off in the demo. In your own install it reads your data and changes your plan; it can run on a free provider, locally with Ollama, or from Claude Desktop via MCP.')}</Banner>}
       {info.data && !info.data.configured && !info.data.demo && (
