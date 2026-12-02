@@ -23,7 +23,7 @@ function appHarness(api) {
   const states = [], effects = []
   let index = 0
   const context = vm.createContext({
-    React, exports: {}, api, queueMicrotask, ...units, t,
+    React, Fragment: React.Fragment, exports: {}, api, queueMicrotask, ...units, t,
     useState(initial) {
       const slot = index++
       if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial
