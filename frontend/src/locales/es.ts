@@ -818,7 +818,6 @@ export const es: Record<string, string> = {
   'The race date must be in the future.': 'La fecha de la carrera debe ser futura.',
   'Clear the race date': 'Quitar la fecha de carrera',
   'Set by the race date': 'Según la fecha de carrera',
-<<<<<<< HEAD
   "Reconnect required": "Es necesario volver a conectar",
   "Temporarily unavailable": "No disponible temporalmente",
   "Retry saved session": "Reintentar sesión guardada",
@@ -826,9 +825,6 @@ export const es: Record<string, string> = {
   "Garmin temporarily unavailable": "Garmin no disponible temporalmente",
   "Reconnect Garmin": "Volver a conectar Garmin",
   "Loading…": "Cargando…",
-=======
-  "Loading…": "Cargando…",
-  "Retry": "Reintentar",
   "Units": "Unidades",
   "Metric": "Métrico",
   "Imperial": "Imperial",
@@ -848,5 +844,4 @@ export const es: Record<string, string> = {
   "Segment-by-segment plan": "Plan por tramos",
   "On your watch: one step per segment with its pace target. Sync Garmin Connect.": "En tu reloj: un paso por tramo con su ritmo objetivo. Sincroniza Garmin Connect.",
   "Tune-up: 3-day mini-taper and recovery (~1 easy day per {distance}).": "Preparatoria: minitaper de 3 días y recuperación (~1 día suave por cada {distance}).",
->>>>>>> f9f70be (feat(units): add imperial unit support across the app)
 }

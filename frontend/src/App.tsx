@@ -311,11 +311,7 @@ export default function App() {
           {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
           {tab === 'progress' && <ProgressPage />}
           {tab === 'coach' && <CoachPage onChange={reload} />}
-<<<<<<< HEAD
-          {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} me={me} onMe={loadMe} />}
-=======
-          {tab === 'ajustes' && <SettingsPage onChange={synced} me={me} onMe={loadMe} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} />}
->>>>>>> f9f70be (feat(units): add imperial unit support across the app)
+          {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={loadMe} />}
         </main>
       </div>
       {tour && <Tour onClose={closeTour} />}

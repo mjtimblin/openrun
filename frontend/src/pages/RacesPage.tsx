@@ -1,9 +1,5 @@
-<<<<<<< HEAD
-import { useEffect, useState } from 'react'
-=======
 import { distanceUnit, distanceMeters, inputKm, fmtDistance } from '../units'
-import { useState } from 'react'
->>>>>>> f9f70be (feat(units): add imperial unit support across the app)
+import { useEffect, useState } from 'react'
 import { api, fmtDate, fmtKm, fmtTime, iso, useApi, type Plan, type Race } from '../api'
 import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import { PlanForm, planPrefs } from './PlanPage'

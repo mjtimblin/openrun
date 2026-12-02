@@ -922,11 +922,7 @@ function Section({ title }: { title: string }) {
   return <h2 className="micro" style={{ margin: '12px 0 -4px', letterSpacing: '.06em' }}>{title}</h2>
 }
 
-<<<<<<< HEAD
-export default function SettingsPage({ onChange, onGarminAuthChange, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; me: Me | null; onMe: () => void }) {
-=======
-export default function SettingsPage({ onChange, me, onMe, onUnits }: { onUnits: (value: UnitSystem) => void; onChange: () => void; me: Me | null; onMe: () => void }) {
->>>>>>> f9f70be (feat(units): add imperial unit support across the app)
+export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; onUnits: (value: UnitSystem) => void; me: Me | null; onMe: () => void }) {
   const net = useApi<Net>('/api/network')
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public

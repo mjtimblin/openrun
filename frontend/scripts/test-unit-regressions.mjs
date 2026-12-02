@@ -31,6 +31,7 @@ function appHarness(api) {
     },
     useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn),
     readHash: () => 'plan', inviteFromHash: () => null, resetFromHash: () => null,
+    tabSlug: (tab) => tab, tabHash: (tab) => `#${tab}`, localizeHash() {},
     getLang: () => 'en', setLang() {}, TABS: [], TITLES: {}, REPO_URL: '',
     window: { addEventListener() {}, removeEventListener() {}, setInterval() {}, clearInterval() {}, location: { hash: '' } },
     document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },

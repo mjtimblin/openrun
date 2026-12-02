@@ -392,13 +392,11 @@ ES = {
     "The second longest run of the week, at easy pace: more endurance without another hard day (Pfitzinger's medium-long run). Keep it conversational.": 'La segunda salida más larga de la semana, a ritmo suave: más resistencia sin añadir otro día duro (el rodaje medio-largo de Pfitzinger). Mantén un ritmo que te permita hablar.',
     '{goal} test (time trial)': 'Test de {goal} (contrarreloj)',
     '{reps}×400 m with 200 m float': '{reps}×400 m con 200 m flotando',
-<<<<<<< HEAD
     'Garmin is limiting requests. Wait a few minutes before retrying. Your saved session has been kept.': 'Garmin está limitando las solicitudes. Espera unos minutos antes de reintentarlo. Se ha conservado tu sesión guardada.',
     'Garmin rejected the login or saved session. Reconnect with your Garmin credentials; check your email and password or MFA code.': 'Garmin ha rechazado el inicio de sesión o la sesión guardada. Vuelve a conectar con tus credenciales de Garmin; comprueba el correo y la contraseña o el código de verificación.',
     'Garmin is temporarily unavailable. Check your network and try again. If this persists, check that the saved session is readable or reconnect.': 'Garmin no está disponible temporalmente. Comprueba la red e inténtalo de nuevo. Si persiste, comprueba que la sesión guardada se pueda leer o vuelve a conectar.',
     'Could not save the Garmin session. Check that the data directory is writable by the container user and has free space.': 'No se ha podido guardar la sesión de Garmin. Comprueba que el usuario del contenedor tenga permiso de escritura en el directorio de datos y que haya espacio libre.',
     'Could not remove the saved Garmin session. Check that the data directory is writable, then retry Disconnect.': 'No se ha podido eliminar la sesión guardada de Garmin. Comprueba los permisos de escritura del directorio de datos y vuelve a pulsar Desconectar.',
-=======
     'Easy run {km}': 'Rodaje suave {km}',
     'Easy run by feel {km}': 'Rodaje por sensaciones {km}',
     'Easy run on soft ground {km}': 'Rodaje en terreno blando {km}',
@@ -429,7 +427,6 @@ ES = {
     'You completed {done} of {total} sessions ({pct}%) and ran {distance} of {planned} planned.': 'Completaste {done} de {total} sesiones ({pct}%) y corriste {distance} de {planned} previstos.',
     'You ran {distance} in {n} runs.': 'Corriste {distance} en {n} salidas.',
     '{name} strategy: goal {goal} ({pace} average, {gain} elevation gain). Pace per section adjusted for elevation: run the climbs by effort.': 'Estrategia {name}: objetivo {goal} ({pace} de media, {gain} de desnivel positivo). Ritmo por tramo ajustado al perfil: sube por esfuerzo.',
->>>>>>> f9f70be (feat(units): add imperial unit support across the app)
 }
 
 ES.update({"Your weekly limit ({km}) is low for this goal: the plan respects it, but expect a more modest result.": "Tu límite semanal ({km}) es bajo para este objetivo: el plan lo respeta, pero espera un resultado más modesto."})
