@@ -82,6 +82,24 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
     api.get<{ username: string; name: string }>(`/api/auth/reset/${resetCode}`).then((r) => { setResetFor(r); setUsername(r.username) })
       .catch((e) => setErr((e as Error).message))
   }, [resetCode])
+  // A link opened while this screen is already mounted (or a different token in the same tab)
+  // must switch mode and drop the previous token's data instead of keeping it active.
+  useEffect(() => {
+    const onHash = () => {
+      const nextCode = inviteFromHash()
+      const nextReset = resetFromHash()
+      setCode(nextCode)
+      setResetCode(nextReset)
+      setInvite(null)
+      setResetFor(null)
+      setErr(null)
+      setPassword('')
+      if (nextCode) setName('')
+      if (nextReset) setUsername('')
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   const mode: 'login' | 'register' | 'reset' = resetCode ? 'reset' : code ? 'register' : 'login'
   const [demo, setDemo] = useState(false)
   useEffect(() => { api.get<{ demo?: boolean }>('/api/auth').then((r) => setDemo(!!r.demo)).catch(() => {}) }, [])
@@ -229,7 +247,12 @@ export default function App() {
   }, [loadStatus])
   useEffect(() => {
     localizeHash()
-    const on = () => { localizeHash(); setTab(readHash()) }
+    const on = () => {
+      localizeHash()
+      // An invite or reset link opened in this tab must show its form even if the app is already loaded.
+      if (inviteFromHash() || resetFromHash()) setNeedPin(true)
+      setTab(readHash())
+    }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])

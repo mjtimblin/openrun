@@ -65,7 +65,7 @@ def tick() -> dict | None:
             except Exception as e:  # noqa: BLE001
                 log.exception("backup failed")
                 if STATE.get("backup_error") is None:
-                    _alert_admins(_("Backup failed"), _("The daily OpenRun backup failed: {e}", e=e))
+                    _alert_admins("Backup failed", "The daily OpenRun backup failed: {e}", e=e)
                 STATE["backup_error"] = str(e)
         _hourly(out)
         STATE["last_tick"] = dt.datetime.now().isoformat(timespec="seconds")
@@ -74,7 +74,7 @@ def tick() -> dict | None:
     return out
 
 
-def _alert_admins(title: str, body: str) -> None:
+def _alert_admins(title: str, body: str, **kw) -> None:
     """Push to every admin's devices (operational problems only the server owner can fix)."""
     from . import push
 
@@ -82,7 +82,9 @@ def _alert_admins(title: str, body: str) -> None:
         admins = [u.id for u in s.exec(select(User).where(User.is_admin == True)).all()]  # noqa: E712
     for uid in admins:
         try:
-            push.send(uid, title, body, route("settings"), "ops")
+            # Translate per recipient: these run outside a request and outside the user's context.
+            with as_user(uid):
+                push.send(uid, _(title), _(body, **kw), route("settings"), "ops")
         except Exception:  # noqa: BLE001
             log.warning("admin alert failed", exc_info=True)
 

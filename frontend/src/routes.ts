@@ -20,27 +20,31 @@ const RESET: Record<Lang, string> = { en: 'reset', es: 'restablecer' }
 
 const pick = (m: Record<Lang, string>) => m[getLang()] ?? m.en
 
-const ALIASES: Record<string, Tab> = {}
+// A Map keeps lookups to the slugs we define; a plain object would also answer keys such as
+// "constructor" or "__proto__", which are not tabs and would crash localizeHash().
+const ALIASES = new Map<string, Tab>()
 for (const tab of Object.keys(TAB_SLUGS) as Tab[]) {
-  for (const lang of Object.keys(TAB_SLUGS[tab]) as Lang[]) ALIASES[TAB_SLUGS[tab][lang]] = tab
+  for (const lang of Object.keys(TAB_SLUGS[tab]) as Lang[]) ALIASES.set(TAB_SLUGS[tab][lang], tab)
 }
 
 const parts = (hash: string) => hash.replace(/^#/, '').split('/')
 
 export const tabSlug = (tab: Tab) => pick(TAB_SLUGS[tab])
 export const tabHash = (tab: Tab) => `#${tabSlug(tab)}`
-export const tabFromHash = (hash = window.location.hash): Tab | null => ALIASES[parts(hash)[0]] ?? null
+export const tabFromHash = (hash = window.location.hash): Tab | null => ALIASES.get(parts(hash)[0]) ?? null
 
 export const raceStrategyHash = (id: number) => `#${pick(TAB_SLUGS.races)}/${pick(STRATEGY)}/${id}`
 export const raceStrategyId = (hash = window.location.hash): number | null => {
   const p = parts(hash)
-  if (ALIASES[p[0]] !== 'races' || (p[1] !== STRATEGY.en && p[1] !== STRATEGY.es)) return null
+  if (ALIASES.get(p[0]) !== 'races' || (p[1] !== STRATEGY.en && p[1] !== STRATEGY.es)) return null
+  if (!/^\d+$/.test(p[2] ?? '')) return null
   const id = Number(p[2])
-  return Number.isInteger(id) && id > 0 ? id : null
+  return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
 const codeFromHash = (names: Record<Lang, string>, hash: string) => {
-  const m = hash.replace(/^#/, '').match(new RegExp(`^(?:${names.en}|${names.es})=([\\w-]+)$`))
+  // Accept legacy links with a suffix after the token (e.g. ?src=...) instead of dropping them.
+  const m = hash.replace(/^#/, '').match(new RegExp(`^(?:${names.en}|${names.es})=([\\w-]+)`))
   return m ? m[1] : null
 }
 export const inviteCode = (hash = window.location.hash) => codeFromHash(INVITE, hash)
@@ -56,11 +60,13 @@ export function localizeHash(): void {
   if (invite) return replace(inviteHash(invite))
   const reset = resetCode()
   if (reset) return replace(resetHash(reset))
-  const tab = ALIASES[parts(raw)[0]]
+  const tab = ALIASES.get(parts(raw)[0])
   if (!tab) return
-  const p = parts(raw)
   let path = tabSlug(tab)
-  if (tab === 'races' && (p[1] === STRATEGY.en || p[1] === STRATEGY.es) && p[2]) path += `/${pick(STRATEGY)}/${p[2]}`
+  if (tab === 'races') {
+    const id = raceStrategyId()
+    if (id) path += `/${pick(STRATEGY)}/${id}`
+  }
   replace(`#${path}`)
 }
 
