@@ -512,6 +512,7 @@ export const es: Record<string, string> = {
   'Set done: {name}': 'Serie hecha: {name}',
   'Drop on a day': 'Suelta en un día',
   'Route map': 'Mapa del recorrido',
+  'map © OpenStreetMap': 'mapa © OpenStreetMap',
   'Workout profile: {n} minutes. ': 'Perfil del entreno: {n} minutos. ',
   'total': 'total',
   'until lap button': 'hasta pulsar vuelta',

@@ -173,7 +173,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       </div>
       </div>)}
       <p className="small muted" style={{ margin: 0 }}>
-        <Icon name="activity" size={13} /> {fmtTime(d.activity.duration_s)} · mapa © OpenStreetMap
+        <Icon name="activity" size={13} /> {fmtTime(d.activity.duration_s)} · {t('map © OpenStreetMap')}
       </p>
     </div>
   )
