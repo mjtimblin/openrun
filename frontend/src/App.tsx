@@ -197,10 +197,12 @@ export default function App() {
   const [tick, setTick] = useState(0) // bumps after sync so pages refetch
   const [needPin, setNeedPin] = useState(() => !!inviteFromHash() || !!resetFromHash())
   const [me, setMe] = useState<Me | null>(null)
+  const [authError, setAuthError] = useState<string | null>(null)
   const [unitsReady, setUnitsReady] = useState(false)
   const [units, setUnits] = useState<UnitSystem>('metric')
   const [onb, setOnb] = useState<OnbState | null>(null)
   const loadMe = useCallback(() => {
+    setAuthError(null)
     setUnitsReady(false)
     setUnitSystem('metric'); setUnits('metric')
     setPlan(undefined); setOnb(null)
@@ -213,7 +215,7 @@ export default function App() {
       // the account's language wins (same on every device); a new account takes this browser's
       if (r.user?.lang && r.user.lang !== getLang()) setLang(r.user.lang)
       else if (r.user && !r.user.lang) api.put('/api/account', { lang: getLang() }).catch(() => {})
-    }).catch(() => {})
+    }).catch((e) => setAuthError(e.message))
   }, [])
   useEffect(() => { queueMicrotask(loadMe) }, [loadMe])
   useEffect(() => { if (me) api.get<OnbState>('/api/onboarding').then(setOnb).catch(() => {}) }, [me])
@@ -273,7 +275,9 @@ export default function App() {
   // here would discard the pending MFA form and recovery errors.
 
   if (needPin) return <AuthScreen onOk={() => { setNeedPin(false); loadMe(); synced() }} />
-  if (!unitsReady) return null
+  if (!unitsReady) return <main className="main" aria-busy={!authError}>
+    {authError ? <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err: authError })} <button className="btn btn-ghost" onClick={loadMe}>{t('Retry')}</button></Banner> : <p className="muted">{t('Loading…')}</p>}
+  </main>
   return (
     <div className="shell">
       <nav className="sidebar" aria-label={t('Main')}>

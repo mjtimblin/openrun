@@ -33,14 +33,8 @@ def adjust_for_readiness(workout: dict, status: str, paces_vdot: float) -> tuple
             new = W.easy_with_strides(paces, w.distance_km * 0.8)
         if new.title_measurements:
             meta = new.title_measurements
-            values = dict(meta["values"])
-            repeat = next((step for step in new.steps if step.kind == "repeat"), None)
-            if repeat:
-                for key in ("reps", "n"):
-                    if key in values:
-                        values[key] = repeat.repeat
-            new.title_measurements = {**meta, "values": values, "suffix": _("(reduced)")}
-            new.title = W.present_workout(new.to_dict())["title"]
+            new.title_measurements = {**meta, "suffix": _("(reduced)")}
+            W.refresh_repeat_title(new)
         else:
             new.title += " " + _("(reduced)")
         W.recompute(new)

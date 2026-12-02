@@ -179,7 +179,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             <Tooltip contentStyle={tooltipStyle} cursor={{ fill: c.border, opacity: 0.4 }}
               formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}${paceUnit()}`, t('Pace')]} labelFormatter={(l, p) => {
                 const k = p?.[0]?.payload as Km | undefined
-                return k ? `Km ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `Km ${l}`
+                return k ? `${distanceUnit()} ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `${distanceUnit()} ${l}`
               }} />
             <Bar dataKey="fast" radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {paceData.map((k) => <Cell key={k.segment} fill={k.terrain === 'subida' ? c.up : k.terrain === 'bajada' ? c.down : c.flat} />)}

@@ -1,0 +1,115 @@
+// Exercise the actual TSX handlers/formatters with the same lightweight approach as Garmin auth tests.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { setImmediate } from 'node:timers/promises'
+import vm from 'node:vm'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import ts from 'typescript'
+
+const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
+const compile = (source) => ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS },
+}).outputText
+const ast = (path) => ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+const declaration = (file, name) => file.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name).getText(file)
+const noop = () => null
+const t = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(vars[key] ?? `{${key}}`))
+const unitJs = ts.transpileModule(read('units.ts'), { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
+const units = await import(`data:text/javascript;base64,${Buffer.from(unitJs).toString('base64')}`)
+
+function appHarness(api) {
+  const states = [], effects = []
+  let index = 0
+  const context = vm.createContext({
+    React, exports: {}, api, queueMicrotask, ...units, t,
+    useState(initial) {
+      const slot = index++
+      if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial
+      return [states[slot], (value) => { states[slot] = typeof value === 'function' ? value(states[slot]) : value }]
+    },
+    useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn),
+    readHash: () => 'plan', inviteFromHash: () => null, resetFromHash: () => null,
+    getLang: () => 'en', setLang() {}, TABS: [], TITLES: {}, REPO_URL: '',
+    window: { addEventListener() {}, removeEventListener() {}, setInterval() {}, clearInterval() {}, location: { hash: '' } },
+    document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
+    Banner: ({ children }) => React.createElement('div', null, children), Icon: noop, SyncChip: noop,
+    Onboarding: noop, TodayPage: noop, PlanPage: noop, ActivitiesPage: noop, RacesPage: noop,
+    ProgressPage: noop, CoachPage: noop, SettingsPage: noop, Tour: noop, AuthScreen: noop,
+  })
+  vm.runInContext(compile(declaration(ast('App.tsx'), 'App')), context)
+  const render = () => { index = 0; return context.exports.default() }
+  const visit = (node, type) => {
+    if (!node || typeof node !== 'object') return null
+    if (node.type === type) return node
+    for (const child of React.Children.toArray(node.props?.children)) {
+      const found = visit(child, type)
+      if (found) return found
+    }
+    return null
+  }
+  return {
+    async mount() { render(); effects.splice(0).forEach((fn) => fn()); await setImmediate() },
+    html: () => renderToStaticMarkup(render()),
+    retry: () => visit(render(), 'button').props.onClick(),
+  }
+}
+
+test('auth failure stays visible and Retry reloads account preferences before showing the app', async () => {
+  let failed = true
+  const api = {
+    async get(url) {
+      if (url === '/api/auth') {
+        if (failed) throw new Error('synthetic HTTP 502')
+        return { authed: true, user: { id: 2, lang: 'en' } }
+      }
+      if (url === '/api/settings') return { unit_system: 'imperial' }
+      return null
+    },
+    async put() {},
+  }
+  units.setUnitSystem('imperial')
+  const app = appHarness(api)
+  await app.mount()
+  assert.match(app.html(), /Cannot reach the OpenRun server: synthetic HTTP 502/)
+  assert.match(app.html(), /Retry/)
+  assert.doesNotMatch(app.html(), /class="shell"/)
+  assert.equal(units.unitSystem(), 'metric')
+  failed = false
+  app.retry()
+  assert.match(app.html(), /Loading/)
+  await setImmediate()
+  assert.equal(units.unitSystem(), 'imperial')
+  assert.match(app.html(), /class="shell"/)
+  assert.doesNotMatch(app.html(), /synthetic HTTP 502/)
+})
+
+test('Activities totals and race pace tooltips use the selected units', () => {
+  const file = ast('pages/ActivitiesPage.tsx')
+  const context = vm.createContext({
+    React, exports: {}, ...units, t, api: {},
+    useState: (initial) => [initial, noop],
+    useApi: () => ({ data: [{ id: 1, name: 'Run', sport: 'running', distance_m: 1609.344, duration_s: 500, elevation_gain: 30.48 }], loading: false, reload: noop }),
+    isRun: (a) => a.sport.includes('run'),
+    fmtDate: () => '', fmtTime: () => '8:20', garminActivityUrl: () => null,
+    VERDICT: {}, Icon: noop, Segmented: noop, UploadActivity: noop, Skeleton: noop, Empty: noop, Banner: noop, ActivityAnalysisSheet: noop,
+  })
+  vm.runInContext(compile(`${declaration(file, 'ActFacts')}\n${declaration(file, 'ActivitiesPage')}`), context)
+  const strategy = ast('components/RaceStrategy.tsx')
+  let formatter
+  const visit = (node) => {
+    if (ts.isJsxAttribute(node) && node.name.text === 'labelFormatter' && node.getText(strategy).includes('TERRAIN_LABEL')) formatter = node.initializer.expression
+    ts.forEachChild(node, visit)
+  }
+  visit(strategy)
+  assert.ok(formatter)
+  vm.runInContext(compile(`exports.label = ${formatter.getText(strategy)}`), Object.assign(context, { TERRAIN_LABEL: { llano: 'flat' } }))
+  for (const [system, elevation, label] of [['imperial', '100 ft', 'mi'], ['metric', '30 m', 'km']]) {
+    units.setUnitSystem(system)
+    const html = renderToStaticMarkup(context.exports.default())
+    assert.ok(html.includes(elevation), html)
+    assert.match(context.exports.label('1', [{ payload: { terrain: 'llano', cum_s: 500, grade_pct: 0 } }]), new RegExp(`^${label} 1`))
+    assert.equal(context.exports.label('2', []), `${label} 2`)
+  }
+})

@@ -80,7 +80,7 @@ export default function ActivitiesPage() {
               <div><span className="micro">{t('Activities')}</span><b>{list.length}</b></div>
               {runs.length > 0 && <div><span className="micro">{t('Distance')}</span><b>{fmtDistance(km * 1000, 1)}</b></div>}
               <div><span className="micro">{t('Time')}</span><b>{Math.round(secs / 3600)} <small>h</small></b></div>
-              {climb > 0 && <div><span className="micro">{t('Elevation gain')}</span><b>{Math.round(climb).toLocaleString()} <small>m</small></b></div>}
+              {climb > 0 && <div><span className="micro">{t('Elevation gain')}</span><b>{fmtElevation(climb)}</b></div>}
             </div>
           )}
           <div className="card">

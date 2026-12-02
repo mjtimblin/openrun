@@ -9,11 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "i18n:check": "node scripts/check-i18n.mjs",
-<<<<<<< HEAD
-    "test:garmin-auth": "node --test scripts/test-garmin-auth.mjs"
-=======
-    "test:units": "node --test scripts/test-units.mjs"
->>>>>>> f9f70be (feat(units): add imperial unit support across the app)
+    "test:garmin-auth": "node --test scripts/test-garmin-auth.mjs",
+    "test:units": "node --test scripts/test-units.mjs scripts/test-unit-regressions.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

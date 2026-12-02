@@ -184,7 +184,7 @@ def measurement_title(template: str, meters: dict, **values) -> str:
 
 def present_workout(data: dict, units: str = "metric") -> dict:
     out = dict(data)
-    for part in ("title", "description"):
+    for part in ("title", "description", "swapped_from"):
         meta = data.get(part + "_measurements")
         if meta:
             values = dict(meta.get("values", {}))
@@ -194,6 +194,26 @@ def present_workout(data: dict, units: str = "metric") -> dict:
             if meta.get("suffix"):
                 out[part] += " " + meta["suffix"]
     return out
+
+
+def refresh_repeat_title(w: Workout) -> None:
+    """Refresh structured dose labels after fitting or readiness changes, never parse prose."""
+    if not w.title_measurements:
+        return
+    repeats = [step for step in w.steps if step.kind == "repeat"]
+    if not repeats:
+        return
+    meta = w.title_measurements
+    values = dict(meta["values"])
+    for key in ("reps", "n"):
+        if key in values:
+            values[key] = repeats[0].repeat
+    if meta.get("repeat_minutes"):
+        seconds = sum(step.duration_value * mult * group.repeat
+                      for group in repeats for step, mult in _iter_leaf(group.steps))
+        values["min"] = f"{seconds / 60:g}"
+    w.title_measurements = {**meta, "values": values}
+    w.title = present_workout(w.to_dict())["title"]
 
 
 def _mk(type_, title, desc, steps, intensity, paces=None) -> Workout:
@@ -325,16 +345,17 @@ def fartlek(paces: TrainingPaces, style: str = "classic", reps: int = 8) -> Work
         title = _("Pyramid fartlek 1-2-3-2-1′")
         if reps > 1:
             body[0].repeat = 2
-            title = _("Pyramid fartlek 2× (1-2-3-2-1′)")
+            title = measurement_title("Pyramid fartlek {n}× (1-2-3-2-1′)", {}, n=2)
     elif style == "mona":
         body = [Step("repeat", repeat=n, steps=[_pace_step("run", paces, "ten_k" if sec >= 60 else "five_k", seconds=sec),
                                                  _pace_step("recovery", paces, "marathon", seconds=sec, note=_("Steady float, don't stop"))])
                 for n, sec in ((2, 90), (4, 60), (4, 30), (4, 15))]
-        title = _("Mona fartlek (20′)")
+        title = measurement_title("Mona fartlek ({min}′)", {}, min=20)
+        title.measurements["repeat_minutes"] = True
     else:
         body = [Step("repeat", repeat=reps, steps=[_pace_step("run", paces, "ten_k", seconds=60),
                                                     Step("recovery", "time", 60, note=_("Float, easy jog"))])]
-        title = _("Fartlek {n}×(1′ fast / 1′ easy)", n=reps)
+        title = measurement_title("Fartlek {n}×(1′ fast / 1′ easy)", {}, n=reps)
     return _mk("fartlek", title,
                _("Speed play by feel: changes of pace at ~10K effort without a track. Builds speed and "
                  "aerobic power with low mental cost, ideal to break up the routine."),
@@ -508,8 +529,8 @@ def long_run(paces: TrainingPaces, km: float, fast_finish_km: float = 0, fast_zo
                     Step("repeat", repeat=n, steps=[_pace_step("run", paces, "half", seconds=60),
                                                     _pace_step("run", paces, "long", meters=_round_km(paces, max(seg - 60 / paces.half.mid(), 0.5), .05) * 1000)])], "low")
     if style == "strides":
-        return _mk("long", measurement_title('Long run {km} + 4 strides', {'km': (km) * 1000}),
-                   _("Aerobic endurance with 4 relaxed strides at the end to keep some leg speed."),
+        return _mk("long", measurement_title('Long run {km} + {n} strides', {'km': (km) * 1000}, n=4),
+                   _("Aerobic endurance with relaxed strides at the end to keep some leg speed."),
                    [_pace_step("run", paces, "long", meters=_round_km(paces, km - 0.8) * 1000),
                     Step("repeat", repeat=4, steps=[_pace_step("run", paces, "repetition", seconds=20), Step("recovery", "time", 60)])], "low")
     if paces.distance_policy.imperial and fast_finish_km > 0:

@@ -828,6 +828,7 @@ export const es: Record<string, string> = {
   "Loading…": "Cargando…",
 =======
   "Loading…": "Cargando…",
+  "Retry": "Reintentar",
   "Units": "Unidades",
   "Metric": "Métrico",
   "Imperial": "Imperial",
