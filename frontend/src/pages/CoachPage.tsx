@@ -64,12 +64,14 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
     setBusy(true)
     const tools: string[] = []
     let answer = ''
-    let failureMessage = t('The coach could not finish its reply. Check your connection and your AI provider in Settings before trying again.')
+    let restoreDraft = false
+    let quotaMessage = ''
     // live view: the whole turn (tool chips + answer so far) is re-rendered on every event
     const render = () => setMsgs([...base, ...(tools.length ? [{ role: 'tool' as const, text: '', tools: [...tools] }] : []),
       ...(answer ? [{ role: 'assistant' as const, text: answer }] : [])])
     try {
       const r = await fetch('/api/chat/stream', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': getLang() }, body: JSON.stringify({ message: q }) })
+      restoreDraft = [401, 403, 422].includes(r.status)
       if (r.status === 401) { window.dispatchEvent(new Event('openrun:auth')); throw new Error(t('Session expired')) }
       if (!r.ok || !r.body) throw new Error(`Error ${r.status}`)
       const reader = r.body.getReader()
@@ -94,7 +96,10 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
           } else if (ev.type === 'status' && ev.text) setStatus(ev.text)
           else if (ev.type === 'done') {
             if (ev.error) {
-              if (ev.code === 'quota' && ev.reply) failureMessage = ev.reply
+              if (ev.code === 'quota') {
+                restoreDraft = true
+                quotaMessage = ev.reply ?? ''
+              }
               for (const { tool } of ev.tools ?? []) if (!tools.includes(tool)) tools.push(tool)
               throw new Error()
             }
@@ -108,12 +113,16 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
       if (!complete) throw new Error()
     } catch {
       if (tools.some((tool) => CHANGES.test(tool))) onChange()
-      // A tool call might have saved changes before the connection dropped.
-      if (!tools.length) {
+      // The server can save the prompt before streaming the first event. Only an
+      // explicit rejection is safe to put back in the composer for resubmission.
+      const rejected = restoreDraft && !tools.length && !answer
+      if (rejected) {
         setMsgs(base.slice(0, -1))
         setText((draft) => draft || q)
       } else render()
-      setFailure(failureMessage)
+      setFailure(quotaMessage || (rejected
+        ? t('The coach could not finish its reply. Check your connection and your AI provider in Settings before trying again.')
+        : t('The coach could not finish its reply. Check your connection and your AI provider in Settings before sending a follow-up.')))
     } finally {
       setBusy(false)
       setStatus(null)

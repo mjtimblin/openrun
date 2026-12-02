@@ -6,6 +6,7 @@ export const es: Record<string, string> = {
   'The upload is still processing. Check your activities again in a few minutes.': 'El archivo aún se está procesando. Vuelve a consultar tus actividades en unos minutos.',
   'Could not upload the activity. Check the file format and try uploading it again.': 'No se pudo subir la actividad. Comprueba el formato del archivo e inténtalo de nuevo.',
   'The coach could not finish its reply. Check your connection and your AI provider in Settings before trying again.': 'El coach no pudo completar su respuesta. Comprueba la conexión y el proveedor de IA en Ajustes antes de volver a intentarlo.',
+  'The coach could not finish its reply. Check your connection and your AI provider in Settings before sending a follow-up.': 'El coach no pudo completar su respuesta. Comprueba la conexión y el proveedor de IA en Ajustes antes de enviar otro mensaje.',
   'Language updated.': 'Idioma actualizado.',
   'Could not change the language. Try again.': 'No se pudo cambiar el idioma. Inténtalo de nuevo.',
   'Dialog': 'Diálogo',

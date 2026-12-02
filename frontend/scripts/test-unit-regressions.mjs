@@ -86,6 +86,68 @@ test('auth failure stays visible and Retry reloads account preferences before sh
   assert.doesNotMatch(app.html(), /synthetic HTTP 502/)
 })
 
+function coachHarness(fetch) {
+  const states = []
+  let index = 0
+  const modules = {
+    react: {
+      useState(initial) {
+        const slot = index++
+        if (!(slot in states)) states[slot] = initial
+        return [states[slot], (value) => { states[slot] = typeof value === 'function' ? value(states[slot]) : value }]
+      },
+      useEffect: noop, useRef: () => ({ current: null }),
+    },
+    '../api': { useApi: () => ({ data: { configured: true } }) },
+    '../ui': { Banner: ({ children }) => React.createElement('div', { role: 'alert' }, children), Icon: noop, Markdown: ({ text }) => text },
+    '../i18n': { getLang: () => 'en', t },
+    '../routes': { tabHash: (tab) => `#${tab}` },
+  }
+  const context = vm.createContext({ React, exports: {}, require: (name) => modules[name], fetch, TextDecoder })
+  vm.runInContext(compile(read('pages/CoachPage.tsx')), context)
+  const render = () => {
+    index = 0
+    return context.exports.default({ active: true, onChange: noop })
+  }
+  const form = () => React.Children.toArray(render().props.children).find((node) => node.type === 'form')
+  const input = () => React.Children.toArray(form().props.children).find((node) => node.type === 'textarea')
+  return {
+    async send(text) {
+      input().props.onChange({ target: { value: text } })
+      form().props.onSubmit({ preventDefault: noop })
+      await setImmediate()
+    },
+    draft: () => input().props.value,
+    html: () => renderToStaticMarkup(render()),
+  }
+}
+
+const coachEvents = (...events) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''))
+
+test('a truncated coach stream keeps the prompt and partial reply out of the composer', async () => {
+  const coach = coachHarness(async () => coachEvents({ type: 'text', delta: 'Partial reply' }))
+  await coach.send('Review my training')
+  assert.match(coach.html(), /class="msg user">Review my training/)
+  assert.match(coach.html(), /class="msg assistant">Partial reply/)
+  assert.match(coach.html(), /role="alert"[^>]*>.*before sending a follow-up/)
+  assert.equal(coach.draft(), '')
+})
+
+test('an unconfirmed delivery without deltas is not offered for resubmission', async () => {
+  const coach = coachHarness(async () => { throw new TypeError('connection lost') })
+  await coach.send('Review my training')
+  assert.match(coach.html(), /class="msg user">Review my training/)
+  assert.equal(coach.draft(), '')
+})
+
+test('a coach quota rejection returns the unsaved prompt to the composer', async () => {
+  const coach = coachHarness(async () => coachEvents({ type: 'done', error: true, code: 'quota', reply: 'Daily quota reached' }))
+  await coach.send('Review my training')
+  assert.doesNotMatch(coach.html(), /class="msg user"/)
+  assert.match(coach.html(), /role="alert"[^>]*>Daily quota reached/)
+  assert.equal(coach.draft(), 'Review my training')
+})
+
 test('Activities totals and race pace tooltips use the selected units', () => {
   const file = ast('pages/ActivitiesPage.tsx')
   const context = vm.createContext({
