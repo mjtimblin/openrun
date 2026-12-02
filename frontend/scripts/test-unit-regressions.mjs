@@ -119,7 +119,7 @@ test('Activities totals and race pace tooltips use the selected units', () => {
 test('workout step rows and profile legends use imperial time symbols', () => {
   units.setUnitSystem('imperial')
   const context = vm.createContext({
-    React, exports: {}, ...units, t, useState: () => [null, () => {}],
+    React, exports: {}, ...units, t, useState: () => [null, () => {}], useRef: () => ({ current: null }),
     KIND: {}, ZONE_LABEL: {}, HEIGHT: [0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1],
     zoneLevel: () => 2, zoneVar: () => '#000', levelLabel: () => 'Easy',
   })

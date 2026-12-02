@@ -151,7 +151,8 @@ def _history(s: Session, until: dt.date, rng: random.Random) -> None:
         if day.month in (4, 10) and day.day <= 7:  # a race now and then for the records
             d = day + dt.timedelta(days=5)
             race = W.race(paces, "10k", 10000, "ten_k").to_dict()
-            race["title"] = _("Spring 10K") if day.month == 4 else _("Autumn 10K")
+            title = "Spring 10K" if day.month == 4 else "Autumn 10K"
+            race.update(title=_(title), title_measurements={"template": title})
             _store(s, race, d, rng, f"r{n}", streams=True, effort=1.0)
             n += 1
         day += dt.timedelta(weeks=1)
@@ -292,6 +293,8 @@ def _store(s: Session, w: dict, day: dt.date, rng: random.Random, key: str, stre
            "elevation_gain": round(sum(max(0, b - a) for a, b in zip(ele, ele[1:]))), "avg_cadence": round(sum(cols["cad"]) / len(hrs)),
            "training_effect": round(min(5.0, 2.2 + (sum(hrs) / len(hrs) - 135) / 14), 1),
            "best_efforts": best_efforts(cols["t"], cols["d"]), "start_lat": cols["lat"][0], "start_lon": cols["lon"][0]}
+    if w.get("title_measurements"):
+        act["_demo_title"] = w["title_measurements"]
     row = S.upsert_activity(s, act)
     if streams:
         s.add(ActivityStream(activity_id=row.id, data=make_streams(cols)))
@@ -305,6 +308,7 @@ def _store_strength(s: Session, pw: PlannedWorkout, rng: random.Random, i: int) 
     t = dt.datetime.combine(dt.date.fromisoformat(pw.date), dt.time(19, 0))
     S.upsert_activity(s, {"external_id": f"demo:s{i}", "date": pw.date, "start_time": t.isoformat(sep=" "),
                           "name": pw.data.get("title"), "sport": "strength_training", "source": "demo",
+                          "_demo_title": pw.data.get("title_measurements"),
                           "distance_m": 0, "duration_s": (pw.data.get("duration_min") or 35) * 60,
                           "avg_hr": rng.randint(102, 115), "max_hr": rng.randint(140, 155)})
 

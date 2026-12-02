@@ -30,6 +30,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
   const info = useApi<Info>(active ? '/api/coach/info' : null)
   const historyRequested = useRef(false)
   const messages = useRef<HTMLDivElement>(null)
@@ -45,7 +46,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
   useEffect(() => {
     const el = messages.current
     if (active && el) el.scrollTop = el.scrollHeight
-  }, [active, msgs, busy])
+  }, [active, msgs, busy, failure])
   useEffect(() => {
     const el = ta.current
     if (active && el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px` }
@@ -57,11 +58,13 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
     if (!q.trim() || busy) return
     setText('')
     setStatus(null)
+    setFailure(null)
     const base: Msg[] = [...msgs, { role: 'user', text: q }]
     setMsgs(base)
     setBusy(true)
     const tools: string[] = []
     let answer = ''
+    let failureMessage = t('The coach could not finish its reply. Check your connection and your AI provider in Settings before trying again.')
     // live view: the whole turn (tool chips + answer so far) is re-rendered on every event
     const render = () => setMsgs([...base, ...(tools.length ? [{ role: 'tool' as const, text: '', tools: [...tools] }] : []),
       ...(answer ? [{ role: 'assistant' as const, text: answer }] : [])])
@@ -72,6 +75,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
       const reader = r.body.getReader()
       const dec = new TextDecoder()
       let buf = ''
+      let complete = false
       for (;;) {
         const { value, done } = await reader.read()
         if (done) break
@@ -81,7 +85,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
           const line = buf.slice(0, i).replace(/^data: /, '')
           buf = buf.slice(i + 2)
           if (!line.trim()) continue
-          const ev = JSON.parse(line) as { type: string; delta?: string; name?: string; text?: string; reply?: string; tools?: { tool: string }[] }
+          const ev = JSON.parse(line) as { type: string; delta?: string; name?: string; text?: string; reply?: string; error?: boolean; code?: string; tools?: { tool: string }[] }
           if (ev.type === 'text' && ev.delta) { answer += ev.delta; setStatus(null) }
           else if (ev.type === 'tool' && ev.name) {
             tools.push(ev.name)
@@ -89,14 +93,27 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
             setStatus(TOOL_LABEL[ev.name] ?? ev.name)
           } else if (ev.type === 'status' && ev.text) setStatus(ev.text)
           else if (ev.type === 'done') {
+            if (ev.error) {
+              if (ev.code === 'quota' && ev.reply) failureMessage = ev.reply
+              for (const { tool } of ev.tools ?? []) if (!tools.includes(tool)) tools.push(tool)
+              throw new Error()
+            }
+            complete = true
             answer = ev.reply || answer
             if ((ev.tools ?? []).some((x) => CHANGES.test(x.tool))) onChange()
           }
           render()
         }
       }
-    } catch (e) {
-      setMsgs((m) => [...m, { role: 'assistant', text: `Error: ${(e as Error).message}` }])
+      if (!complete) throw new Error()
+    } catch {
+      if (tools.some((tool) => CHANGES.test(tool))) onChange()
+      // A tool call might have saved changes before the connection dropped.
+      if (!tools.length) {
+        setMsgs(base.slice(0, -1))
+        setText((draft) => draft || q)
+      } else render()
+      setFailure(failureMessage)
     } finally {
       setBusy(false)
       setStatus(null)
@@ -111,7 +128,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
             <Icon name="sparkles" size={14} />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}
           </span>
         )}
-        {msgs.length > 0 && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => api.del('/api/chat').then(() => setMsgs([]))}><Icon name="plus" size={16} />{t('New conversation')}</button>}
+        {msgs.length > 0 && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => api.del('/api/chat').then(() => { setMsgs([]); setFailure(null) })}><Icon name="plus" size={16} />{t('New conversation')}</button>}
       </div>
       {info.data?.demo && <Banner tone="info">{t('The AI coach is off in the demo. In your own install it reads your data and changes your plan; it can run on a free provider, locally with Ollama, or from Claude Desktop via MCP.')}</Banner>}
       {info.data && !info.data.configured && !info.data.demo && (
@@ -134,6 +151,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
           <div key={i} className={`msg ${m.role}`}>{m.role === 'assistant' ? <Markdown text={m.text} /> : m.text}</div>
         ))}
         {busy && <div className="toolcard"><span className="chip"><Icon name="refresh" size={13} className="spin" />{status ? `${status}…` : t('Thinking…')}</span></div>}
+        {failure && <Banner tone="bad">{failure} <a href={tabHash('settings')}>{t('Settings › AI coach')}</a></Banner>}
       </div>
       {!info.data?.demo && <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
         <label className="sr-only" htmlFor="coach-input">{t('Message to the coach')}</label>

@@ -1,6 +1,7 @@
 import { fmtDistanceValue, distanceUnit, paceUnit, distanceValue, fmtElevation, fmtSpeed, fmtDistance, distanceMeters, fmtTemperature } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Area, AreaChart, Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts'
+import ChartTooltip from './ChartTooltip'
 import { api, fmtDate, fmtPace, fmtTime, type Race } from '../api'
 import { Banner, Icon, Segmented, Skeleton } from '../ui'
 import type { Mark } from './RouteMap'
@@ -42,7 +43,6 @@ function useTokens() {
   return t
 }
 
-const tooltipStyle = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' }
 
 function CourseCard({ st, onCourse }: { st: Strategy; onCourse: (s: Strategy) => void }) {
   const [url, setUrl] = useState('')
@@ -138,7 +138,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
           {st.prediction.flat_s && <span className="chip">{t('On the flat you would run {time}', { time: fmtTime(st.prediction.flat_s) })} (VDOT {st.prediction.vdot})</span>}
           {st.course.factor > 1.005 && <span className="chip">{t('Course +{pct}% vs flat', { pct: ((st.course.factor - 1) * 100).toFixed(1) })}</span>}
           {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{fmtTemperature(w.temp)} · {t('dew point')} {fmtTemperature(w.dew)}{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${fmtSpeed(w.wind_kmh)}` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
-            : <span className="chip">{t('Weather forecast available 16 days before')}</span>}
+            : <span className="chip chip-wrap">{t('Weather forecast available 16 days before')}</span>}
         </div>
       </div>
 
@@ -168,7 +168,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickFormatter={(v) => fmtDistanceValue(Number(v))} tickCount={6} />
             <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => fmtElevation(v)}
               domain={[(min: number) => Math.max(0, Math.floor((min - 15) / 10) * 10), (max: number) => Math.ceil((max + 10) / 10) * 10]} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
+            <ChartTooltip formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
             <Area dataKey="ele" stroke={c.accent} strokeWidth={2} fill="url(#eleFill)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>
@@ -176,7 +176,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
           <BarChart data={paceData} margin={{ top: 12, right: 8, left: 48, bottom: 0 }} barCategoryGap={2}>
             <XAxis dataKey="label" stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} interval={0} />
             <YAxis hide domain={[0, Math.ceil(hi - lo + 14)]} />
-            <Tooltip contentStyle={tooltipStyle} cursor={{ fill: c.border, opacity: 0.4 }}
+            <ChartTooltip cursor={{ fill: c.border, opacity: 0.4 }}
               formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}${paceUnit()}`, t('Pace')]} labelFormatter={(l, p) => {
                 const k = p?.[0]?.payload as Km | undefined
                 return k ? `${distanceUnit()} ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `${distanceUnit()} ${fmtDistanceValue(Number(l))}`

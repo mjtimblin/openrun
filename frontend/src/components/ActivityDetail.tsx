@@ -1,6 +1,7 @@
 import { fmtDistanceValue, fmtSmallLength, unitSystem, distanceUnit, paceUnit, elevationUnit, distanceValue, distanceMeters, elevationValue, fmtDistance, fmtElevation } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Line, LineChart, ResponsiveContainer, XAxis, YAxis, type TooltipContentProps, type TooltipValueType } from 'recharts'
+import ChartTooltip from './ChartTooltip'
 import { api, fmtPace, fmtTime } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { t } from '../i18n'
@@ -15,8 +16,6 @@ export type Detail = {
   has_streams: boolean; streams: Streams; coords: [number, number][]; splits: Split[]; segments: Split[]
   dynamics: { cadence: number | null; stride_cm: number | null; gct_ms: number | null; vertical_osc_cm: number | null; power_w: number | null }
 }
-
-const tooltipStyle = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' }
 
 function tokens() {
   const cs = getComputedStyle(document.documentElement)
@@ -69,6 +68,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   const [d, setD] = useState<Detail | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [hover, setHover] = useState<number | null>(null)
+  const [activeChart, setActiveChart] = useState<string | null>(null)
   const c = useMemo(() => tokens(), [])
   // Keep map inputs stable while chart hover updates the highlighted point.
   const marks = useMemo<Mark[]>(() => {
@@ -96,11 +96,26 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
 
   const n = Math.max(1, rows.length - 1)
   const coordIdx = hover != null && d.coords.length ? Math.round((hover / n) * (d.coords.length - 1)) : null
-  const onMove = (e: unknown) => { const i = (e as { activeTooltipIndex?: number }).activeTooltipIndex; setHover(i ?? null) }
+  const onMove = (e: { activeTooltipIndex?: string | number | null }) => setHover(e.activeTooltipIndex == null ? null : Number(e.activeTooltipIndex))
   const dy = d.dynamics
   const paces = d.segments.map((x) => x.pace_s ?? 0).filter(Boolean)
   const best = paces.length ? Math.min(...paces) : 0
-  const common = { syncId: `act-${activityId}`, margin: { top: 6, right: 8, left: 0, bottom: 0 }, onMouseMove: onMove, onMouseLeave: () => setHover(null) }
+  const common = { syncId: `act-${activityId}`, margin: { top: 6, right: 8, left: 0, bottom: 0 }, onMouseMove: onMove, onTouchMove: onMove, onClick: onMove, onMouseLeave: () => setHover(null) }
+  const selectChart = (key: string) => ({
+    onPointerEnter: () => setActiveChart(key),
+    onTouchStartCapture: () => setActiveChart(key),
+    onFocusCapture: () => setActiveChart(key),
+  })
+  const renderTip = ({ payload }: TooltipContentProps<TooltipValueType, string | number>) => {
+    const row = payload[0]?.payload as typeof rows[number] | undefined
+    if (!row || row.km == null) return null
+    return <>
+      <b>{fmtDistanceValue(row.km)} {distanceUnit()}</b>
+      {row.ele != null && <div>{t('Elevation')}: {fmtElevation(row.ele)}</div>}
+      {row.pace != null && <div>{t('Pace')}: {fmtPace(row.pace)}{paceUnit()}</div>}
+      {row.hr != null && <div>{t('HR')}: {row.hr} {t('bpm')}</div>}
+    </>
+  }
   const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickFormatter={(v) => fmtDistanceValue(Number(v))} tickCount={6} />
 
   return (
@@ -114,54 +129,54 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
         </div>
       )}
       {d.streams.ele && (
-        <div>
+        <div {...selectChart('ele')}>
           <div className="micro">{t('Elevation profile')}{d.activity.elevation_gain ? ` · ↑${fmtElevation(d.activity.elevation_gain)}` : ''}</div>
           <ResponsiveContainer width="100%" height={90}>
             <AreaChart data={rows} {...common}>
               {xAxis}
               <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} tickFormatter={(v) => `${Math.round(elevationValue(v))}`} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
+              <ChartTooltip show={activeChart === 'ele'} content={renderTip} />
               <Area dataKey="ele" stroke={c.ele} fill={c.ele} fillOpacity={0.2} strokeWidth={1.5} isAnimationActive={false} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       )}
-      <div>
+      <div {...selectChart('pace')}>
         <div className="micro">{t('Pace')}</div>
         <ResponsiveContainer width="100%" height={120}>
           <LineChart data={rows} {...common}>
             {xAxis}
             <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} reversed domain={['dataMin - 10', 'dataMax + 10']} tickFormatter={(v) => fmtPace(v)} />
-            <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${fmtPace(Number(v))}${paceUnit()}`, t('Pace')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
+            <ChartTooltip show={activeChart === 'pace'} content={renderTip} />
             <Line dataKey="pace" stroke={c.accent} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
           </LineChart>
         </ResponsiveContainer>
       </div>
       {d.streams.hr && (
-        <div>
+        <div {...selectChart('hr')}>
           <div className="micro">{t('Heart rate')}</div>
           <ResponsiveContainer width="100%" height={110}>
             <LineChart data={rows} {...common}>
               {xAxis}
               <YAxis stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} width={44} domain={['dataMin - 5', 'dataMax + 5']} />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v) => [`${v} ${t('bpm')}`, t('HR')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
+              <ChartTooltip show={activeChart === 'hr'} content={renderTip} />
               <Line dataKey="hr" stroke={c.hr} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls />
             </LineChart>
           </ResponsiveContainer>
         </div>
       )}
       {d.segments.length > 0 && (
-        <div className="table-wrap">
+        <div className="table-wrap" tabIndex={0} role="region" aria-label={t('Activity splits')}>
           <table>
-            <thead><tr><th>{distanceUnit()}</th><th className="n">{t('Pace')}</th><th></th><th className="n">{t('HR')}</th><th className="n hide-sm">{t('Cad.')}</th><th className="n">{t('Climb')}</th></tr></thead>
+            <thead><tr><th>{distanceUnit()}</th><th className="n">{t('Pace')}</th><th></th><th className="n">{t('HR')}</th><th className="n">{t('Cad.')}</th><th className="n">{t('Climb')}</th></tr></thead>
             <tbody>
               {d.segments.map((x) => (
                 <tr key={x.segment}>
                   <td className="num">{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m) : x.segment}</td>
                   <td className="n">{fmtPace(x.pace_s)}</td>
-                  <td style={{ width: '35%' }}><div className="progress"><span style={{ width: `${x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0}%` }} /></div></td>
+                  <td style={{ width: '35%', minWidth: 28 }}><div className="progress"><span style={{ width: `${x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0}%` }} /></div></td>
                   <td className="n">{x.hr ?? ''}</td>
-                  <td className="n hide-sm">{x.cad ?? ''}</td>
+                  <td className="n">{x.cad ?? '–'}</td>
                   <td className="n">{x.gain_m ? `+${fmtElevation(x.gain_m)}` : ''}</td>
                 </tr>
               ))}

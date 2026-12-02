@@ -43,10 +43,9 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   const s = SLIDES[i]
   const last = i === SLIDES.length - 1
   return (
-    <Sheet onClose={onClose} labelledBy="tour-title">
+    <Sheet title={s.title} onClose={onClose}>
       <div className="stack tour" style={{ textAlign: 'center', alignItems: 'center' }}>
         <div className="tour-icon"><Icon name={s.icon} size={34} /></div>
-        <h2 id="tour-title" style={{ margin: 0 }}>{s.title}</h2>
         <p className="text-2" style={{ margin: 0, maxWidth: 420 }}>{s.body}</p>
         {s.extra === 'install' && <div style={{ textAlign: 'left', width: '100%', maxWidth: 420 }}><InstallGuide /></div>}
         <div className="tour-dots" role="tablist" aria-label={t('Steps')}>

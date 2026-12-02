@@ -1,7 +1,8 @@
 import { fmtPaceRange } from '../units'
 import { distanceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
+import ChartTooltip from '../components/ChartTooltip'
 import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
@@ -250,7 +251,7 @@ function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void
         }}>
         <XAxis dataKey="name" stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
         <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={40} unit={` ${distanceUnit()}`} />
-        <Tooltip cursor={{ fill: c.border, opacity: 0.4 }} contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' }}
+        <ChartTooltip cursor={{ fill: c.border, opacity: 0.4 }}
           formatter={(v, n) => [`${v} ${distanceUnit()}`, n === 'plan' ? t('Planned') : t('Done')]}
           labelFormatter={(l, p) => `${l} · ${t('{pct}% low intensity', { pct: p?.[0]?.payload?.low ?? '' })}`} />
         <Bar dataKey="plan" fill={c.track} radius={[4, 4, 0, 0]} barSize={14} />
@@ -310,7 +311,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
         <Icon name="chevronDown" size={20} className="muted" />
       </button>
       {open && (
-        <div id={`${id}-body`}>
+        <div id={`${id}-body`} className="week-calendar">
           <div className="days7">
             {days.map((d, i) => (
               <div className={`daycol ${dropCls(d)}`} key={d} data-drop-date={d >= today ? d : undefined}>

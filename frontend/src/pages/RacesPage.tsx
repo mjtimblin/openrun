@@ -134,7 +134,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
   )
 }
 
-function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onClose: () => void; onChange: () => void; onPlan: (r: Race) => void; onStrategy: (r: Race) => void }) {
+function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onClose: () => void; onChange: (race?: Race) => void; onPlan: (r: Race) => void; onStrategy: (r: Race) => void }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const [result, setResult] = useState('')
@@ -142,11 +142,20 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
   const past = r.days_to_go < 0
   const update = async (body: Record<string, unknown>) => {
     setBusy(true)
+    setMsg(null)
     try {
       const x = await api.put<AddResult>(`/api/races/${r.id}`, body)
       setMsg({ tone: 'ok', text: x.changes.length ? `${t('Plan adjusted')}:\n${x.changes.join('\n')}` : t('Saved') })
-      onChange()
+      onChange(x)
+      if ('result_time' in body) setResult('')
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
+  }
+  const remove = async () => {
+    setBusy(true)
+    setMsg(null)
+    try { await api.del(`/api/races/${r.id}`); onChange(); onClose() }
+    catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
+    finally { setBusy(false) }
   }
   return (
     <Sheet title={r.name} onClose={onClose} labelledBy="race-title">
@@ -162,14 +171,14 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
         <>
           <button className="btn btn-primary btn-block" style={{ marginBottom: 14 }} onClick={() => onStrategy(r)}><Icon name="zap" />{t('Race strategy: pace per segment')}</button>
           <div className="field" style={{ marginBottom: 6 }}>{t('Priority')}</div>
-          <Segmented label={t('Priority')} value={r.priority} onChange={(v) => update({ priority: v })} options={[['A', t('A · Goal')], ['B', t('B · Tune-up')], ['C', t('C · Training')]]} />
+          <Segmented label={t('Priority')} value={r.priority} disabled={busy} onChange={(v) => { if (v !== r.priority) update({ priority: v }) }} options={[['A', t('A · Goal')], ['B', t('B · Tune-up')], ['C', t('C · Training')]]} />
           <p className="small muted" style={{ marginTop: 6 }}>{prioHelp()[r.priority]}</p>
-          {r.priority === 'A' && <button className="btn" onClick={() => onPlan(r)}><Icon name="calendar" />{t('Create a plan for this race')}</button>}
+          {r.priority === 'A' && <button className="btn" disabled={busy} onClick={() => onPlan(r)}><Icon name="calendar" />{t('Create a plan for this race')}</button>}
         </>
       )}
       {past && (
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="field grow" style={{ maxWidth: 200 }}>{t('Your time')}<input placeholder="h:mm:ss" value={result} onChange={(e) => setResult(e.target.value)} /></label>
+          <label className="field grow" style={{ maxWidth: 200 }}>{t('Your time')}<input placeholder="h:mm:ss" value={result} disabled={busy} onChange={(e) => setResult(e.target.value)} /></label>
           <button className="btn btn-primary" disabled={busy || !result} onClick={() => update({ result_time: result })}>{t('Save result')}</button>
         </div>
       )}
@@ -179,8 +188,8 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
       {!confirm ? <button className="btn btn-danger" onClick={() => setConfirm(true)}><Icon name="trash" />{t('Remove race')}</button> : (
         <div className="row">
           <span className="small">{t('The plan adjustments are undone. Remove it?')}</span>
-          <button className="btn btn-danger" disabled={busy} onClick={async () => { await api.del(`/api/races/${r.id}`); onChange(); onClose() }}>{t('Yes, remove')}</button>
-          <button className="btn btn-ghost" onClick={() => setConfirm(false)}>No</button>
+          <button className="btn btn-danger" disabled={busy} onClick={remove}>{t('Yes, remove')}</button>
+          <button className="btn btn-ghost" onClick={() => setConfirm(false)}>{t('Cancel')}</button>
         </div>
       )}
     </Sheet>
@@ -188,9 +197,10 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
 }
 
 export default function RacesPage({ plan, reload }: { plan: Plan | null; reload: () => void }) {
-  const { data, loading, reload: reloadRaces } = useApi<Race[]>('/api/races')
+  const { data, loading, reload: reloadRaces, setData } = useApi<Race[]>('/api/races')
   const [adding, setAdding] = useState(false)
-  const [open, setOpen] = useState<Race | null>(null)
+  const [openId, setOpen] = useState<number | null>(null)
+  const open = data?.find((race) => race.id === openId)
   const [planFor, setPlanFor] = useState<Race | null>(null)
   const [last, setLast] = useState<AddResult | null>(null)
   const [strategyId, setStrategyId] = useState<number | null>(raceStrategyId)
@@ -199,7 +209,11 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  const changed = () => { reloadRaces(); reload() }
+  const changed = (race?: Race) => {
+    if (race) setData((current) => current?.map((entry) => entry.id === race.id ? race : entry) ?? null)
+    reloadRaces()
+    reload()
+  }
   const upcoming = (data ?? []).filter((r) => r.days_to_go >= 0)
   const past = (data ?? []).filter((r) => r.days_to_go < 0).reverse()
   const planWeek = (d: string) => plan?.weeks.find((w) => w.start <= d && d <= w.end)?.index
@@ -225,7 +239,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
         ) : (
           <div className="list">
             {upcoming.map((r) => (
-              <button key={r.id} className="list-row" onClick={() => setOpen(r)}>
+              <button key={r.id} className="list-row" onClick={() => setOpen(r.id)}>
                 <DateBox d={r.date} />
                 <div className="grow">
                   <div className="title">{r.name}</div>
@@ -247,7 +261,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
           <div className="card-head"><span className="micro">{t('Past')}</span></div>
           <div className="list">
             {past.map((r) => (
-              <button key={r.id} className="list-row" onClick={() => setOpen(r)}>
+              <button key={r.id} className="list-row" onClick={() => setOpen(r.id)}>
                 <DateBox d={r.date} />
                 <div className="grow"><div className="title">{r.name}</div><div className="meta">{fmtKm(r.distance_m)}</div></div>
                 <div className="right big-time">{fmtTime(r.result_time_s)}</div>

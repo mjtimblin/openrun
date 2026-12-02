@@ -13,24 +13,31 @@ export type Act = {
 
 const isRun = (a: Act) => a.sport === 'running' || a.sport.includes('run')
 
-function UploadActivity({ onDone }: { onDone: (msg: string) => void }) {
+type UploadNotice = { text: string; tone: 'ok' | 'bad' | 'info' }
+
+function UploadActivity({ onDone }: { onDone: (notice: UploadNotice | null) => void }) {
   const [busy, setBusy] = useState(false)
   const upload = async (files: FileList) => {
     setBusy(true)
+    onDone(null)
     const fd = new FormData()
     Array.from(files).forEach((f) => fd.append('files', f))
     try {
       const { job } = await api.post<{ job: string }>('/api/import/history', fd)
       for (let i = 0; i < 120; i++) {
         await new Promise((r) => setTimeout(r, 600))
-        const j = await api.get<{ state: string; error: string | null; stats: { imported?: number; duplicates?: number } }>(`/api/import/history/${job}`)
-        if (j.state === 'error') throw new Error(j.error ?? t('Import failed'))
+        const j = await api.get<{ state: string; stats: { imported?: number; duplicates?: number } }>(`/api/import/history/${job}`)
+        if (j.state === 'error') throw new Error()
         if (j.state === 'done') {
-          onDone(j.stats.imported ? (j.stats.imported > 1 ? t('{n} activities uploaded.', { n: j.stats.imported }) : t('1 activity uploaded.')) : j.stats.duplicates ? t('That activity was already there.') : t('No runs found in the file.'))
+          const text = j.stats.imported ? (j.stats.imported > 1 ? t('{n} activities uploaded.', { n: j.stats.imported }) : t('1 activity uploaded.')) : j.stats.duplicates ? t('That activity was already there.') : t('No runs found in the file.')
+          onDone({ text, tone: j.stats.imported ? 'ok' : 'info' })
           return
         }
       }
-    } catch (e) { onDone(`Error: ${(e as Error).message}`) } finally { setBusy(false) }
+      onDone({ text: t('The upload is still processing. Check your activities again in a few minutes.'), tone: 'info' })
+    } catch {
+      onDone({ text: t('Could not upload the activity. Check the file format and try uploading it again.'), tone: 'bad' })
+    } finally { setBusy(false) }
   }
   return (
     <label className={`btn btn-sm${busy ? ' disabled' : ''}`} title={t('.fit, .gpx or .tcx files from any watch or app')}>
@@ -55,7 +62,7 @@ export function ActFacts({ a }: { a: Act }) {
 export default function ActivitiesPage() {
   const [days, setDays] = useState<'90' | '365'>('90')
   const { data, loading, reload } = useApi<Act[]>(`/api/activities?days=${days}`)
-  const [upMsg, setUpMsg] = useState<string | null>(null)
+  const [upMsg, setUpMsg] = useState<UploadNotice | null>(null)
   const [f, setF] = useState<'running' | 'strength_training' | 'all'>('running')
   const [open, setOpen] = useState<Act | null>(null)
   const list = (data ?? []).filter((a) => f === 'all' || (f === 'running' ? isRun(a) : a.sport === f))
@@ -70,9 +77,9 @@ export default function ActivitiesPage() {
           <Segmented label={t('Type')} value={f} onChange={setF} options={[['running', t('Running')], ['strength_training', t('Strength')], ['all', t('All')]]} />
           <Segmented label={t('Period')} value={days} onChange={setDays} options={[['90', t('3 months')], ['365', t('12 months')]]} />
         </div>
-        <UploadActivity onDone={(m) => { setUpMsg(m); reload() }} />
+        <UploadActivity onDone={(notice) => { setUpMsg(notice); if (notice?.tone === 'ok') reload() }} />
       </div>
-      {upMsg && <Banner tone={upMsg.startsWith('Error') ? 'bad' : 'ok'}>{upMsg}</Banner>}
+      {upMsg && <Banner tone={upMsg.tone}>{upMsg.text}</Banner>}
       {loading && !data ? <Skeleton h={320} /> : (
         <>
           {list.length > 0 && (

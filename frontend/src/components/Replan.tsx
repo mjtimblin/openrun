@@ -27,7 +27,7 @@ export function BreakForm({ initialDays, onDone }: { initialDays?: number | null
     }}>
       <div className="row" style={{ alignItems: 'flex-end' }}>
         <label className="field" style={{ width: 120 }}>{t('Days off')}<input type="number" min={1} max={120} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>
-        <label className="field grow">Motivo
+        <label className="field grow">{t('Reason')}
           <select value={reason} onChange={(e) => setReason(e.target.value)}>
             <option value="illness">{t('Illness')}</option><option value="injury">{t('Injury / niggle')}</option><option value="travel">{t('Travel / work')}</option><option value="other">{t('Other')}</option>
           </select>

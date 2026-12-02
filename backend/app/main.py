@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
+import math
 import os
 import re
 import threading
@@ -834,7 +836,7 @@ def mark_done(wid: int, s: Session = DB):
     pw.status = "planned" if pw.status == "done" else "done"
     s.add(pw)
     s.commit()
-    return S.workout_dict(pw)
+    return S.workout_dict(pw, S.get_settings(s)["unit_system"])
 
 
 @app.post("/api/workouts/{wid}/skip")
@@ -846,7 +848,7 @@ def skip(wid: int, s: Session = DB):
     pw.status = "skipped"
     s.add(pw)
     s.commit()
-    return S.workout_dict(pw)
+    return S.workout_dict(pw, S.get_settings(s)["unit_system"])
 
 
 @app.delete("/api/workouts/{wid}")
@@ -1066,15 +1068,16 @@ def chat_stream(body: ChatIn):
         with Session(engine) as s:
             try:
                 if not S.ai_allowed(s, "chat"):
-                    gen = iter([{"type": "done", "reply": S.ai_limit_message(s), "tools": [], "error": True}])
+                    gen = iter([{"type": "done", "reply": S.ai_limit_message(s), "tools": [], "error": True, "code": "quota"}])
                 elif coach.provider() == "anthropic":
                     gen = iter([{"type": "done", **coach.chat(s, body.message)}])
                 else:
                     gen = coach.chat_events(s, body.message)
                 for ev in gen:
                     yield f"data: {_json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
-            except Exception as e:  # noqa: BLE001 - surface errors in the chat instead of a broken stream
-                yield f"data: {_json.dumps({'type': 'done', 'reply': f'Error: {e}', 'tools': [], 'error': True})}\n\n"
+            except Exception:  # noqa: BLE001 - report failure to the client without exposing diagnostics
+                logging.getLogger(__name__).exception("Coach stream failed")
+                yield 'data: {"type":"done","tools":[],"error":true}\n\n'
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -1189,10 +1192,16 @@ class RaceEntryIn(BaseModel):
 
 def _race_fields(body: RaceEntryIn) -> dict:
     d = body.model_dump(exclude_none=True)
-    if "goal_time" in d:
-        d["goal_time_s"] = parse_time(d.pop("goal_time"))
-    if "result_time" in d:
-        d["result_time_s"] = parse_time(d.pop("result_time"))
+    for field in ("goal_time", "result_time"):
+        if field not in d:
+            continue
+        try:
+            seconds = parse_time(d.pop(field))
+            if not math.isfinite(seconds) or seconds <= 0:
+                raise ValueError
+        except ValueError as e:
+            raise HTTPException(400, _("Enter a valid race time (MM:SS or HH:MM:SS).")) from e
+        d[field + "_s"] = seconds
     return d
 
 

@@ -16,7 +16,7 @@ import copy
 from dataclasses import asdict, dataclass, field
 from typing import Literal
 
-from ..i18n import _
+from ..i18n import _, all_langs
 from ..units import METRIC_POLICY, DistancePolicy, distance, duration, elevation, pace, pace_range, time_symbols
 from .vdot import TrainingPaces
 
@@ -182,17 +182,28 @@ def measurement_title(template: str, meters: dict, **values) -> str:
     return _MeasurementTitle(template, values, meters)
 
 
+_RACE_NAMES = {"5k": "5K", "10k": "10K", "half": "Half marathon", "marathon": "Marathon"}
+_RACE_TITLE = "🏁 Race: {name}"
+
+
 def present_workout(data: dict, units: str = "metric") -> dict:
     out = dict(data)
     for part in ("title", "description", "swapped_from"):
         meta = data.get(part + "_measurements")
         if meta:
             values = dict(meta.get("values", {}))
+            values.update({k: _(v) for k, v in meta.get("translated_values", {}).items()})
             for category, formatter in (("meters", distance), ("paces", pace), ("elevations", elevation)):
                 values.update({k: formatter(v, units) for k, v in meta.get(category, {}).items()})
             out[part] = _(meta["template"], **values)
             if meta.get("suffix"):
                 out[part] += " " + meta["suffix"]
+    if data.get("type") == "race" and not data.get("race_id") and not data.get("title_measurements"):
+        for name in _RACE_NAMES.values():
+            legacy = {f"🏁 {title}" for label in all_langs(name) for title in all_langs("Race: {name}", name=label)}
+            if data.get("title") in legacy:
+                out["title"] = _(_RACE_TITLE, name=_(name))
+                break
     # Structured titles/family identify library-generated text, not custom prose.
     for part in ("title", "description", "swapped_from"):
         if data.get(part + "_measurements") or (part != "swapped_from" and (data.get("title_measurements") or data.get("family"))):
@@ -561,21 +572,24 @@ def shakeout(paces: TrainingPaces) -> Workout:
 
 
 def race(paces: TrainingPaces, goal: str, distance_m: float, zone: str) -> Workout:
-    names = {"5k": "5K", "10k": "10K", "half": _("Half marathon"), "marathon": _("Marathon")}
-    return _mk("race", "🏁 " + _("Race: {name}", name=names.get(goal, goal)),
+    name = _RACE_NAMES.get(goal, goal)
+    w = _mk("race", _(_RACE_TITLE, name=_(name)),
                _("Race day. Start controlled for the first km and run a negative split if you can."),
                [_pace_step("run", paces, zone, meters=distance_m)], "high")
+    if goal in _RACE_NAMES:
+        w.title_measurements = {"template": _RACE_TITLE, "translated_values": {"name": name}}
+    return w
 
 
 def strength_session(focus: Literal["base", "build", "maintenance"]) -> Workout:
     """Strength for runners (structured exercises: see training/strength.py for the evidence)."""
-    from .strength import describe, session
+    from .strength import SESSIONS, describe, session
 
     sess = session(focus)
     w = Workout("strength", sess["title"], sess["goal"] + " " + _("Do it on the same day as the quality session, after running "
                 "(hard days hard, easy days easy).") + f" {describe(sess)}.",
                 [Step("run", "time", sess["minutes"] * 60, None, note=_("Strength session"))], "moderate", sport="strength",
-                exercises=sess["exercises"])
+                 exercises=sess["exercises"], title_measurements={"template": SESSIONS[focus]["title"]})
     w.duration_min, w.distance_km, w.low_intensity_min = sess["minutes"], 0, 0
     return w
 

@@ -52,7 +52,7 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
         try { await api.post('/api/garmin/sync?days=14'); onSynced() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
       }}>
       <Icon name="refresh" size={16} className={busy ? 'spin' : ''} />
-      <span className="small">{busy ? t('Syncing…') : err ? t('Sync failed') : <><span className="topbar-label">Sync </span>{ago(st.last_sync)}</>}</span>
+      <span className="small">{busy ? t('Syncing…') : err ? t('Sync failed') : <><span className="topbar-label">{t('Sync')} </span>{ago(st.last_sync)}</>}</span>
     </button>
   )
 }
@@ -74,16 +74,29 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
+  const [signup, setSignup] = useState(false)
+  const [openSignup, setOpenSignup] = useState(false)
   const [invite, setInvite] = useState<{ ok: boolean; note?: string } | null>(null)
   const [resetFor, setResetFor] = useState<{ username: string; name: string } | null>(null)
   useEffect(() => {
     if (!code) return
-    api.get<{ ok: boolean; note?: string }>(`/api/auth/invite/${code}`).then((r) => { setInvite(r); if (r.note) setName((n) => n || r.note || '') }).catch((e) => setErr((e as Error).message))
+    let current = true
+    api.get<{ ok: boolean; note?: string }>(`/api/auth/invite/${code}`).then((r) => {
+      if (!current) return
+      setInvite(r)
+      if (r.note) setName((n) => n || r.note || '')
+    }).catch((e) => { if (current) setErr((e as Error).message) })
+    return () => { current = false }
   }, [code])
   useEffect(() => {
     if (!resetCode) return
-    api.get<{ username: string; name: string }>(`/api/auth/reset/${resetCode}`).then((r) => { setResetFor(r); setUsername(r.username) })
-      .catch((e) => setErr((e as Error).message))
+    let current = true
+    api.get<{ username: string; name: string }>(`/api/auth/reset/${resetCode}`).then((r) => {
+      if (!current) return
+      setResetFor(r)
+      setUsername(r.username)
+    }).catch((e) => { if (current) setErr((e as Error).message) })
+    return () => { current = false }
   }, [resetCode])
   // A link opened while this screen is already mounted (or a different token in the same tab)
   // must switch mode and drop the previous token's data instead of keeping it active.
@@ -93,6 +106,7 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
       const nextReset = resetFromHash()
       setCode(nextCode)
       setResetCode(nextReset)
+      setSignup(false)
       setInvite(null)
       setResetFor(null)
       setErr(null)
@@ -103,10 +117,13 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  const mode: 'login' | 'register' | 'reset' = resetCode ? 'reset' : code ? 'register' : 'login'
+  const mode: 'login' | 'register' | 'reset' = resetCode ? 'reset' : code || signup ? 'register' : 'login'
   const [demo, setDemo] = useState(false)
-  useEffect(() => { api.get<{ demo?: boolean }>('/api/auth').then((r) => setDemo(!!r.demo)).catch(() => {}) }, [])
-  const toLogin = () => { setCode(null); setResetCode(null); setErr(null); window.location.hash = '' }
+  useEffect(() => { api.get<{ demo?: boolean; open_signup: boolean }>('/api/auth').then((r) => { setDemo(!!r.demo); setOpenSignup(r.open_signup) }).catch(() => {}) }, [])
+  const toLogin = () => {
+    setCode(null); setResetCode(null); setSignup(false); setErr(null); setPassword(''); setPrivacy(false)
+    window.location.hash = ''
+  }
   const intro = mode === 'register' ? t('Create your account. Your data, your plan and your Garmin are yours alone.')
     : mode === 'reset' ? (resetFor ? t('Hi {name}, choose a new password.', { name: resetFor.name || resetFor.username }) : t('Checking link…'))
       : t('Sign in to see your plan.')
@@ -118,7 +135,7 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
         setBusy(true)
         setErr(null)
         try {
-          if (mode === 'register') await api.post('/api/auth/register', { code, username, name, password, privacy })
+          if (mode === 'register') await api.post('/api/auth/register', { code: code ?? '', username, name, password, privacy })
           else if (mode === 'reset') await api.post('/api/auth/reset', { code: resetCode, password })
           else await api.post('/api/auth', { username, password })
           if (newPw) window.location.hash = tabSlug('today')
@@ -129,7 +146,7 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
           <img src="/icon.svg" width={56} height={56} alt="" style={{ borderRadius: 14 }} />
           <h2 style={{ marginTop: 12 }}>OpenRun</h2>
           <p className="small muted">{intro}</p>
-          {mode === 'register' && invite === null && !err && <p className="small muted">{t('Checking invitation…')}</p>}
+          {mode === 'register' && code && invite === null && !err && <p className="small muted">{t('Checking invitation…')}</p>}
         </div>
         <label className="field" style={{ textAlign: 'left' }}>{t('Username')}
           <input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoComplete="username" autoCapitalize="none"
@@ -170,7 +187,9 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
           : <>
             <button type="button" className="btn btn-ghost btn-sm" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t('Forgot your password?')}</button>
             {forgot && <p className="small muted" style={{ margin: 0 }}>{t('Ask whoever runs this app: they can send you a link to choose a new one.')}</p>}
-            <p className="small muted" style={{ margin: 0 }}>{t('No account? Ask whoever runs this app for an invitation.')}</p>
+            {openSignup
+              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setErr(null); setPassword(''); setSignup(true) }}>{t('Create account')}</button>
+              : <p className="small muted" style={{ margin: 0 }}>{t('No account? Ask whoever runs this app for an invitation.')}</p>}
           </>}
         {mode === 'login' && demo && (
           <button type="button" className="btn btn-block" disabled={busy} onClick={async () => {
@@ -288,7 +307,7 @@ export default function App() {
           </a>
         ))}
         <div className="sidebar-foot small muted">
-          {me ? <a href={tabHash('settings')} style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>open source</a>
+          {me ? <a href={tabHash('settings')} style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{t('open source')}</a>
         </div>
       </nav>
       <div className={tab === 'coach' ? 'content content-coach' : 'content'}>
@@ -311,7 +330,7 @@ export default function App() {
             {tab === 'activities' && <ActivitiesPage />}
             {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
             {tab === 'progress' && <ProgressPage />}
-            {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={loadMe} />}
+            {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={setMe} />}
           </Fragment>
           {/* Keep the active stream alive across navigation and page refresh triggers. */}
           <CoachPage active={tab === 'coach'} onChange={reload} />

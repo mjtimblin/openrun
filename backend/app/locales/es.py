@@ -88,6 +88,8 @@ ES = {
     "Half marathon": "Medio maratón",
     "Marathon": "Maratón",
     "Race: {name}": "Carrera: {name}",
+    "🏁 Race: {name}": "🏁 Carrera: {name}",
+    "Enter a valid race time (MM:SS or HH:MM:SS).": "Introduce un tiempo válido (MM:SS o HH:MM:SS).",
     "Race day. Start controlled for the first km and run a negative split if you can.": "Día de carrera. Sal controlado los primeros km y negativa si puedes.",
     "Do it on the same day as the quality session, after running (hard days hard, easy days easy).": "Hazla el mismo día que la sesión de calidad, después de correr (días duros duros, suaves suaves).",
     "Strength session": "Sesión de fuerza",

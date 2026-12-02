@@ -407,9 +407,9 @@ function ProfileCard() {
 function CopyBlock({ text }: { text: string }) {
   const [ok, setOk] = useState(false)
   return (
-    <div style={{ position: 'relative' }}>
-      <pre style={{ background: 'var(--surface-2)', borderRadius: 10, padding: 12, fontSize: 12, overflowX: 'auto', margin: '8px 0' }}>{text}</pre>
-      <button className="btn btn-sm" style={{ position: 'absolute', top: 6, right: 6 }} onClick={() => navigator.clipboard?.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500) })}>
+    <div className="copy-block">
+      <pre>{text}</pre>
+      <button className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500) })}>
         {ok ? t('Copied') : t('Copy')}
       </button>
     </div>
@@ -495,7 +495,7 @@ function CoachCard({ admin }: { admin: boolean }) {
           <>
             <p><b>{t('Best in-app quality, pay per use:')}</b></p>
             <CopyBlock text={'export ANTHROPIC_API_KEY=sk-ant-...\nexport OPENRUN_MODEL=claude-haiku-5-5   # cheaper\n./run.sh'} />
-            <p className="muted">{t('Also:')} <code>OPENRUN_PROVIDER=groq|openrouter|openai</code> {t('with its API key.')}</p>
+            <p className="muted">{t('Also:')} <code style={{ overflowWrap: 'anywhere' }}>OPENRUN_PROVIDER=groq|openrouter|openai</code> {t('with its API key.')}</p>
           </>
         )}
       </div>
@@ -714,17 +714,27 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
   )
 }
 
-function AccountCard({ me, onMe }: { me: Me; onMe: () => void }) {
+function AccountCard({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
   const [privacy, setPrivacy] = useState(false)
   const [del, setDel] = useState(false)
   const acc = useApi<{ ai?: { count: number; limit: number | null } }>('/api/account')
   const [name, setName] = useState(me.name)
   const [cur, setCur] = useState('')
   const [pw, setPw] = useState('')
+  const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   const save = async (body: object, ok: string) => {
+    if (saving) return
+    setSaving(true)
     setMsg(null)
-    try { await api.put('/api/account', body); setMsg({ tone: 'ok', text: ok }); setCur(''); setPw(''); onMe() } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
+    try {
+      const updated = await api.put<Me>('/api/account', body)
+      if ('name' in body) setName(updated.name)
+      else { setCur(''); setPw('') }
+      onMe(updated)
+      setMsg({ tone: 'ok', text: ok })
+    } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
+    finally { setSaving(false) }
   }
   return (
     <div className="card stack">
@@ -737,8 +747,8 @@ function AccountCard({ me, onMe }: { me: Me; onMe: () => void }) {
         <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => api.post('/api/auth/logout').then(() => { window.location.hash = ''; window.location.reload() })}>{t('Sign out')}</button>
       ) : (<>
       <div className="row" style={{ alignItems: 'flex-end' }}>
-        <label className="field grow">{t('Name')}<input value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <button className="btn btn-sm" disabled={!name.trim() || name === me.name} onClick={() => save({ name }, t('Name saved'))}>{t('Save')}</button>
+        <label className="field grow">{t('Name')}<input value={name} disabled={saving} onChange={(e) => setName(e.target.value)} /></label>
+        <button className="btn btn-sm" disabled={saving || !name.trim() || name === me.name} onClick={() => save({ name }, t('Name saved'))}>{t('Save')}</button>
       </div>
       <details>
       <summary className="small">{t('Change password')}</summary>
@@ -749,7 +759,7 @@ function AccountCard({ me, onMe }: { me: Me; onMe: () => void }) {
           <label className="field">{t('New password')}<input type="password" autoComplete="new-password" minLength={10} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
         </div>
         <div className="row">
-          <button className="btn btn-sm" disabled={!pw || !cur}>{t('Change password')}</button>
+          <button className="btn btn-sm" disabled={saving || !pw || !cur}>{t('Change password')}</button>
         </div>
       </form>
       </details>
@@ -828,16 +838,16 @@ function UsersCard({ me }: { me: Me }) {
           <ShareLink url={link(i.code)} text={t('I\'m inviting you to OpenRun, the app I use to plan my runs. Open this link to create your account:')} />
         </div>
       ))}
-      <div className="table-wrap">
+      <div className="table-wrap users-table" tabIndex={0} role="region" aria-label={t('Users')}>
         <table className="table">
-          <thead><tr><th>{t('User')}</th><th className="hide-sm">{t('Last seen')}</th><th className="hide-sm">Garmin</th><th className="hide-sm">{t('Activities')}</th><th>{t('AI today / limit')}</th><th /></tr></thead>
+          <thead><tr><th>{t('User')}</th><th>{t('Last seen')}</th><th>Garmin</th><th>{t('Activities')}</th><th>{t('AI today / limit')}</th><th /></tr></thead>
           <tbody>
             {data.users.map((u) => (
               <tr key={u.id}>
                 <td><b>{u.name || u.username}</b><div className="small muted">{u.username}{u.is_admin ? ' · admin' : ''}{u.created_at ? ` · ${t('since {date}', { date: fmtDate(u.created_at.slice(0, 10)) })}` : ''}</div></td>
-                <td className="hide-sm small">{u.is_demo ? '—' : since(u.last_seen_at)}</td>
-                <td className="hide-sm small">{u.is_demo ? '—' : u.garmin ? <span title={t('Last sync')}>{t('sync {when}', { when: since(u.garmin_synced_at) })}</span> : <span className="muted">{t('not connected')}</span>}</td>
-                <td className="hide-sm">{u.activities}</td>
+                <td className="small">{u.is_demo ? '—' : since(u.last_seen_at)}</td>
+                <td className="small">{u.is_demo ? '—' : u.garmin ? <span title={t('Last sync')}>{t('sync {when}', { when: since(u.garmin_synced_at) })}</span> : <span className="muted">{t('not connected')}</span>}</td>
+                <td>{u.activities}</td>
                 <td><AiLimit u={u} def={data.ai_default_limit} onSaved={reload} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}>{u.id !== me.id && !u.is_demo && (
                   <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Password reset link for {user}', { user: u.username })} title={t('Password reset link')} onClick={async () => {
@@ -875,6 +885,8 @@ function UsersCard({ me }: { me: Me }) {
   )
 }
 
+const LANGUAGE_RETURN = 'openrun:language-return'
+
 function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
   const [unitError, setUnitError] = useState<string | null>(null)
   const [theme, setTheme] = useState<'system' | 'light' | 'dark'>(() => {
@@ -885,8 +897,54 @@ function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
     else document.documentElement.setAttribute('data-theme', theme)
     try { if (theme === 'system') localStorage.removeItem('theme'); else localStorage.setItem('theme', theme) } catch { /* private mode */ }
   }, [theme])
+  const language = useRef<HTMLDivElement>(null)
+  const [languageBusy, setLanguageBusy] = useState(false)
+  const [restoreLanguage] = useState(() => {
+    try { return sessionStorage.getItem(LANGUAGE_RETURN) === getLang() } catch { return false }
+  })
+  const [languageNotice, setLanguageNotice] = useState<'ok' | 'bad' | null>(restoreLanguage ? 'ok' : null)
+
+  useEffect(() => {
+    if (!restoreLanguage) return
+    try { sessionStorage.removeItem(LANGUAGE_RETURN) } catch { /* storage unavailable */ }
+    const controls = language.current
+    if (!controls) return
+    const selected = controls.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+    selected?.focus({ preventScroll: true })
+    const restore = () => controls.scrollIntoView({ block: 'center', behavior: 'instant' })
+    restore()
+    // Settings cards above Appearance load independently and can shift its position.
+    // Keep the controls in view while the layout settles, stopping as soon as the user interacts.
+    const observer = new ResizeObserver(restore)
+    observer.observe(controls)
+    observer.observe(document.body)
+    const events = ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const
+    const stop = () => {
+      observer.disconnect()
+      window.clearTimeout(timeout)
+      for (const event of events) window.removeEventListener(event, stop, true)
+    }
+    const timeout = window.setTimeout(stop, 3000)
+    for (const event of events) window.addEventListener(event, stop, { capture: true, passive: true })
+    return stop
+  }, [restoreLanguage])
+
+  const changeLanguage = async (l: Lang) => {
+    if (l === getLang() || languageBusy) return
+    setLanguageNotice(null)
+    setLanguageBusy(true)
+    try {
+      await api.put('/api/account', { lang: l })
+      try { sessionStorage.setItem(LANGUAGE_RETURN, l) } catch { /* storage unavailable */ }
+      setLang(l)
+    } catch {
+      setLanguageNotice('bad')
+      setLanguageBusy(false)
+    }
+  }
+
   return (
-    <div className="card">
+    <div className="card" id="appearance">
       <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance and language')} status={null} />
       <div style={{ marginTop: 12 }}>
         <Segmented label={t('Theme')} value={theme} onChange={setTheme} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} />
@@ -897,9 +955,10 @@ function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
         <p className="small muted">{t('Changing units updates presentation. Existing plans keep their prescribed distances; new plans use the selected units.')}</p>
         {unitError && <Banner tone="bad">{unitError}</Banner>}
       </div>
-      <div style={{ marginTop: 12 }}>
-        <Segmented label={t('Language')} value={getLang()} options={LANGS}
-          onChange={(l: Lang) => { api.put('/api/account', { lang: l }).catch(() => {}).finally(() => setLang(l)) }} />
+      <div ref={language} style={{ marginTop: 12 }}>
+        <Segmented label={t('Language')} value={getLang()} options={LANGS} disabled={languageBusy} onChange={changeLanguage} />
+        {languageNotice === 'ok' && <Banner tone="ok">{t('Language updated.')}</Banner>}
+        {languageNotice === 'bad' && <Banner tone="bad">{t('Could not change the language. Try again.')}</Banner>}
       </div>
     </div>
   )
@@ -912,7 +971,7 @@ function SupportCard() {
       <p className="small text-2" style={{ marginTop: 10 }}>{t('OpenRun is free and open source, made in spare time. If it helps your training, you can buy the developer a coffee: it pays for the time and keeps the project going.')}</p>
       <div className="row">
         <a className="btn btn-primary" href={DONATE_URL} target="_blank" rel="noreferrer"><Icon name="heart" />{t('Buy me a coffee')}</a>
-        <a className="btn btn-ghost" href={REPO_URL} target="_blank" rel="noreferrer"><Icon name="external" />{t('Code, ideas and bugs on GitHub')}</a>
+        <a className="btn btn-ghost btn-wrap" href={REPO_URL} target="_blank" rel="noreferrer"><Icon name="external" />{t('Code, ideas and bugs on GitHub')}</a>
       </div>
     </div>
   )
@@ -922,7 +981,7 @@ function Section({ title }: { title: string }) {
   return <h2 className="micro" style={{ margin: '12px 0 -4px', letterSpacing: '.06em' }}>{title}</h2>
 }
 
-export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; onUnits: (value: UnitSystem) => void; me: Me | null; onMe: () => void }) {
+export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; onUnits: (value: UnitSystem) => void; me: Me | null; onMe: (me: Me) => void }) {
   const net = useApi<Net>('/api/network')
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public

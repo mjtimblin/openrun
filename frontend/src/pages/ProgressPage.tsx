@@ -1,7 +1,8 @@
 import { fmtPace } from '../units'
 import { paceUnit } from '../units'
 import { useEffect, useState } from 'react'
-import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContainer, XAxis, YAxis } from 'recharts'
+import ChartTooltip from '../components/ChartTooltip'
 import { api, daysBetween, DIST_LABEL, fmtDate, garminActivityUrl, iso, useApi, VERDICT } from '../api'
 import { Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
 import { t } from '../i18n'
@@ -40,7 +41,6 @@ function useTokens() {
   }, [])
   return t
 }
-const tip = { contentStyle: { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--text)' } }
 
 function RecordsView() {
   const { data, loading } = useApi<Records>('/api/records')
@@ -152,7 +152,7 @@ function PredictionsView() {
               <CartesianGrid stroke={c.border} vertical={false} />
               <XAxis dataKey="month" stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
               <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} domain={['dataMin - 1', 'dataMax + 1']} />
-              <Tooltip {...tip} />
+              <ChartTooltip />
               <Line dataKey="vdot" name="VDOT" stroke={c.s1} strokeWidth={2} dot={{ r: 4 }} />
             </LineChart>
           </ResponsiveContainer>
@@ -198,7 +198,7 @@ function LoadView() {
               <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} minTickGap={30} />
               <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
               <ReferenceArea y1={-10} y2={5} fill={c.good} fillOpacity={0.08} />
-              <Tooltip {...tip} />
+              <ChartTooltip />
               <Legend />
               <Line dataKey="ctl" name={t('Fitness')} stroke={c.s2} strokeWidth={2} dot={false} />
               <Line dataKey="atl" name={t('Fatigue')} stroke={c.s1} strokeWidth={2} dot={false} />
@@ -227,7 +227,7 @@ function HealthView() {
               <CartesianGrid stroke={c.border} vertical={false} />
               <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} minTickGap={30} />
               <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} domain={['auto', 'auto']} unit=" ms" width={64} />
-              <Tooltip {...tip} />
+              <ChartTooltip />
               {data?.readiness.swc_low && data.readiness.swc_high && <ReferenceArea y1={data.readiness.swc_low} y2={data.readiness.swc_high} fill={c.good} fillOpacity={0.14} />}
               <Line dataKey="hrv_rmssd" name="HRV" stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} connectNulls />
             </LineChart>
@@ -242,7 +242,7 @@ function HealthView() {
               <CartesianGrid stroke={c.border} vertical={false} />
               <XAxis dataKey="date" tickFormatter={(d: string) => d.slice(5)} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} minTickGap={30} />
               <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} domain={['auto', 'auto']} />
-              <Tooltip {...tip} />
+              <ChartTooltip />
               <Legend />
               <Line dataKey="sleep_score" name={t('Sleep (0–100)')} stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} connectNulls />
               <Line dataKey="rest_hr" name={t('Resting HR (bpm)')} stroke={c.s1} strokeWidth={2} dot={{ r: 3 }} connectNulls />

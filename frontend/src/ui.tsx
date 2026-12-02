@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { t } from './i18n'
 
 // Lucide icons (ISC license), inlined as path data.
@@ -57,6 +57,9 @@ export function Icon({ name, size = 20, className, label }: { name: IconName; si
 }
 
 export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string }) {
+  const titleId = useId()
+  const heading = title ?? (labelledBy ? undefined : t('Dialog'))
+  const labelId = labelledBy ?? titleId
   const ref = useRef<HTMLDivElement>(null)
   const opener = useRef(document.activeElement as HTMLElement | null)  // read on first render, before any autoFocus
   const close = useRef(onClose)
@@ -64,41 +67,44 @@ export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactN
   useEffect(() => {
     const prev = opener.current
     const el = ref.current
-    const focusables = () => el?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? []
+    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, summary, [tabindex]') ?? [])
+      .filter((item) => item.tabIndex >= 0 && !item.matches(':disabled') && item.getClientRects().length > 0)
     if (!el?.contains(document.activeElement)) focusables()[0]?.focus()  // keep a child's autoFocus
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close.current()
+      const sheets = document.querySelectorAll('.sheet')
+      if (el !== sheets[sheets.length - 1]) return
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close.current() }
       if (e.key === 'Tab') {
-        const f = Array.from(focusables()).filter((x) => !x.hasAttribute('disabled'))
+        const f = focusables()
         if (!f.length) return
-        if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus() }
+        if (!el?.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus() }
+        else if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus() }
         else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus() }
       }
     }
     document.addEventListener('keydown', onKey)
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; prev?.focus() }
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previousOverflow; prev?.focus({ preventScroll: true }) }
   }, [])
   return (
     <div className="sheet-bg" onClick={onClose}>
-      <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-labelledby={labelledBy} onClick={(e) => e.stopPropagation()}>
+      <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-labelledby={labelId} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
-        {title !== undefined && (
-          <div className="card-head">
-            <h2 id={labelledBy} style={{ minWidth: 0 }}>{title}</h2>
-            <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label={t('Close')}><Icon name="x" /></button>
-          </div>
-        )}
-        {children}
+        <div className="sheet-header card-head">
+          {heading !== undefined && <h2 id={labelId}>{heading}</h2>}
+          <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label={t('Close')}><Icon name="x" /></button>
+        </div>
+        <div className="sheet-body">{children}</div>
       </div>
     </div>
   )
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label, disabled }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
   return (
     <div className="seg" role="group" aria-label={label}>
-      {options.map(([v, l]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}
+      {options.map(([v, l]) => <button key={v} type="button" aria-pressed={v === value} disabled={disabled} onClick={() => onChange(v)}>{l}</button>)}
     </div>
   )
 }
@@ -128,7 +134,7 @@ export function Empty({ icon, title, children }: { icon: IconName; title: string
 }
 
 export function Banner({ tone = 'warn', children }: { tone?: 'warn' | 'info' | 'ok' | 'bad'; children: ReactNode }) {
-  return <div className={`banner ${tone === 'warn' ? '' : tone}`} role="status" aria-live="polite">{children}</div>
+  return <div className={`banner ${tone === 'warn' ? '' : tone}`} role={tone === 'bad' ? 'alert' : 'status'}>{children}</div>
 }
 
 // Minimal, safe markdown: paragraphs, bullet/numbered lists, **bold**, `code`. No HTML injection.

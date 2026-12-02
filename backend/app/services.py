@@ -578,12 +578,22 @@ def training_load(s: Session, days: int = 90) -> dict:
     return {"series": series, "today": series[-1] if series else None}
 
 
+def _present_activity(act: Activity, units: str) -> dict:
+    data = dict(act.data)
+    demo_title = data.pop("_demo_title", None)
+    if act.external_id.startswith("demo:") and demo_title:
+        title = W.present_workout({"title_measurements": demo_title}, units)["title"]
+        data["name"] = title.removeprefix("🏁 ")
+    return data
+
+
 def recent_activities(s: Session, days: int = 28) -> list[dict]:
     cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
     rows = s.exec(select(Activity).where(Activity.date >= cutoff).order_by(Activity.date.desc())).all()
     out = []
+    units = get_settings(s)["unit_system"]
     for r in rows:
-        d = dict(r.data)
+        d = _present_activity(r, units)
         d["id"], d["trimp"] = r.id, round(r.trimp, 1)
         if d.get("analysis"):  # laps stay in /activities/{id}/analysis; keep lists and the coach light
             an = present_analysis(s, d["analysis"])
@@ -595,7 +605,8 @@ def recent_activities(s: Session, days: int = 28) -> list[dict]:
 
 
 def _activity_rows(s: Session) -> list[dict]:
-    return [{**r.data, "id": r.id, "date": r.date, "sport": r.sport} for r in s.exec(select(Activity)).all()]
+    units = get_settings(s)["unit_system"]
+    return [{**_present_activity(r, units), "id": r.id, "date": r.date, "sport": r.sport} for r in s.exec(select(Activity)).all()]
 
 
 def personal_records(s: Session) -> dict:
@@ -898,7 +909,8 @@ def apply_race(s: Session, r: Race) -> dict:
             pw.status, pw.note = "skipped", _("Replaced by {name}", name=r.name)
             s.add(pw)
             touched.append(pw)
-            changes.append(f"{pw.date}: {pw.data.get('title')} → " + _("replaced by the race"))
+            title = W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title")
+            changes.append(f"{pw.date}: {title} → " + _("replaced by the race"))
 
     w = W.race(training_paces(vdot), "", dist, _zone_for(dist))
     w.title = f"🏁 {r.name}" + (" " + _("(C · at training pace)") if r.priority == "C" else "")
@@ -1872,11 +1884,14 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict
         vals = [v for v in st.get(key) or [] if v]
         return round(sum(vals) / len(vals), 1) if vals else None
 
-    return {"activity": {**{k: v for k, v in act.data.items() if k not in ("analysis",)}, "id": act.id, "date": act.date},
+    units = get_settings(s)["unit_system"]
+    activity = _present_activity(act, units)
+    activity.pop("analysis", None)
+    return {"activity": {**activity, "id": act.id, "date": act.date},
             "has_streams": bool(st), "streams": {k: v for k, v in st.items() if k not in ("lat", "lon")},
             "coords": coords, "splits": km_splits(st),
-            "segments": segment_splits(st, MILE_M if get_settings(s)["unit_system"] == "imperial" else 1000),
-            "segment_unit": get_settings(s)["unit_system"],
+            "segments": segment_splits(st, MILE_M if units == "imperial" else 1000),
+            "segment_unit": units,
             "dynamics": {"cadence": mean("cad"), "stride_cm": mean("stride"), "gct_ms": mean("gct"),
                          "vertical_osc_cm": mean("vo"), "power_w": mean("power")}}
 

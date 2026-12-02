@@ -237,6 +237,9 @@ th, td { text-align: left; padding: 0 var(--s3); height: 44px; border-bottom: 1p
 th { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 td.n, th.n { text-align: right; font-feature-settings: "tnum"; }
 .table-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--s2)); }
+.users-table > table { min-width: 560px; }
+.copy-block { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
+.copy-block pre { width: 100%; margin: 0; padding: 12px; border-radius: 10px; background: var(--surface-2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---------- workout pieces ---------- */
 .steps { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -249,7 +252,13 @@ td.n, th.n { text-align: right; font-feature-settings: "tnum"; }
 .profile rect { transition: opacity .12s; }
 .profile-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .profile-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
-.tooltip { position: absolute; pointer-events: none; z-index: 5; background: var(--text); color: var(--surface); padding: 6px 9px; border-radius: 8px; font-size: 12px; white-space: nowrap; transform: translate(-50%, -110%); }
+.floating-tip-layer { position: fixed; inset: 0; z-index: 60; overflow: clip; pointer-events: none; }
+.floating-tip { position: absolute; visibility: hidden; width: max-content; overflow: hidden; overflow-wrap: anywhere; white-space: normal; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-2); font-size: 12px; }
+.floating-tip .recharts-default-tooltip { padding: 0 !important; border: 0 !important; background: transparent !important; white-space: normal !important; }
+.floating-tip .recharts-tooltip-item { padding: 0 !important; }
+.profile-segment { cursor: pointer; }
+.profile-segment[aria-pressed="true"] rect:first-child { fill: var(--surface-3); }
+.profile-segment:focus-visible rect:first-child { stroke: var(--accent-text); vector-effect: non-scaling-stroke; }
 
 .weekstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .daycell {
@@ -293,8 +302,10 @@ td.n, th.n { text-align: right; font-feature-settings: "tnum"; }
 .addrun { height: 36px; border: 1.5px dashed var(--border-strong); border-radius: var(--r-md); background: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
 .addrun:hover { color: var(--accent-text); border-color: var(--accent); }
 .weeklist { padding: 0 var(--s4) var(--s4); }
-@media (max-width: 767px) { .days7 { display: none; } }
-@media (min-width: 768px) { .weeklist { display: none; } }
+.week-calendar { container-type: inline-size; }
+/* Seven 92px day columns, six 8px gaps and both calendar gutters. */
+@container (width < 724px) { .days7 { display: none; } }
+@container (width >= 724px) { .weeklist { display: none; } }
 
 .phasebar { display: flex; height: 28px; border-radius: var(--r-md); overflow: hidden; gap: 2px; position: relative; }
 .phasebar > div { display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -311,14 +322,20 @@ td.n, th.n { text-align: right; font-feature-settings: "tnum"; }
 /* ---------- sheet / modal ---------- */
 .sheet-bg { position: fixed; inset: 0; z-index: 50; background: rgba(8, 10, 14, .5); display: grid; place-items: center; padding: var(--s4); }
 .sheet {
-  width: min(640px, 100%); max-height: 88dvh; overflow-y: auto; background: var(--surface); border-radius: var(--r-xl);
-  box-shadow: var(--shadow-2); padding: var(--s6); position: relative;
+  width: min(640px, 100%); max-height: 88dvh; min-width: 0; overflow: hidden;
+  display: flex; flex-direction: column; background: var(--surface); border-radius: var(--r-xl);
+  box-shadow: var(--shadow-2); position: relative; --sheet-gutter: var(--s6);
 }
+.sheet > .sheet-header { margin: 0; padding: var(--sheet-gutter) var(--sheet-gutter) var(--s3); flex: none; flex-wrap: nowrap; }
+.sheet-header h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.sheet-header .btn { flex: none; margin-inline-start: auto; }
+.sheet-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--sheet-gutter) var(--s6); }
 .sheet-handle { display: none; }
 @media (max-width: 600px) {
   .sheet-bg { place-items: end stretch; padding: 0; }
-  .sheet { width: 100%; max-height: 92dvh; border-radius: 22px 22px 0 0; padding: var(--s4) var(--s4) calc(var(--s6) + env(safe-area-inset-bottom)); }
-  .sheet-handle { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--border-strong); margin: 0 auto var(--s3); }
+  .sheet { width: 100%; max-height: 92dvh; border-radius: 22px 22px 0 0; --sheet-gutter: var(--s4); }
+  .sheet-handle { display: block; flex: none; width: 40px; height: 5px; border-radius: 3px; background: var(--border-strong); margin: var(--s3) auto 0; }
+  .sheet-body { padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom)); }
 }
 
 /* ---------- misc ---------- */

@@ -49,6 +49,14 @@ export function WorkoutMeta({ w }: { w: Workout }) {
 }
 
 type Alt = Pick<Workout, 'type' | 'title' | 'description' | 'intensity' | 'distance_km' | 'duration_min' | 'steps'> & { key: string; same_stimulus: boolean }
+type Notice = { tone: 'ok' | 'bad' | 'info'; text: string }
+type WorkoutUpdate = Workout & { watch?: { ok: number; failed: number }; warnings: string[] }
+
+function updateNotice(text: string, update: WorkoutUpdate, watchSuccess: string): Notice {
+  const watch = update.watch?.failed ? t('Could not update the watch (reconnect Garmin in Settings)') : update.watch?.ok ? watchSuccess : ''
+  return { tone: update.watch?.failed ? 'bad' : update.warnings.length ? 'info' : 'ok',
+    text: [text, watch, ...update.warnings].filter(Boolean).join(' · ') }
+}
 
 /** Other sessions that can take this one's place: same stimulus first, an easier option last. */
 function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: Alt) => void }) {
@@ -78,7 +86,7 @@ function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: 
 export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Workout; onClose: () => void; onChange: () => void }) {
   const [w, setW] = useState(initial)
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
+  const [msg, setMsg] = useState<Notice | null>(null)
   const [newDate, setNewDate] = useState(w.date)
   const [confirmDel, setConfirmDel] = useState(false)
   const [swapping, setSwapping] = useState(false)
@@ -87,12 +95,18 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
   const open = w.status !== 'done'
   const canSwap = open && w.sport === 'running' && !w.race_id && w.type !== 'race' && w.type !== 'shakeout'
 
-  const act = async (fn: () => Promise<unknown>, ok: string, close = false) => {
+  const applyWorkout = (workout: Workout) => {
+    setW(workout)
+    setNewDate(workout.date)
+    setHl(null)
+  }
+  const act = async <T extends Workout | void,>(fn: () => Promise<T>, success: string | ((workout: T) => Notice), close = false) => {
     setBusy(true)
     setMsg(null)
     try {
-      await fn()
-      setMsg({ tone: 'ok', text: ok })
+      const workout = await fn()
+      if (workout) applyWorkout(workout)
+      setMsg(typeof success === 'string' ? { tone: 'ok', text: success } : success(workout))
       onChange()
       if (close) onClose()
     } catch (e) {
@@ -102,20 +116,10 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
     }
   }
   const swap = async (a: Alt) => {
-    setBusy(true)
-    setMsg(null)
-    try {
-      const r = await api.post<Workout & { warnings: string[]; watch: { ok: number; failed: number } }>(`/api/workouts/${w.id}/swap`, { key: a.key })
-      setW(r)
+    await act(() => api.post<WorkoutUpdate>(`/api/workouts/${w.id}/swap`, { key: a.key }), (r) => {
       setSwapping(false)
-      setMsg({ tone: r.watch.failed ? 'bad' : r.warnings.length ? 'info' : 'ok',
-        text: [t('Changed to “{title}”', { title: r.title }), r.watch.failed ? t('Could not update the watch (reconnect Garmin in Settings)') : r.watch.ok ? t('Watch updated') : '', ...r.warnings].filter(Boolean).join(' · ') })
-      onChange()
-    } catch (e) {
-      setMsg({ tone: 'bad', text: (e as Error).message })
-    } finally {
-      setBusy(false)
-    }
+      return updateNotice(t('Changed to “{title}”', { title: r.title }), r, t('Watch updated'))
+    })
   }
 
   return (
@@ -157,22 +161,23 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
               </button>
             )}
             {w.sport === 'strength' && (
-              <button className={`btn ${w.status === 'done' ? '' : 'btn-primary'}`} disabled={busy} onClick={() => act(() => api.post(`/api/workouts/${w.id}/done`), w.status === 'done' ? t('Unmarked') : t('Session done!'))}>
+              <button className={`btn ${w.status === 'done' ? '' : 'btn-primary'}`} disabled={busy} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/done`), (r) => ({ tone: 'ok', text: r.status === 'done' ? t('Session done!') : t('Unmarked') }))}>
                 <Icon name="check" />{w.status === 'done' ? t('Unmark') : t('Mark as done')}
               </button>
             )}
             {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('Change workout')}</button>}
-            <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post(`/api/workouts/${w.id}/skip`), t('Marked as skipped'))}>
+            <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('Marked as skipped'))}>
               <Icon name="skip" />{t('Skip')}
             </button>
           </div>
           {open && (
             <div className="moverow">
               <label className="field">{t('Move to another day')}
-                <input type="date" value={newDate} min={iso(new Date())} onChange={(e) => setNewDate(e.target.value)} />
+                <input type="date" value={newDate} min={iso(new Date())} disabled={busy} onChange={(e) => setNewDate(e.target.value)} />
               </label>
               <button className="btn" disabled={busy || !newDate || newDate === w.date}
-                onClick={() => act(() => api.post(`/api/workouts/${w.id}/move`, { date: newDate }), t('Moved') + (w.garmin_workout_id ? ` ${t('(and rescheduled on Garmin)')}` : ''))}>
+                 onClick={() => act(() => api.post<WorkoutUpdate>(`/api/workouts/${w.id}/move`, { date: newDate }),
+                   (r) => updateNotice(t('Moved'), r, t('(and rescheduled on Garmin)')))}>
                 <Icon name="move" />{t('Move')}
               </button>
             </div>
@@ -182,7 +187,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
               <button className="btn btn-danger" disabled={busy} onClick={() => setConfirmDel(true)}><Icon name="trash" />{t('Delete')}</button>
             ) : (
               <>
-                <button className="btn btn-danger" disabled={busy} onClick={() => act(() => api.del(`/api/workouts/${w.id}`), t('Deleted'), true)}>{t('Yes, delete')}</button>
+                <button className="btn btn-danger" disabled={busy} onClick={() => act(async () => { await api.del(`/api/workouts/${w.id}`) }, t('Deleted'), true)}>{t('Yes, delete')}</button>
                 <button className="btn" onClick={() => setConfirmDel(false)}>{t('Cancel')}</button>
               </>
             )}
