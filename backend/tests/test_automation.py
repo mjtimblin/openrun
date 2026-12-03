@@ -411,11 +411,17 @@ def test_today_message(monkeypatch):
     with Session(engine) as s:
         for pw in s.exec(__import__("sqlmodel").select(PlannedWorkout).where(PlannedWorkout.date == today)).all():
             s.delete(pw)
-        s.add(PlannedWorkout(date=today, data={"title": "Series 6×800", "sport": "running", "distance_km": 9}))
-        s.add(PlannedWorkout(date=today, data={"title": "Fuerza general", "sport": "strength"}))
+        run = PlannedWorkout(date=today, data={"title": "Series 6×800", "sport": "running", "distance_km": 9})
+        strength = PlannedWorkout(date=today, data={"title": "Fuerza general", "sport": "strength"})
+        s.add(run)
+        s.add(strength)
         s.commit()
         title, body = S.today_message(s)
         assert title == "Today: Series 6×800" and "9 km" in body and "heat" not in body and "Fuerza general" in body
+        # Leave no workouts dated today behind: other test modules use the same database.
+        s.delete(run)
+        s.delete(strength)
+        s.commit()
 
 
 def test_reset_link_export_and_self_delete(monkeypatch):
