@@ -133,7 +133,7 @@ TOOLS: list[dict[str, Any]] = [
      "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}, "mode": {"type": "string", "enum": ["conservative", "realistic", "ambitious"]}}, "required": ["id"]}},
     {"name": "search_race_calendar", "description": "Searches upcoming races in the Orycron Sport calendar (Salamanca area, Spain). With external_id returns the details (place, time, distances).",
      "input_schema": {"type": "object", "properties": {"query": {"type": "string"}, "external_id": {"type": "string"}}}},
-    {"name": "add_race", "description": "Enters a race and fits it into the plan: B = 3-day mini-taper + recovery; C = as a quality session; A = goal (suggests regenerating the plan). Ask the athlete to confirm first.",
+    {"name": "add_race", "description": "Saves a race. If it falls within the active training plan, fits it into the schedule: B = 3-day mini-taper + recovery; C = as a quality session. A = goal (may suggest generating a plan). Ask the athlete to confirm first.",
      "input_schema": {"type": "object", "properties": {
          "name": {"type": "string"}, "date": {"type": "string", "description": "YYYY-MM-DD"},
          "distance_m": {"type": "number"}, "priority": {"type": "string", "enum": ["A", "B", "C"]},

@@ -130,10 +130,13 @@ def plan_overview(s: Session) -> dict | None:
     if not plan:
         return None
     pws = s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id == plan.id).order_by(PlannedWorkout.date)).all()
+    meta = {w["index"]: w for w in plan.summary.get("weeks", [])}
     weeks: dict[int, list] = defaultdict(list)
     for pw in pws:
+        # Older race entries could create a workout beyond the generated plan.
+        if pw.data.get("race_id") and pw.week not in meta:
+            continue
         weeks[pw.week].append(workout_dict(pw, get_settings(s)["unit_system"]))
-    meta = {w["index"]: w for w in plan.summary.get("weeks", [])}
     start = dt.date.fromisoformat(plan.summary["start_date"])
     acts = s.exec(select(Activity).where(Activity.sport == "running", Activity.date >= start.isoformat())).all()
 
@@ -1015,7 +1018,7 @@ def _resync_garmin(s: Session, pws: list[PlannedWorkout]) -> None:
 
 
 def apply_race(s: Session, r: Race) -> dict:
-    """Fit a race into the active plan.
+    """Fit a race into the active plan if it falls within a generated week.
 
     B (tune-up): mini-taper — quality sessions in the 3 days before become easy + strides, the day
     before is a shake-out; afterwards ~1 easy day per 3 km raced without quality (Daniels), capped at 7.
@@ -1023,9 +1026,16 @@ def apply_race(s: Session, r: Race) -> dict:
     A (goal race): the plan should be generated around it (race_date) — return a suggestion.
     The race replaces whatever was planned that day (Mujika & Padilla 2003; Bosquet 2007 for taper logic).
     """
+    plan = active_plan(s)
+    suggestion = None
+    if r.priority == "A" and (not plan or plan.summary.get("race_date") != r.date):
+        suggestion = _("It's your goal race: generate a plan with this race date to periodise and taper towards it.")
+    week = _week_of(s, plan, r.date)
+    if plan is None or not any(w["index"] == week for w in plan.summary.get("weeks", [])):
+        return {"changes": [], "suggestion": suggestion}
+
     a = get_athlete(s)
     vdot = a.vdot or 40.0
-    plan = active_plan(s)
     changes: list[str] = []
     touched: list[PlannedWorkout] = []
     note = _("Adjusted for race: {name}", name=r.name)
@@ -1046,7 +1056,7 @@ def apply_race(s: Session, r: Race) -> dict:
     if r.priority == "C":
         w.intensity = "moderate"
         w.description = _("Training race: controlled effort (threshold to 10K pace), without emptying the tank. It counts as a quality session.")
-    pw = PlannedWorkout(plan_id=plan.id if plan else None, date=r.date, week=_week_of(s, plan, r.date),
+    pw = PlannedWorkout(plan_id=plan.id, date=r.date, week=week,
                         data={**w.to_dict(), "race_id": r.id, "phase": "race"})
     s.add(pw)
 
@@ -1072,9 +1082,6 @@ def apply_race(s: Session, r: Race) -> dict:
                 changes.append(f"{day}: " + (_("recovery run") if i == 1 else _("quality → easy")) + " " + _("(post-race recovery)"))
     s.commit()
     _resync_garmin(s, touched)
-    suggestion = None
-    if r.priority == "A" and (not plan or plan.summary.get("race_date") != r.date):
-        suggestion = _("It's your goal race: generate a plan with this race date to periodise and taper towards it.")
     return {"changes": changes, "recovery_days": rec_days, "suggestion": suggestion}
 
 
@@ -1109,8 +1116,8 @@ def add_race(s: Session, name: str, date: str, distance_m: float | None = None, 
              **{k: v for k, v in extra.items() if k in Race.model_fields and v is not None})
     s.add(r)
     s.commit()
-    s.refresh(r)
     applied = apply_race(s, r) if dt.date.fromisoformat(date) >= dt.date.today() else {"changes": []}
+    s.refresh(r)
     return {**race_dict(r), **applied}
 
 
@@ -1125,6 +1132,7 @@ def update_race(s: Session, race_id: int, **fields) -> dict:
     s.add(r)
     s.commit()
     applied = apply_race(s, r) if dt.date.fromisoformat(r.date) >= dt.date.today() else {"changes": []}
+    s.refresh(r)
     return {**race_dict(r), **applied}
 
 

@@ -126,7 +126,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
           {err && <Banner tone="bad">{err}</Banner>}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
             <button className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button>
-            <button className="btn btn-primary" disabled={busy || !form.name || !form.date} onClick={save}><Icon name="flag" />{t('Add to plan')}</button>
+            <button className="btn btn-primary" disabled={busy || !form.name || !form.date} onClick={save}><Icon name="flag" />{t('Add race')}</button>
           </div>
         </div>
       )}
@@ -222,7 +222,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
   return (
     <div className="stack">
       <div className="row spread">
-        <p className="text-2" style={{ margin: 0, maxWidth: 560 }}>{t('Add the races in your build-up. OpenRun adjusts the plan around each one according to its priority.')}</p>
+        <p className="text-2" style={{ margin: 0, maxWidth: 560 }}>{t('Save upcoming races here, even for next season. Only races within your active plan’s dates adjust your workouts.')}</p>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="search" />{t('Find a race')}</button>
       </div>
       {last && (

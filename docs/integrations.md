@@ -64,3 +64,5 @@ Zepp has no public API; the strap broadcasts the standard Bluetooth heart-rate p
 ## Race calendar
 
 The coach and the Races page can search [Orycron Sport](https://www.orycronsport.com)'s calendar (races around Salamanca, Spain). It has no API: the public listing and event pages are read and cached for 12 h. Races can always be added by hand. Calendars for other regions are a welcome contribution: see `backend/app/integrations/orycron.py` for the shape a provider needs.
+
+You can save upcoming races for a future season on the Races page. A race only changes your training schedule if its date falls within the active plan.

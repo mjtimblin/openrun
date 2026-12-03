@@ -2,16 +2,27 @@ import datetime as dt
 import os
 import tempfile
 
+import pytest
+
 os.environ.setdefault("OPENRUN_DB", os.path.join(tempfile.mkdtemp(), "rr.db"))
 
-from sqlmodel import Session  # noqa: E402
+from sqlmodel import Session, SQLModel, create_engine  # noqa: E402
 
 from app import services as S  # noqa: E402
-from app.db import engine, init_db  # noqa: E402
+from app.db import PlannedWorkout, engine, init_db  # noqa: E402
 from app.integrations import orycron  # noqa: E402
 from app.training import records as R  # noqa: E402
 
 TODAY = dt.date(2026, 10, 27)
+
+
+@pytest.fixture
+def session():
+    db = create_engine("sqlite://")
+    SQLModel.metadata.create_all(db)
+    with Session(db) as s:
+        yield s
+    db.dispose()
 
 
 def act(date, dist, dur, splits=None, sport="running"):
@@ -63,6 +74,47 @@ def test_b_race_mini_taper_and_restore():
         S.delete_race(s, r["id"])
         after = {w["id"]: (w["title"], w["status"]) for w in S.list_workouts(s, "2027-02-08", "2027-02-28")}
         assert after == before
+
+
+def test_races_outside_the_active_plan_are_saved_without_workouts(session):
+    today = dt.date.today()
+    start = today + dt.timedelta(days=14 - today.weekday())
+    end = start + dt.timedelta(weeks=8) - dt.timedelta(days=1)
+    later = (end + dt.timedelta(weeks=20)).isoformat()
+
+    goal = S.add_race(session, "Next season goal", later, 21097.5, "A")
+    assert goal["suggestion"]
+    assert S.list_workouts(session, later, later) == []
+
+    plan = S.create_plan(session, {"goal": "base", "start_date": start.isoformat(), "weeks": 8})
+    assert len(plan["weeks"]) == 8
+    for day in (start - dt.timedelta(days=1), end + dt.timedelta(days=1)):
+        race = S.add_race(session, "Outside plan", day.isoformat(), 10000, "B")
+        assert race["changes"] == []
+        assert S.list_workouts(session, day.isoformat(), day.isoformat()) == []
+    race = S.add_race(session, "Next season tune-up", later, 10000, "B")
+    assert S.plan_overview(session) == plan
+    assert S.list_workouts(session, later, later) == []
+    assert {r["id"] for r in S.list_races(session)} >= {goal["id"], race["id"]}
+
+    race = S.update_race(session, race["id"], date=end.isoformat())
+    assert any(w.get("race_id") == race["id"] for w in S.plan_overview(session)["weeks"][-1]["workouts"])
+    race = S.update_race(session, race["id"], date=later)
+    assert race["changes"] == []
+    assert S.plan_overview(session) == plan
+    assert S.list_workouts(session, later, later) == []
+
+
+def test_legacy_race_workout_does_not_extend_the_plan(session):
+    start = dt.date.today() + dt.timedelta(weeks=2)
+    plan = S.create_plan(session, {"goal": "base", "start_date": start.isoformat(), "weeks": 8})
+    later = (start + dt.timedelta(weeks=27)).isoformat()
+    race = S.add_race(session, "Legacy race", later)
+    session.add(PlannedWorkout(plan_id=plan["id"], week=28, date=later, data={"race_id": race["id"], "type": "race"}))
+    session.commit()
+
+    assert S.plan_overview(session) == plan
+    assert [r["id"] for r in S.list_races(session)] == [race["id"]]
 
 
 def test_orycron_parsers():
