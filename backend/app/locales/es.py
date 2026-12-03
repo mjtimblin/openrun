@@ -397,7 +397,7 @@ ES = {
     '{reps}×400 m with 200 m float': '{reps}×400 m con 200 m flotando',
     'Garmin is limiting requests. Wait a few minutes before retrying. Your saved session has been kept.': 'Garmin está limitando las solicitudes. Espera unos minutos antes de reintentarlo. Se ha conservado tu sesión guardada.',
     'Garmin rejected the login or saved session. Reconnect with your Garmin credentials; check your email and password or MFA code.': 'Garmin ha rechazado el inicio de sesión o la sesión guardada. Vuelve a conectar con tus credenciales de Garmin; comprueba el correo y la contraseña o el código de verificación.',
-    'Could not identify the connected Garmin account': 'No se pudo identificar la cuenta de Garmin conectada',
+    'Invalid Garmin workout scheduled date': 'La fecha programada del entrenamiento de Garmin no es válida',
     'Garmin did not return a workout ID': 'Garmin no devolvió un identificador de entrenamiento',
     'Garmin is temporarily unavailable. Check your network and try again. If this persists, check that the saved session is readable or reconnect.': 'Garmin no está disponible temporalmente. Comprueba la red e inténtalo de nuevo. Si persiste, comprueba que la sesión guardada se pueda leer o vuelve a conectar.',
     'Could not save the Garmin session. Check that the data directory is writable by the container user and has free space.': 'No se ha podido guardar la sesión de Garmin. Comprueba que el usuario del contenedor tenga permiso de escritura en el directorio de datos y que haya espacio libre.',

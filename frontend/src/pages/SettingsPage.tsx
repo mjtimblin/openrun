@@ -559,7 +559,21 @@ function summarize(step: { step: string; ok: boolean; result?: unknown; error?: 
   if (!step.ok) return `error: ${step.error}`
   const r = step.result as Record<string, unknown> | unknown[] | null
   if (Array.isArray(r)) return r.length ? t('{n} changes', { n: r.length }) : t('no changes')
-  if (r && typeof r === 'object') return Object.entries(r).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length)).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') || 'ok'
+  if (r && typeof r === 'object') {
+    const { workout_cleanup, ...rest } = r
+    const summary = Object.entries(rest).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length))
+      .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+    if (workout_cleanup && typeof workout_cleanup === 'object') {
+      const cleanup = workout_cleanup as { removed: number; failed: number; unverified: number; stopped?: string }
+      summary.push(t('Garmin workouts removed: {n}', { n: cleanup.removed }))
+      if (cleanup.failed) summary.push(t('Cleanup failures: {n}', { n: cleanup.failed }))
+      if (cleanup.unverified) summary.push(t('Workout ownership unverified: {n}', { n: cleanup.unverified }))
+      if (cleanup.stopped === 'rate_limit') summary.push(t('Cleanup paused: Garmin rate limit'))
+      if (cleanup.stopped === 'reconnect_required') summary.push(t('Cleanup paused: reconnect Garmin'))
+      if (cleanup.stopped === 'unverified_account') summary.push(t('Cleanup paused: Garmin account could not be verified'))
+    }
+    return summary.join(' · ') || 'ok'
+  }
   return 'ok'
 }
 

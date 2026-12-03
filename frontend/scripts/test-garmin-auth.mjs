@@ -12,8 +12,9 @@ const source = await readFile(new URL('../src/pages/SettingsPage.tsx', import.me
 const file = ts.createSourceFile('SettingsPage.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
 const card = file.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'GarminCard')
 const retention = file.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'GarminWorkoutRetention')
-assert.ok(card && retention)
-const { outputText } = ts.transpileModule(`${card.getText(file)}\nexport ${retention.getText(file)}`, {
+const summarize = file.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'summarize')
+assert.ok(card && retention && summarize)
+const { outputText } = ts.transpileModule(`${card.getText(file)}\nexport ${retention.getText(file)}\nexport ${summarize.getText(file)}`, {
   compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS },
 })
 
@@ -22,7 +23,7 @@ function harness(api, component = 'GarminCard', props = {}) {
   const effects = []
   let index = 0
   const context = vm.createContext({
-    React, api, t: (text) => text, exports: {},
+    React, api, t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (key, name) => vars[name] ?? key), exports: {},
     useState(initial) {
       const slot = index++
       if (!(slot in states)) states[slot] = initial
@@ -60,8 +61,25 @@ function harness(api, component = 'GarminCard', props = {}) {
     async mount() { render(); effects.splice(0).forEach((effect) => effect()); await setImmediate() },
     html: () => renderToStaticMarkup(render()),
     find,
+    summarize: context.exports.summarize,
   }
 }
+
+test('daily log summarizes Garmin cleanup without exposing the raw payload', () => {
+  const text = harness({}).summarize({ step: 'sync', ok: true, result: {
+    activities: 1,
+    workout_cleanup: {
+      removed: 2, failed: 1, unverified: 3, stopped: 'rate_limit',
+      failures: [{ garmin_workout_id: '123', error: 'Rate limit' }],
+    },
+  } })
+  assert.match(text, /activities: 1/)
+  assert.match(text, /Garmin workouts removed: 2/)
+  assert.match(text, /Cleanup failures: 1/)
+  assert.match(text, /Workout ownership unverified: 3/)
+  assert.match(text, /Cleanup paused: Garmin rate limit/)
+  assert.doesNotMatch(text, /workout_cleanup|garmin_workout_id|\{/)
+})
 
 test('Garmin settings display and save positive whole retention days', async () => {
   const requests = []

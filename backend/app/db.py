@@ -4,10 +4,10 @@ import os
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Column, UniqueConstraint, event, false, func, insert
+from sqlalchemy import Column, UniqueConstraint, delete, event, false, func, insert, update
 from sqlalchemy import select as sql_select
 from sqlalchemy.types import JSON
-from sqlmodel import Field, Session, SQLModel, create_engine, select
+from sqlmodel import Field, Session, SQLModel, create_engine
 
 from .tenancy import tenant
 
@@ -112,7 +112,9 @@ class GarminWorkoutUpload(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     user_id: int | None = Field(default=None, index=True)
     remote_id: str
-    account_id: str | None = None  # legacy IDs must prove ownership before deletion
+    account_id: str | None = None  # unknown ownership must be verified before deletion
+    last_unverified_account: str | None = None
+    retry_ownership_on: str | None = None
     planned_workout_id: int = Field(index=True)
     scheduled_date: str | None = None
     pending_delete: bool = False  # incomplete upload, replacement or explicit removal
@@ -271,6 +273,9 @@ def _backfill_garmin_uploads() -> None:
     ).group_by(pw.c.user_id, pw.c.garmin_workout_id)
     rows = sql_select(pw.c.user_id, pw.c.garmin_workout_id, pw.c.id, pw.c.date, false(), false()).where(pw.c.id.in_(missing))
     with engine.begin() as conn:
+        # Old uploads could store str(None) when Garmin omitted the workout ID.
+        conn.execute(update(pw).where(~pw.c.garmin_workout_id.regexp_match(r"^[1-9][0-9]*$")).values(garmin_workout_id=None))
+        conn.execute(delete(upload).where(~upload.c.remote_id.regexp_match(r"^[1-9][0-9]*$")))
         conn.execute(insert(upload).from_select(
             ["user_id", "remote_id", "planned_workout_id", "scheduled_date", "pending_delete", "detached"], rows,
         ))

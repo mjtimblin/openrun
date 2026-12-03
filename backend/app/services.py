@@ -11,12 +11,12 @@ import os
 from collections import defaultdict
 
 from sqlalchemy import update
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from . import i18n
 from .db import Activity, Athlete, GarminWorkoutUpload, Meta, Plan, PlannedWorkout, Race, Wellness, engine
 from .i18n import N_, _, language_name
-from .integrations.garmin import GARMIN_FORMAT, GarminError, auth_error_message, cleanup_stop_reason, garmin, note_error
+from .integrations.garmin import GARMIN_FORMAT, auth_error_message, cleanup_stop_reason, garmin, note_error
 from .tenancy import current_user_id
 from .training import adapt, load
 from .training import records as R
@@ -267,31 +267,36 @@ def delete_workout(s: Session, workout_id: int) -> None:
 def move_workout(s: Session, workout_id: int, new_date: str, swap: bool = False) -> dict:
     """Move a session to another day. With `swap`, sessions already planned that day take the
     moved one's place (drag & drop in the plan). Warns when two hard days end up back to back."""
-    pw = s.get(PlannedWorkout, workout_id)
-    if not pw:
-        raise ValueError(_("workout does not exist"))
-    if pw.status == "done":
-        raise ValueError(_("That workout is already done"))
-    dt.date.fromisoformat(new_date)
-    if new_date < dt.date.today().isoformat():
-        raise ValueError(_("Can't move it to a past day"))
-    old_date = pw.date
-    if old_date == new_date:
-        return {**workout_dict(pw, get_settings(s)["unit_system"]), "moved": [], "warnings": []}
-    others = [x for x in s.exec(select(PlannedWorkout).where(PlannedWorkout.date == new_date,
-                                                             PlannedWorkout.status.in_(["planned", "modified"]))).all()
-              if x.id != pw.id] if swap else []
-    changed = [pw]
-    for x in [pw] + others:
-        d = new_date if x is pw else old_date
-        x.date = d
-        x.data = {**x.data, "date": d}
-        s.add(x)
-        if x is not pw:
-            changed.append(x)
-    s.commit()
-    on_watch = [x.id for x in changed if x.garmin_workout_id]
-    pushed = push_to_garmin(s, on_watch) if on_watch else []  # re-schedule on the watch (push deletes the old copy)
+    # Remember copies visible when the move starts, even if a running sweep removes them
+    # before we acquire the lock. Re-read the rows before making any changes.
+    watch_copies = select(PlannedWorkout.id).where(col(PlannedWorkout.garmin_workout_id).is_not(None))
+    at_destination = (col(PlannedWorkout.date) == new_date,
+                      col(PlannedWorkout.status).in_(["planned", "modified"]),
+                      col(PlannedWorkout.id) != workout_id)
+    already_sent = set(s.exec(watch_copies.where(col(PlannedWorkout.id) == workout_id)).all())
+    if swap:
+        already_sent.update(s.exec(watch_copies.where(*at_destination)).all())
+    with garmin.workout_lock:
+        pw = s.get(PlannedWorkout, workout_id, populate_existing=True)
+        if not pw:
+            raise ValueError(_("workout does not exist"))
+        if pw.status == "done":
+            raise ValueError(_("That workout is already done"))
+        dt.date.fromisoformat(new_date)
+        if new_date < dt.date.today().isoformat():
+            raise ValueError(_("Can't move it to a past day"))
+        old_date = pw.date
+        if old_date == new_date:
+            return {**workout_dict(pw, get_settings(s)["unit_system"]), "moved": [], "warnings": []}
+        others = s.exec(select(PlannedWorkout).where(*at_destination).execution_options(populate_existing=True)).all() if swap else []
+        changed = [pw, *others]
+        on_watch = [x.id for x in changed if x.id is not None and (x.garmin_workout_id or x.id in already_sent)]
+        for x in changed:
+            d = new_date if x is pw else old_date
+            x.date = d
+            x.data = {**x.data, "date": d}
+        s.commit()
+        pushed = push_to_garmin(s, on_watch) if on_watch else []
     return {**workout_dict(pw, get_settings(s)["unit_system"]), "moved": [{"id": x.id, "date": x.date, "title": W.present_workout(x.data, get_settings(s)["unit_system"]).get("title")} for x in changed],
             "warnings": _hard_day_warnings(s, {old_date, new_date}),
             "watch": {"ok": sum(1 for r in pushed if r.get("ok")), "failed": sum(1 for r in pushed if not r.get("ok"))}}
@@ -371,24 +376,34 @@ def _detach_garmin_uploads(s: Session, workout_id: int) -> None:
 
 
 def _queue_garmin_removal(s: Session, pw: PlannedWorkout) -> GarminWorkoutUpload | None:
-    if not pw.garmin_workout_id:
+    if pw.id is None or not pw.garmin_workout_id:
         return None
     upload = s.exec(select(GarminWorkoutUpload).where(
-        GarminWorkoutUpload.planned_workout_id == pw.id,
         GarminWorkoutUpload.remote_id == pw.garmin_workout_id,
-        GarminWorkoutUpload.detached == False,  # noqa: E712
     )).first()
-    if upload:
-        upload.pending_delete = True
+    if upload is None:
+        upload = GarminWorkoutUpload(remote_id=pw.garmin_workout_id, planned_workout_id=pw.id, scheduled_date=pw.date)
+        s.add(upload)
+    elif upload.detached or upload.planned_workout_id != pw.id:
+        return None
+    upload.pending_delete = True
     return upload
 
 
-def _remove_garmin_upload(s: Session, upload: GarminWorkoutUpload, account_id: str) -> bool:
+def _remove_garmin_upload(s: Session, upload: GarminWorkoutUpload, account_id: str, today: dt.date) -> bool:
     if upload.account_id is None:
+        if (upload.last_unverified_account == account_id and upload.retry_ownership_on
+                and today.isoformat() < upload.retry_ownership_on):
+            return False
         if not garmin.owns_workout(upload.remote_id, account_id):
+            upload.last_unverified_account = account_id
+            upload.retry_ownership_on = (today + dt.timedelta(days=7)).isoformat()
+            s.commit()
             return False
         # Persist verified ownership even if the following delete fails or its response is lost.
         upload.account_id = account_id
+        upload.last_unverified_account = None
+        upload.retry_ownership_on = None
         s.commit()
     elif upload.account_id != account_id:
         return False
@@ -411,7 +426,7 @@ def _try_garmin_removal(s: Session, upload: GarminWorkoutUpload | None) -> None:
     try:
         account_id = garmin.workout_account_id()
         if account_id:
-            _remove_garmin_upload(s, upload, account_id)
+            _remove_garmin_upload(s, upload, account_id, dt.date.today())
     except Exception as e:  # noqa: BLE001 - the queued removal will be retried after sync
         note_error(e)
         s.rollback()
@@ -426,19 +441,27 @@ def _cleanup_garmin_workouts(s: Session, today: dt.date) -> dict:
     for upload in s.exec(select(GarminWorkoutUpload).order_by(GarminWorkoutUpload.id)).all():
         if account_id and upload.account_id not in (None, account_id):
             continue
-        pw = None if upload.detached else s.get(PlannedWorkout, upload.planned_workout_id, populate_existing=True)
-        expired = upload.scheduled_date and (today - dt.date.fromisoformat(upload.scheduled_date)).days >= retention
-        if not (upload.pending_delete or expired or (pw and pw.status == "done")):
-            continue
         remote_id = upload.remote_id
         try:
+            pw = None if upload.detached else s.get(PlannedWorkout, upload.planned_workout_id, populate_existing=True)
+            if not (upload.pending_delete or (pw and pw.status == "done")):
+                if not upload.scheduled_date:
+                    continue
+                try:
+                    scheduled = dt.date.fromisoformat(upload.scheduled_date)
+                except ValueError:
+                    result["failed"] += 1
+                    result["failures"].append({"garmin_workout_id": remote_id, "error": _("Invalid Garmin workout scheduled date")})
+                    continue
+                if (today - scheduled).days < retention:
+                    continue
             account_id = account_id or garmin.workout_account_id()
             if account_id is None:
                 result["stopped"] = "unverified_account"
                 break
             if upload.account_id not in (None, account_id):
                 continue
-            if _remove_garmin_upload(s, upload, account_id):
+            if _remove_garmin_upload(s, upload, account_id, today):
                 result["removed"] += 1
             else:
                 result["unverified"] += 1
@@ -463,8 +486,6 @@ def push_to_garmin(s: Session, workout_ids: list[int]) -> list[dict]:
                 continue
             try:
                 account_id = garmin.workout_account_id()
-                if account_id is None:
-                    raise GarminError(_("Could not identify the connected Garmin account"))
                 date = pw.date
                 remote_id = garmin.upload_workout({**pw.data, "date": date, "unit_system": get_settings(s)["unit_system"]})
                 # Keep the previous scheduled copy if the new one fails to schedule.
@@ -1285,7 +1306,11 @@ DEFAULT_SETTINGS = {
 
 
 def get_settings(s: Session) -> dict:
-    return {**DEFAULT_SETTINGS, **meta_get(s, "settings")}
+    settings = {**DEFAULT_SETTINGS, **meta_get(s, "settings")}
+    retention = settings["garmin_workout_retention_days"]
+    if type(retention) is not int or retention < 1:
+        settings["garmin_workout_retention_days"] = DEFAULT_SETTINGS["garmin_workout_retention_days"]
+    return settings
 
 
 def update_settings(s: Session, **kw) -> dict:
