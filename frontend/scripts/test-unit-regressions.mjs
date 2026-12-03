@@ -194,6 +194,14 @@ test('workout step rows and profile legends use imperial time symbols', () => {
   assert.match(html, /1 h 05 min/)
   assert.match(html, /65 min/)
   assert.doesNotMatch(html, /[′″]/)
+  const hillProfile = renderToStaticMarkup(context.exports.default({ steps: [
+    { kind: 'warmup', duration_type: 'open', duration_value: 0 },
+    { kind: 'run', duration_type: 'time', duration_value: 180 },
+    { kind: 'recovery', duration_type: 'open', duration_value: 0, estimated_duration_s: 120 },
+  ] }))
+  assert.match(hillProfile, /Workout profile: 5 estimated minutes/)
+  assert.match(hillProfile, /aria-label="warmup until lap button"/)
+  assert.match(hillProfile, /aria-label="recovery until lap button"/)
   units.setUnitSystem('metric')
   assert.equal(context.dur({ duration_type: 'time', duration_value: 30 }), '30″')
 })

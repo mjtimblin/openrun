@@ -92,12 +92,15 @@ def test_garmin_easy_steps_have_no_pace_alert():
     assert keys[0] == "no.target" and "pace.zone" in keys  # easy warm-up silent, hard part keeps its alert
 
 
-@pytest.mark.parametrize("builder,seconds", [
-    (workouts.hills, 60), (workouts.hills, 90), (workouts.long_hills, 150), (workouts.long_hills, 180),
+@pytest.mark.parametrize("builder,seconds,recovery_estimate", [
+    (workouts.hills, 60, 90), (workouts.hills, 90, 135),
+    (workouts.long_hills, 150, 150), (workouts.long_hills, 180, 180),
 ])
-def test_garmin_hill_repeats_use_lap_button_at_the_base(builder, seconds):
-    workout = builder(training_paces(50), reps=4, seconds=seconds)
-    payload = workout_to_garmin(workout.to_dict())
+def test_garmin_hill_repeats_use_lap_button_at_the_base(builder, seconds, recovery_estimate):
+    paces = training_paces(50)
+    data = builder(paces, reps=4, seconds=seconds).to_dict()
+    workout = workouts.Workout.from_dict(data)
+    payload = workout_to_garmin(data)
     warmup, approach, repeat, cooldown = payload["workoutSegments"][0]["workoutSteps"]
     uphill, recovery = repeat["workoutSteps"]
 
@@ -113,9 +116,18 @@ def test_garmin_hill_repeats_use_lap_button_at_the_base(builder, seconds):
     assert approach["description"] == "Run to the base of the hill"
     assert recovery["description"] == (
         "Walk briefly if needed, then jog easily back to the base. "
-        "Press Lap when you’re back and ready for the next rep."
+        "Press Lap when you’re ready to continue."
     )
-    assert workout.duration_min == pytest.approx((4.5 * training_paces(50).easy.mid() + 4 * seconds) / 60)
+    recovery_step = workout.steps[2].steps[1]
+    assert recovery_step.duration_value == 0
+    assert recovery_step.estimated_duration_s == recovery_estimate
+    easy_seconds = 4.5 * paces.easy.mid() + 4 * recovery_estimate
+    total_seconds = easy_seconds + 4 * seconds
+    assert workout.duration_min == pytest.approx(total_seconds / 60)
+    assert workout.low_intensity_min == pytest.approx(easy_seconds / 60)
+    assert workout.distance_km == pytest.approx(4.5 + 4 * (seconds + recovery_estimate) / 390)
+    assert payload["estimatedDurationInSecs"] == int(total_seconds)
+    assert payload["estimatedDistanceInMeters"] == pytest.approx(workout.distance_km * 1000)
 
 
 def test_readiness_hrv():

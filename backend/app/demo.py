@@ -269,7 +269,12 @@ def _store(s: Session, w: dict, day: dt.date, rng: random.Random, key: str, stre
     for n, (st, idx) in enumerate(_leaf_steps(w.get("steps") or [])):
         pace = ((st["pace_slow"] + st["pace_fast"]) / 2 if st.get("pace_slow") else easy * (1.25 if st.get("kind") == "rest" else 1.12)) * form
         target_hr = HR_BY_ZONE.get(st.get("zone") or "", 128 if st.get("kind") in ("recovery", "rest") else 138)
-        dur = st["duration_value"] * pace / 1000 if st.get("duration_type") == "distance" else st.get("duration_value") or 0
+        if st.get("duration_type") == "distance":
+            dur = st["duration_value"] * pace / 1000
+        elif st.get("duration_type") == "open":
+            dur = st.get("estimated_duration_s") or 60  # simulate pressing Lap on an untimed step
+        else:
+            dur = st.get("duration_value") or 0
         lap_t0, lap_d0, lap_hr = t, d, []
         steps_n = max(1, int(dur / 2))
         for _i in range(steps_n):

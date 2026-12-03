@@ -9,7 +9,7 @@ export const KIND: Record<string, string> = {
 }
 const HEIGHT = [0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1]
 
-export type Segment = { sec: number; level: number; kind: string; zone?: string | null; pace?: string; path: string; group?: number }
+export type Segment = { sec: number; open: boolean; level: number; kind: string; zone?: string | null; pace?: string; path: string; group?: number }
 
 function stepSeconds(s: Step): number {
   if (s.duration_type === 'time') return s.duration_value
@@ -17,7 +17,7 @@ function stepSeconds(s: Step): number {
     const pace = s.pace_slow && s.pace_fast ? (s.pace_slow + s.pace_fast) / 2 : 360
     return (s.duration_value / 1000) * pace
   }
-  return 60
+  return s.estimated_duration_s ?? 0
 }
 
 /** Flatten repeats into time-proportional segments. `path` identifies the source step ("2.1" = repeat 2, child 1). */
@@ -31,7 +31,7 @@ export function flatten(steps: Step[], prefix = '', group?: number): Segment[] {
     }
     const level = s.kind === 'rest' ? 0 : s.zone ? zoneLevel(s.zone) : s.kind === 'recovery' ? 1 : 2
     out.push({
-      sec: stepSeconds(s), level, kind: s.kind, zone: s.zone, path, group,
+      sec: stepSeconds(s), open: s.duration_type === 'open', level, kind: s.kind, zone: s.zone, path, group,
       pace: s.pace_slow && s.pace_fast ? fmtPaceRange(s.pace_slow, s.pace_fast) : undefined,
     })
   })
@@ -40,7 +40,10 @@ export function flatten(steps: Step[], prefix = '', group?: number): Segment[] {
 
 export function zoneMinutes(segs: Segment[]) {
   const m = new Map<number, number>()
-  for (const s of segs) m.set(s.level, (m.get(s.level) ?? 0) + s.sec / 60)
+  for (const s of segs) {
+    if (s.open && !s.sec) continue
+    m.set(s.level, (m.get(s.level) ?? 0) + s.sec / 60)
+  }
   return [...m.entries()].sort((a, b) => b[0] - a[0])
 }
 
@@ -51,14 +54,25 @@ export default function StepProfile({ steps, height = 72, legend = true, onHover
   const [active, setActive] = useState<number | null>(null)
   const segs = flatten(steps)
   const total = segs.reduce((a, s) => a + s.sec, 0)
-  if (!total) return null
+  const hasOpen = segs.some((s) => s.open)
+  if (!total && !hasOpen) return null
   const W = 1000, gap = segs.length > 40 ? 0.6 : 1.5
-  const widths = segs.map((s) => s.sec / total * W)
+  // Keep untimed steps without an estimate visible without adding to the totals.
+  const weights = segs.map((s) => s.open && !s.sec ? 60 : s.sec)
+  const totalWeight = weights.reduce((a, weight) => a + weight, 0)
+  const widths = weights.map((weight) => weight / totalWeight * W)
   const starts = [0]
   for (const width of widths) starts.push(starts[starts.length - 1] + width)
   const totalMin = Math.round(total / 60)
-  const label = t('Workout profile: {n} minutes. ', { n: totalMin }) + zoneMinutes(segs).map(([l, m]) => `${levelLabel(l)} ${Math.round(m)} min`).join(', ')
-  const describe = (s: Segment) => `${KIND[s.kind] ?? s.kind} ${Math.round(s.sec / 60) || '<1'}${minuteSymbol()}${s.pace ? ` · ${s.pace}` : ''}${s.zone ? ` · ${ZONE_LABEL[s.zone] ?? s.zone}` : ''}`
+  const minutesByZone = zoneMinutes(segs)
+  const profileLabel = hasOpen
+    ? t('Workout profile: {n} estimated minutes. ', { n: totalMin })
+    : t('Workout profile: {n} minutes. ', { n: totalMin })
+  const label = total ? profileLabel + minutesByZone.map(([l, m]) => `${levelLabel(l)} ${Math.round(m)} min`).join(', ') : t('Workout profile')
+  const describe = (s: Segment) => {
+    const duration = s.open ? t('until lap button') : `${Math.round(s.sec / 60) || '<1'}${minuteSymbol()}`
+    return `${KIND[s.kind] ?? s.kind} ${duration}${s.pace ? ` · ${s.pace}` : ''}${s.zone ? ` · ${ZONE_LABEL[s.zone] ?? s.zone}` : ''}`
+  }
   const select = (i: number | null) => {
     setActive(i)
     onHover?.(i == null ? null : segs[i].path)
@@ -96,10 +110,10 @@ export default function StepProfile({ steps, height = 72, legend = true, onHover
         x={(starts[active] + widths[active] / 2) / W} y={height * (1 - HEIGHT[tip.level])}>
         {describe(tip)}
       </FloatingTip>}
-      {legend && (
+      {legend && total > 0 && (
         <div className="profile-legend">
-          <span><b style={{ color: 'var(--text)' }}>{fmtDur(totalMin)}</b> {t('total')}</span>
-          {zoneMinutes(segs).map(([l, m]) => (
+          <span><b style={{ color: 'var(--text)' }}>{fmtDur(totalMin)}</b> {hasOpen ? t('estimated total') : t('total')}</span>
+          {minutesByZone.map(([l, m]) => (
             <span key={l}><i style={{ background: zoneVar(l) }} />{levelLabel(l)} {Math.round(m)}{minuteSymbol()}</span>
           ))}
         </div>

@@ -40,9 +40,12 @@ class Step:
     repeat: int = 1
     steps: list[Step] = field(default_factory=list)
     note: str = ""
+    estimated_duration_s: float = 0.0  # planning estimate for an open step, never a prescription
 
     def to_dict(self) -> dict:
         d = asdict(self)
+        if not self.estimated_duration_s:
+            d.pop("estimated_duration_s")
         if self.kind != "repeat":
             d.pop("steps")
             d.pop("repeat")
@@ -148,11 +151,9 @@ def recompute(w: Workout) -> Workout:
         pace = (s.pace_slow + s.pace_fast) / 2 if s.pace_slow and s.pace_fast else 390.0
         if s.duration_type == "distance":
             d_m, t_s = s.duration_value, s.duration_value / 1000 * pace
-        elif s.duration_type == "time":
-            t_s = s.duration_value
-            d_m = 0.0 if s.kind == "rest" else t_s / pace * 1000
         else:
-            d_m, t_s = 0.0, 0.0
+            t_s = s.estimated_duration_s if s.duration_type == "open" else s.duration_value
+            d_m = 0.0 if s.kind == "rest" else t_s / pace * 1000
         dist += d_m * mult
         dur += t_s * mult
         if s.zone in LOW_ZONES or s.kind in ("rest", "recovery", "warmup", "cooldown"):
@@ -321,14 +322,14 @@ def pad(w: Workout, extra_km: float) -> Workout:
     return recompute(w)
 
 
-def _hill_repeat_steps(paces: TrainingPaces, reps: int, uphill: Step) -> list[Step]:
+def _hill_repeat_steps(paces: TrainingPaces, reps: int, uphill: Step, recovery_estimate_s: float) -> list[Step]:
     return [
         _wu(paces, 2.5),
         Step("warmup", note=_("Run to the base of the hill")),
         Step("repeat", repeat=reps, steps=[
             uphill,
-            Step("recovery", note=_("Walk briefly if needed, then jog easily back to the base. "
-                                   "Press Lap when you’re back and ready for the next rep.")),
+            Step("recovery", estimated_duration_s=recovery_estimate_s,
+                 note=_("Walk briefly if needed, then jog easily back to the base. Press Lap when you’re ready to continue.")),
         ]),
         _cd(paces, 2),
     ]
@@ -337,8 +338,9 @@ def _hill_repeat_steps(paces: TrainingPaces, reps: int, uphill: Step) -> list[St
 def hills(paces: TrainingPaces, reps: int = 8, seconds: int = 60) -> Workout:
     return _mk("hills", measurement_title('Hills {reps}×{sec} s', {}, reps=reps, sec=seconds),
                _("Short hills at ~5K effort: specific strength, power and economy with less impact "
-                 "than on the flat (Barnes et al. 2013). Jog down as recovery."),
-               _hill_repeat_steps(paces, reps, Step("run", "time", seconds, "interval", note=_("4-8% hill, hard, RPE 8"))),
+                 "than on the flat (Barnes et al. 2013)."),
+               _hill_repeat_steps(paces, reps, Step("run", "time", seconds, "interval", note=_("4-8% hill, hard, RPE 8")),
+                                  recovery_estimate_s=round(seconds * 1.5)),
                "moderate")
 
 
@@ -355,8 +357,9 @@ def hill_sprints(paces: TrainingPaces, km: float, reps: int = 8) -> Workout:
 def long_hills(paces: TrainingPaces, reps: int = 5, seconds: int = 150) -> Workout:
     return _mk("hills", measurement_title('Long hills {reps}×{min}', {}, reps=reps, min=_fmt_min(seconds)),
                _("Longer climbs at ~10K/threshold effort: aerobic power and leg strength on gentle grades "
-                 "(Barnes et al. 2013: every uphill format improved 5K time). Jog down easy."),
-               _hill_repeat_steps(paces, reps, Step("run", "time", seconds, "threshold", note=_("Gentle hill (3-6%), strong and steady, RPE 7"))),
+                 "(Barnes et al. 2013: every uphill format improved 5K time)."),
+               _hill_repeat_steps(paces, reps, Step("run", "time", seconds, "threshold", note=_("Gentle hill (3-6%), strong and steady, RPE 7")),
+                                  recovery_estimate_s=seconds),
                "moderate")
 
 

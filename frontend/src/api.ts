@@ -15,6 +15,7 @@ export type Step = {
   kind: 'warmup' | 'run' | 'recovery' | 'rest' | 'cooldown' | 'repeat'
   duration_type: 'distance' | 'time' | 'open'
   duration_value: number
+  estimated_duration_s?: number
   zone?: string | null
   pace_slow?: number | null
   pace_fast?: number | null
