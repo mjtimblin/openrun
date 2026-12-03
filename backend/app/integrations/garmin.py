@@ -177,13 +177,21 @@ def auth_error_message(error: BaseException) -> str:
     return _("Garmin is temporarily unavailable. Check your network and try again. If this persists, check that the saved session is readable or reconnect.")
 
 
+def cleanup_stop_reason(error: BaseException) -> str | None:
+    if is_rate_limit(error):
+        return "rate_limit"
+    kind = _failure_kind(error)
+    return kind if kind in ("rate_limit", "reconnect_required") else None
+
+
 class GarminService:
     def __init__(self, token_dir: Path = TOKEN_DIR) -> None:
         self.token_dir = token_dir
         self._client = None
         self._pending_mfa: tuple[Any, Any] | None = None
-        # Serialize only auth transitions, not workout/data traffic. Network completion
-        # cannot publish an older login after logout or a newer MFA/login attempt.
+        # Workout writes and the activity-import/cleanup phase share this per-user lock.
+        # An explicit account change must wait until those operations finish.
+        self.workout_lock = RLock()
         self._auth_lock = RLock()
 
     # --- auth
@@ -215,7 +223,7 @@ class GarminService:
                 return {"connected": False, "state": state, "error": auth_error_message(e)}
 
     def login(self, email: str, password: str) -> dict:
-        with self._auth_lock:
+        with self.workout_lock, self._auth_lock:
             self._pending_mfa = None
             g = self._new(email, password)
             try:
@@ -258,7 +266,7 @@ class GarminService:
             # request may restore the old client while a new login awaits MFA.
 
     def submit_mfa(self, code: str) -> dict:
-        with self._auth_lock:
+        with self.workout_lock, self._auth_lock:
             if not self._pending_mfa:
                 raise GarminError(_("No login waiting for MFA"))
             g, state = self._pending_mfa
@@ -275,7 +283,7 @@ class GarminService:
             return self._connected()
 
     def logout(self) -> None:
-        with self._auth_lock:
+        with self.workout_lock, self._auth_lock:
             previous = self._client
             self._client = None
             self._pending_mfa = None
@@ -309,16 +317,41 @@ class GarminService:
             return self._client
 
     # --- workouts
-    def push_workout(self, workout: dict, schedule: bool = True) -> dict:
-        c = self.client()
-        res = c.upload_workout(workout_to_garmin(workout))
+    def workout_account_id(self) -> str | None:
+        profile_id = self.client().profile_id
+        return str(profile_id) if profile_id else None
+
+    def owns_workout(self, workout_id: str, account_id: str) -> bool:
+        from garminconnect import GarminConnectNotFoundError
+
+        try:
+            workout = self.client().get_workout_by_id(workout_id)
+        except GarminConnectNotFoundError:
+            # A legacy ID that isn't visible may belong to a previous Garmin account.
+            return False
+        return str(workout.get("workoutId")) == workout_id and str(workout.get("ownerId")) == account_id
+
+    def upload_workout(self, workout: dict) -> str:
+        res = self.client().upload_workout(workout_to_garmin(workout))
         wid = res.get("workoutId")
-        if schedule and workout.get("date") and wid:
-            c.schedule_workout(wid, workout["date"])
-        return {"workout_id": wid}
+        if not wid:
+            raise GarminError(_("Garmin did not return a workout ID"))
+        return str(wid)
+
+    def schedule_workout(self, workout_id: str, date: str) -> None:
+        # 0.3.20 returns the schedule DTO; an HTTP error raises before we record the date.
+        self.client().schedule_workout(workout_id, date)
 
     def delete_workout(self, workout_id: int | str) -> None:
-        self.client().delete_workout(workout_id)
+        from garminconnect import GarminConnectNotFoundError
+
+        client = self.client()
+        try:
+            # This endpoint deletes the workout template and Garmin cascades its calendar entries.
+            # Verified with two schedules: github.com/PatrykPodworski/garmin-cli/issues/88.
+            client.delete_workout(workout_id)
+        except GarminConnectNotFoundError:
+            pass  # the pinned transport raises this only for HTTP 404
 
     # --- data
     def fetch_activities(self, start: dt.date, end: dt.date) -> list[dict]:

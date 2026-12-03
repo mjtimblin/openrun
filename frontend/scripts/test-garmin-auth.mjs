@@ -11,12 +11,13 @@ import ts from 'typescript'
 const source = await readFile(new URL('../src/pages/SettingsPage.tsx', import.meta.url), 'utf8')
 const file = ts.createSourceFile('SettingsPage.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
 const card = file.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'GarminCard')
-assert.ok(card)
-const { outputText } = ts.transpileModule(card.getText(file), {
+const retention = file.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'GarminWorkoutRetention')
+assert.ok(card && retention)
+const { outputText } = ts.transpileModule(`${card.getText(file)}\nexport ${retention.getText(file)}`, {
   compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS },
 })
 
-function harness(api) {
+function harness(api, component = 'GarminCard', props = {}) {
   const states = []
   const effects = []
   let index = 0
@@ -28,6 +29,11 @@ function harness(api) {
       return [states[slot], (value) => { states[slot] = typeof value === 'function' ? value(states[slot]) : value }]
     },
     useEffect(effect) { effects.push(effect) },
+    useApi(url) {
+      const [data, setData] = context.useState(null)
+      context.useEffect(() => { api.get(url).then(setData) })
+      return { data, setData }
+    },
     ConnHead: () => null,
     Icon: () => null,
     Banner: ({ children }) => React.createElement('div', null, children),
@@ -36,7 +42,7 @@ function harness(api) {
   vm.runInContext(outputText, context)
   const render = () => {
     index = 0
-    return context.exports.GarminCard({ onChange() {} })
+    return context.exports[component]({ onChange() {}, ...props })
   }
   const find = (type) => {
     const visit = (node) => {
@@ -56,6 +62,37 @@ function harness(api) {
     find,
   }
 }
+
+test('Garmin settings display and save positive whole retention days', async () => {
+  const requests = []
+  const api = {
+    get: async (url) => url === '/api/settings'
+      ? { garmin_workout_retention_days: 7 }
+      : { connected: false, state: 'disconnected' },
+    put: async (url, body) => { requests.push([url, body]); return body },
+  }
+  const settings = harness(api, 'GarminCard', { showRetention: true })
+  await settings.mount()
+  assert.match(settings.html(), /Keep scheduled workouts for \(days\)/)
+  assert.match(settings.html(), /Completed workouts are always removed on sync/)
+  const form = harness(api, 'GarminWorkoutRetention')
+  await form.mount()
+  const change = (value) => form.find('input').props.onChange({ target: { value } })
+  assert.equal(form.find('input').props.value, '7')
+  assert.equal(form.find('input').props.min, 1)
+  for (const invalid of ['0', '-1', '1.5', '']) {
+    change(invalid)
+    assert.equal(form.find('button').props.disabled, true)
+  }
+  change('12')
+  assert.equal(form.find('button').props.disabled, false)
+  await form.find('form').props.onSubmit({ preventDefault() {} })
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0][0], '/api/settings')
+  assert.equal(requests[0][1].garmin_workout_retention_days, 12)
+  assert.equal(form.find('input').props.value, '12')
+  assert.match(form.html(), /Saved/)
+})
 
 test('failed initial status offers a working retry instead of permanent loading', async () => {
   let requests = 0

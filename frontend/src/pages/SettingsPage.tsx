@@ -48,7 +48,46 @@ function ConnHead({ icon, title, status, tone = 'good' }: { icon: IconName; titl
   )
 }
 
-export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChange: () => void; onAuthChange?: () => void; demo?: boolean }) {
+function GarminWorkoutRetention() {
+  type Retention = { garmin_workout_retention_days: number }
+  const settings = useApi<Retention>('/api/settings')
+  const [draft, setDraft] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+  const saved = settings.data?.garmin_workout_retention_days
+  const value = draft ?? String(saved ?? '')
+  const days = Number(value)
+  const canSave = saved !== undefined && Number.isSafeInteger(days) && days > 0 && days !== saved && !busy
+
+  return (
+    <form style={{ marginTop: 16 }} onSubmit={async (e) => {
+      e.preventDefault()
+      if (!canSave) return
+      setBusy(true)
+      try {
+        settings.setData(await api.put<Retention>('/api/settings', { garmin_workout_retention_days: days }))
+        setDraft(null)
+        setMsg({ tone: 'ok', text: t('Saved') })
+      } catch (error) {
+        setMsg({ tone: 'bad', text: (error as Error).message })
+      } finally { setBusy(false) }
+    }}>
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <label className="field">{t('Keep scheduled workouts for (days)')}
+          <input type="number" min={1} step={1} required value={value} disabled={busy || saved === undefined}
+            aria-describedby="garmin-workout-retention-help" onChange={(e) => { setDraft(e.target.value); setMsg(null) }} />
+        </label>
+        <button className="btn btn-primary" disabled={!canSave}>{t('Save')}</button>
+      </div>
+      <p id="garmin-workout-retention-help" className="small text-2" style={{ marginBottom: 0 }}>
+        {t('Days are counted from the date scheduled in Garmin. Completed workouts are always removed on sync.')}
+      </p>
+      {(msg || settings.error) && <div style={{ marginTop: 10 }}><Banner tone={msg?.tone ?? 'bad'}>{msg?.text ?? settings.error}</Banner></div>}
+    </form>
+  )
+}
+
+export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetention }: { onChange: () => void; onAuthChange?: () => void; demo?: boolean; showRetention?: boolean }) {
   const [st, setSt] = useState<GStatus | null>(null)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
@@ -142,6 +181,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo }: { onChan
         )}
       </div>
       {msg && <div style={{ marginTop: 10 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
+      {showRetention && <GarminWorkoutRetention />}
     </div>
   )
 }
@@ -989,7 +1029,7 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
     <div className="stack" style={{ maxWidth: 820 }}>
       {me && <AccountCard me={me} onMe={onMe} />}
       <Section title={t('Your data')} />
-      <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} />
+      <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} showRetention />
       <HistoryImportCard />
       <ImportCard />
       {'bluetooth' in navigator && <HelioCard />}

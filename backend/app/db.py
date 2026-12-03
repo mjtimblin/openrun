@@ -4,9 +4,10 @@ import os
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Column, event
+from sqlalchemy import Column, UniqueConstraint, event, false, func, insert
+from sqlalchemy import select as sql_select
 from sqlalchemy.types import JSON
-from sqlmodel import Field, Session, SQLModel, create_engine
+from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from .tenancy import tenant
 
@@ -100,6 +101,22 @@ class PlannedWorkout(SQLModel, table=True):
     garmin_workout_id: str | None = None
     activity_id: int | None = None
     note: str | None = None
+
+
+@tenant
+class GarminWorkoutUpload(SQLModel, table=True):
+    """Copies sent to Garmin, retained independently of the local plan."""
+
+    __table_args__ = (UniqueConstraint("user_id", "remote_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int | None = Field(default=None, index=True)
+    remote_id: str
+    account_id: str | None = None  # legacy IDs must prove ownership before deletion
+    planned_workout_id: int = Field(index=True)
+    scheduled_date: str | None = None
+    pending_delete: bool = False  # incomplete upload, replacement or explicit removal
+    detached: bool = False  # the local row was removed; SQLite may reuse its ID
 
 
 @tenant
@@ -240,6 +257,23 @@ def init_db() -> None:
         _migrate_single_user()
     SQLModel.metadata.create_all(engine)
     _add_missing_columns()
+    _backfill_garmin_uploads()
+
+
+def _backfill_garmin_uploads() -> None:
+    # Run before requests can move or remove planned rows. Existing tracked dates are authoritative.
+    pw = SQLModel.metadata.tables["plannedworkout"]
+    upload = SQLModel.metadata.tables["garminworkoutupload"]
+    missing = sql_select(func.min(pw.c.id)).where(
+        pw.c.user_id.is_not(None), pw.c.garmin_workout_id.is_not(None),
+        ~sql_select(upload.c.id).where(upload.c.user_id == pw.c.user_id,
+                                       upload.c.remote_id == pw.c.garmin_workout_id).exists(),
+    ).group_by(pw.c.user_id, pw.c.garmin_workout_id)
+    rows = sql_select(pw.c.user_id, pw.c.garmin_workout_id, pw.c.id, pw.c.date, false(), false()).where(pw.c.id.in_(missing))
+    with engine.begin() as conn:
+        conn.execute(insert(upload).from_select(
+            ["user_id", "remote_id", "planned_workout_id", "scheduled_date", "pending_delete", "detached"], rows,
+        ))
 
 
 def get_session():

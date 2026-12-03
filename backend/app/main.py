@@ -534,6 +534,7 @@ class SettingsIn(BaseModel):
     sync_time: str | None = None
     auto_adapt: bool | None = None
     auto_push: bool | None = None
+    garmin_workout_retention_days: int = Field(default=7, strict=True, gt=0)
     auto_pace: bool | None = None
     run_hour: int | None = None
     lat: float | None = None
@@ -830,13 +831,13 @@ def workout_swap(wid: int, body: SwapIn, s: Session = DB):
 def mark_done(wid: int, s: Session = DB):
     """Manual completion (strength / mobility sessions have no GPS activity to match)."""
     from .db import PlannedWorkout
-    pw = s.get(PlannedWorkout, wid)
-    if not pw:
-        raise HTTPException(404)
-    pw.status = "planned" if pw.status == "done" else "done"
-    s.add(pw)
-    s.commit()
-    return S.workout_dict(pw, S.get_settings(s)["unit_system"])
+    with garmin.workout_lock:
+        pw = s.get(PlannedWorkout, wid)
+        if not pw:
+            raise HTTPException(404)
+        pw.status = "planned" if pw.status == "done" else "done"
+        s.commit()
+        return S.workout_dict(pw, S.get_settings(s)["unit_system"])
 
 
 @app.post("/api/workouts/{wid}/skip")

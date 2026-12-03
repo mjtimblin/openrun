@@ -58,7 +58,7 @@ def env(monkeypatch):
             s.add(User(id=uid, username=f"user{uid}", api_token_hash=auth.token_hash(f"or_test_{uid}")))
         s.commit()
     for module, names in ((S, ("activity_detail", "push_to_garmin", "sync_garmin", "update_athlete", "pace_insights", "adapt_today", "notify")),
-                          (S.garmin, ("fetch_streams", "push_workout", "delete_workout", "fetch_activities"))):
+                          (S.garmin, ("fetch_streams", "upload_workout", "schedule_workout", "delete_workout", "fetch_activities"))):
         for name in names:
             monkeypatch.setattr(module, name, lambda *a, **kw: pytest.fail("activity lookup must not sync, adapt, upload or fetch streams"))
     calls = []

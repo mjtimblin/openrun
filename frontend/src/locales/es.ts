@@ -357,6 +357,8 @@ export const es: Record<string, string> = {
   'Sync full history': 'Sincronizar histórico completo',
   'Verification code': 'Código de verificación',
   'Garmin Connect email': 'Email de Garmin Connect',
+  'Keep scheduled workouts for (days)': 'Conservar los entrenamientos programados durante (días)',
+  'Days are counted from the date scheduled in Garmin. Completed workouts are always removed on sync.': 'Los días se cuentan desde la fecha programada en Garmin. Los entrenamientos completados siempre se eliminan al sincronizar.',
   'Connecting…': 'Conectando…',
   'Connect': 'Conectar',
   'Heart-rate strap (HRV)': 'Banda de pulso (HRV)',
