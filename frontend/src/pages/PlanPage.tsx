@@ -3,7 +3,7 @@ import { distanceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '../components/ChartTooltip'
-import { addDays, api, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
+import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
@@ -14,6 +14,7 @@ const GOALS = [['5k', '5K'], ['10k', '10K'], ['half', t('Half marathon')], ['mar
 const DIST = [['5k', '5K'], ['10k', '10K'], ['half', t('Half')], ['marathon', t('Marathon')], ['mile', t('Mile')], ['3k', '3K']]
 
 const DEFAULT_RUN_DAYS = [1, 3, 5, 6] // Tue, Thu, Sat, Sun
+const WEEK_DATE_FORMAT = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } as const
 
 function DayPicker({ value, onChange, max, label }: { value: number[]; onChange: (v: number[]) => void; max?: number; label: string }) {
   const toggle = (d: number) => {
@@ -65,7 +66,17 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
   const savedDistance = (key: 'current_weekly_km' | 'longest_recent_run_km' | 'max_weekly_km') => key in distanceEdits ? (num(distanceEdits[key]) === undefined ? undefined : canonicalKm(num(distanceEdits[key])!)) : num(f[key])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const set = (k: string, v: unknown) => setF((p) => ({ ...p, [k]: v }))
+  const [startDay, setStartDay] = useState('')
+  const [startWeekError, setStartWeekError] = useState<string | null>(null)
+  const startWeek = startDay.length === 10 ? addDays(startDay, -((new Date(startDay + 'T12:00').getDay() + 6) % 7)) : ''
+  const changeStartDay = (day: string) => {
+    setStartDay(day)
+    setStartWeekError(null)
+  }
+  const set = (k: string, v: unknown) => {
+    setF((p) => ({ ...p, [k]: v }))
+    if (k === 'goal' || k === 'race_date') setStartWeekError(null)
+  }
   const runDays = f.run_days as number[]
   const longDay = runDays.includes(f.long_run_day as number) ? f.long_run_day as number : runDays[runDays.length - 1]
   const strengthDays = f.strength_days as number[]
@@ -79,7 +90,8 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     if (km === undefined || longest === undefined) { setErr(t('Fill in your current weekly distance and your longest recent run.')); return }
     setBusy(true)
     setErr(null)
-    const body: Record<string, unknown> = { ...f, long_run_day: longDay, weeks: f.race_date ? undefined : num(f.weeks),
+    setStartWeekError(null)
+    const body: Record<string, unknown> = { ...f, start_date: startWeek || undefined, long_run_day: longDay, weeks: f.race_date ? undefined : num(f.weeks),
       max_weekly_km: savedDistance('max_weekly_km') || undefined, current_weekly_km: km, longest_recent_run_km: longest }
     for (const k of ['race_date', 'recent_race_time', 'goal_time']) if (!body[k]) delete body[k]
     if (!f.recent_race_time) delete body.recent_race_distance
@@ -89,7 +101,11 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
       await api.post('/api/plan', body)
       onCreated()
     } catch (e) {
-      setErr((e as Error).message)
+      if (e instanceof ApiError && e.detail && typeof e.detail === 'object' && 'field' in e.detail && e.detail.field === 'start_date') {
+        setStartWeekError(e.message)
+      } else {
+        setErr((e as Error).message)
+      }
     } finally {
       setBusy(false)
     }
@@ -101,13 +117,13 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
       <p className="muted small">{t('Periodisation base → build → peak → taper, ~80/20 intensity, VDOT paces (Daniels) and ≤10%/week progression with recovery weeks.')}</p>
       <div className="form-grid">
         <label className="field">{t('Goal')}
-          <select value={f.goal} onChange={(e) => set('goal', e.target.value)}>{GOALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <select value={f.goal} disabled={busy} onChange={(e) => set('goal', e.target.value)}>{GOALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </label>
         <div className="field">
           <label htmlFor="pf-race-date">{t('Race date')}</label>
           <div className="input-clear">
-            <input id="pf-race-date" type="date" min={addDays(iso(new Date()), 1)} value={f.race_date} onChange={(e) => set('race_date', e.target.value)} />
-            {f.race_date && <button type="button" className="btn btn-icon" onClick={() => set('race_date', '')} aria-label={t('Clear the race date')}><Icon name="x" /></button>}
+            <input id="pf-race-date" type="date" min={addDays(iso(new Date()), 1)} value={f.race_date} disabled={busy} onChange={(e) => set('race_date', e.target.value)} />
+            {f.race_date && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => set('race_date', '')} aria-label={t('Clear the race date')}><Icon name="x" /></button>}
           </div>
         </div>
         <label className="field">{t('…or number of weeks')}
@@ -117,6 +133,19 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
         <label className="field">{t('Goal time (optional)')}
           <input placeholder="1:45:00" inputMode="numeric" autoComplete="off" value={f.goal_time} onChange={(e) => set('goal_time', clock(e.target.value))} />
         </label>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <label htmlFor="pf-start-week">{t('Start week')}</label>
+          <div className="input-clear">
+            <input id="pf-start-week" type="date" max="9999-12-31" value={startDay} disabled={busy} onChange={(e) => changeStartDay(e.target.value)}
+              aria-invalid={!!startWeekError} aria-describedby={startWeekError ? 'pf-start-week-hint pf-start-week-error' : 'pf-start-week-hint'} />
+            {startDay && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => changeStartDay('')} aria-label={t('Clear the start week')}><Icon name="x" /></button>}
+          </div>
+          <span id="pf-start-week-hint" className="small muted">
+            {startWeek && <>{fmtDate(startWeek, WEEK_DATE_FORMAT)} – {fmtDate(addDays(startWeek, 6), WEEK_DATE_FORMAT)}<br /></>}
+            {t('Pick any day in the week, or leave it blank to let OpenRun choose automatically.')}
+          </span>
+          {startWeekError && <span id="pf-start-week-error" className="err small" role="alert">{startWeekError}</span>}
+        </div>
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <span>{t('Running days')} <span className="muted">· {t('{n} per week', { n: runDays.length })}</span></span>
           <DayPicker value={runDays} onChange={(v) => set('run_days', v)} label={t('Running days')} />

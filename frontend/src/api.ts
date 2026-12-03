@@ -100,6 +100,16 @@ export type Readiness = {
   components?: { key: string; label: string; score: number; value: string }[] | null
 }
 
+export class ApiError extends Error {
+  readonly detail: unknown
+
+  constructor(detail: unknown) {
+    const message = detail && typeof detail === 'object' && 'message' in detail ? detail.message : detail
+    super(typeof message === 'string' ? message : JSON.stringify(detail))
+    this.detail = detail
+  }
+}
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: { 'Accept-Language': getLang() } }
   if (body instanceof FormData) init.body = body
@@ -110,13 +120,13 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, init)
   if (r.status === 401 && !url.startsWith('/api/auth')) window.dispatchEvent(new Event('openrun:auth'))
   if (!r.ok) {
-    let msg = r.statusText
+    let detail: unknown = r.statusText
     try {
-      msg = (await r.json()).detail ?? msg
+      detail = (await r.json()).detail ?? detail
     } catch {
       /* not json */
     }
-    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg))
+    throw new ApiError(detail)
   }
   return r.json() as Promise<T>
 }

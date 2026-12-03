@@ -21,7 +21,7 @@ from .tenancy import current_user_id
 from .training import adapt, load
 from .training import records as R
 from .training import workouts as W
-from .training.plan import TYPE_FAMILY, PlanRequest, _fit_native, alternatives, generate_plan, resolve_vdot
+from .training.plan import TYPE_FAMILY, PlanRequest, _fit_native, alternatives, generate_plan, resolve_vdot, week_monday
 from .training.vdot import RACE_DISTANCES_M, fmt_time, parse_time, race_predictions, training_paces, vdot_from_race
 from .units import METRIC_POLICY, MILE_M, PACE_RANGE_INSTRUCTION, elevation, pace, pace_range, policy_for, validate_unit_system
 from .units import distance as units_distance
@@ -72,12 +72,14 @@ def active_plan(s: Session) -> Plan | None:
 
 
 def create_plan(s: Session, params: dict) -> dict:
-    a = get_athlete(s)
     p = dict(params)
     for k in ("start_date", "race_date"):
         if p.get(k):
             p[k] = dt.date.fromisoformat(p[k])
-    if not p.get("start_date"):
+    explicit_start = bool(p.get("start_date"))
+    if explicit_start:
+        p["start_date"] = week_monday(p["start_date"])
+    else:
         p["start_date"] = dt.date.today() + dt.timedelta(days=1)
     if p.get("goal_time") and not p.get("goal_time_s"):
         p["goal_time_s"] = parse_time(p.pop("goal_time"))
@@ -85,9 +87,11 @@ def create_plan(s: Session, params: dict) -> dict:
     if p.get("recent_race_time") and not p.get("recent_race_time_s"):
         p["recent_race_time_s"] = parse_time(p.pop("recent_race_time"))
     p.pop("recent_race_time", None)
-    if not p.get("vdot") and not p.get("recent_race_distance") and a.vdot:
+    # get_athlete would create a profile before we've validated the plan.
+    a = s.exec(select(Athlete)).first()
+    if a and a.vdot and not p.get("vdot") and not p.get("recent_race_distance"):
         p["vdot"] = a.vdot
-    if not p.get("age") and a.age:
+    if a and a.age and not p.get("age"):
         p["age"] = a.age
     if p.get("seed") is None:  # different session formats per athlete, stable for the same request
         try:
@@ -97,8 +101,8 @@ def create_plan(s: Session, params: dict) -> dict:
         p["seed"] = uid * 100_003 + p["start_date"].toordinal()
     p["prescription_policy"] = policy_for(get_settings(s)["unit_system"])
     req = PlanRequest(**{k: v for k, v in p.items() if k in PlanRequest.__dataclass_fields__})
-    summary = generate_plan(req)
-    if not a.vdot or p.get("recent_race_distance"):
+    summary = generate_plan(req, explicit_start=explicit_start)
+    if not a or not a.vdot or p.get("recent_race_distance"):
         update_athlete(s, vdot=round(resolve_vdot(req), 1), vdot_source="plan setup")
 
     plan = Plan(name=summary["name"], goal=summary["goal"],

@@ -25,6 +25,7 @@ from .i18n import _
 from .integrations import orycron, zepp
 from .integrations.garmin import auth_error_message, garmin, workout_to_garmin
 from .training import load
+from .training.plan import StartWeekError
 from .training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
 
 
@@ -761,6 +762,11 @@ class PlanIn(BaseModel):
 def create_plan(body: PlanIn, s: Session = DB):
     try:
         return S.create_plan(s, body.model_dump(exclude_none=True))
+    except StartWeekError as e:
+        detail = {"field": "start_date", "message": str(e)}
+        if e.earliest_start_date is not None:
+            detail["earliest_start_date"] = e.earliest_start_date.isoformat()
+        raise HTTPException(400, detail) from e
     except (ValueError, KeyError) as e:
         raise HTTPException(400, str(e)) from e
 

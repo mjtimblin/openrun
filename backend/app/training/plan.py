@@ -69,6 +69,7 @@ LONG_RUN_CAP = {  # longest long run by goal and level, km (Higdon, Pfitzinger, 
 LONG_RUN_MIN = {"5k": 90, "10k": 110, "half": 135, "marathon": 180, "base": 105}  # minutes (Daniels: <= 150, marathon aside)
 TAPER = {"5k": [0.65], "10k": [0.65], "half": [0.75, 0.55], "marathon": [0.75, 0.6, 0.45], "base": []}
 WEEKS_RANGE = {"5k": (6, 16), "10k": (8, 18), "half": (8, 20), "marathon": (12, 24), "base": (4, 16)}
+MIN_PLAN_WEEKS = 2
 VDOT_GAIN_PER_WEEK = {"beginner": 0.3, "intermediate": 0.2, "advanced": 0.1}  # conservative expected gains
 
 # Default running days when the athlete doesn't pick them, as offsets from a Sunday long run (6).
@@ -108,6 +109,12 @@ class PlanRequest:
     seed: int | None = None  # varies session choice between athletes, stable for the same request
     prescription_policy: str = METRIC_POLICY
     rotate_days: bool = True  # move the hard day between valid weekdays from week to week
+
+
+class StartWeekError(ValueError):
+    def __init__(self, message: str, earliest_start_date: dt.date | None = None):
+        super().__init__(message)
+        self.earliest_start_date = earliest_start_date
 
 
 @dataclass
@@ -585,8 +592,12 @@ def alternatives(data: dict, *, goal: str, vdot: float, weekly_km: float, hills:
     return out
 
 
+def week_monday(day: dt.date) -> dt.date:
+    return day - dt.timedelta(days=day.weekday())
+
+
 def _week_dates(start: dt.date, week_index: int) -> list[dt.date]:
-    monday = start - dt.timedelta(days=start.weekday()) + dt.timedelta(weeks=week_index)
+    monday = week_monday(start) + dt.timedelta(weeks=week_index)
     return [monday + dt.timedelta(days=i) for i in range(7)]
 
 
@@ -622,7 +633,7 @@ def _strength(req: PlanRequest, week_runs: dict[int, W.Workout], phase: str, is_
     return out
 
 
-def generate_plan(req: PlanRequest) -> dict:
+def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
     policy = DistancePolicy(req.prescription_policy)
     if req.run_days:
         run_days = sorted(set(int(d) % 7 for d in req.run_days))
@@ -635,20 +646,31 @@ def generate_plan(req: PlanRequest) -> dict:
         req.long_run_day = run_days[-1]
     n_days = req.days_per_week
     lo, hi = WEEKS_RANGE[req.goal]
+    warnings: list[str] = []
     if req.race_date:
-        first_monday = req.start_date - dt.timedelta(days=req.start_date.weekday())
-        n_weeks = (req.race_date - first_monday).days // 7 + 1
+        first_monday = week_monday(req.start_date)
+        race_monday = week_monday(req.race_date)
+        n_weeks = (race_monday - first_monday).days // 7 + 1
+        if explicit_start:
+            if first_monday > req.race_date:
+                raise StartWeekError(_("The selected start week is after the race. Choose an earlier week or clear Start week to let OpenRun choose."))
+            # Base plans don't schedule a race workout, so the minimum won't shift a race for them.
+            if req.goal != "base" and n_weeks < MIN_PLAN_WEEKS:
+                raise StartWeekError(_("A race plan needs at least {n} weeks, including race week. Choose an earlier start week or clear Start week to let OpenRun choose.",
+                                       n=MIN_PLAN_WEEKS))
+        if n_weeks > hi:
+            earliest = race_monday - dt.timedelta(weeks=hi - 1)
+            if explicit_start:
+                raise StartWeekError(_("This race is too far away for your selected start week. Choose the week of {date} or later, or clear Start week to let OpenRun choose.",
+                                       date=earliest.isoformat()), earliest)
+            # Too far out: start the specific plan later; until then the athlete does base running.
+            req.start_date = earliest
+            warnings.append(_("Race far away: the plan starts on {date} ({n} weeks). Until then, base running.", date=earliest.isoformat(), n=hi))
     else:
         n_weeks = req.weeks or {"5k": 8, "10k": 10, "half": 12, "marathon": 16, "base": 8}[req.goal]
-    warnings: list[str] = []
     if n_weeks < lo:
         warnings.append(_("Short plan ({n} weeks). At least {lo} weeks are recommended for {goal}.", n=n_weeks, lo=lo, goal=req.goal))
-    if n_weeks > hi and req.race_date:
-        # Too far out: start the specific plan later; until then the athlete does base running.
-        race_monday = req.race_date - dt.timedelta(days=req.race_date.weekday())
-        req.start_date = race_monday - dt.timedelta(weeks=hi - 1)
-        warnings.append(_("Race far away: the plan starts on {date} ({n} weeks). Until then, base running.", date=req.start_date.isoformat(), n=hi))
-    n_weeks = max(min(n_weeks, hi), min(lo, n_weeks), 2)
+    n_weeks = max(min(n_weeks, hi), min(lo, n_weeks), MIN_PLAN_WEEKS)
 
     vdot0 = resolve_vdot(req)
     goal_vdot = None
@@ -674,6 +696,11 @@ def generate_plan(req: PlanRequest) -> dict:
                               km=W.distance(req.max_weekly_km * 1000, policy.units)))
         peak = min(peak, req.max_weekly_km)
     phases = _phase_split(n_weeks, req.goal)
+    if explicit_start and req.race_date and len(phases) > n_weeks:
+        # The usual phase minimums can overrun a short race window. Keep at least
+        # one training week and finish with the taper rather than training past the race.
+        taper_weeks = min(len(TAPER[req.goal]), n_weeks - 1)
+        phases = phases[:n_weeks - taper_weeks] + phases[-taper_weeks:]
     vols, recov = _volumes(req, phases, peak, n_days)
     if req.max_weekly_km:
         vols = [min(v, req.max_weekly_km) for v in vols]
