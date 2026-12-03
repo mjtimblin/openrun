@@ -8,7 +8,7 @@ import pytest  # noqa: E402
 
 from app.integrations.garmin import workout_to_garmin  # noqa: E402
 from app.integrations.zepp import parse_csv  # noqa: E402
-from app.training import adapt, load  # noqa: E402
+from app.training import adapt, load, workouts  # noqa: E402
 from app.training.plan import PlanRequest, generate_plan  # noqa: E402
 from app.training.vdot import parse_time, predict_race_time, training_paces, vdot_from_race  # noqa: E402
 
@@ -90,6 +90,32 @@ def test_garmin_easy_steps_have_no_pace_alert():
     tempo = workout_to_garmin(next(x for x in ws if x["type"] in ("tempo", "intervals")))
     keys = [s["targetType"]["workoutTargetTypeKey"] for s in leaves(tempo["workoutSegments"][0]["workoutSteps"])]
     assert keys[0] == "no.target" and "pace.zone" in keys  # easy warm-up silent, hard part keeps its alert
+
+
+@pytest.mark.parametrize("builder,seconds", [
+    (workouts.hills, 60), (workouts.hills, 90), (workouts.long_hills, 150), (workouts.long_hills, 180),
+])
+def test_garmin_hill_repeats_use_lap_button_at_the_base(builder, seconds):
+    workout = builder(training_paces(50), reps=4, seconds=seconds)
+    payload = workout_to_garmin(workout.to_dict())
+    warmup, approach, repeat, cooldown = payload["workoutSegments"][0]["workoutSteps"]
+    uphill, recovery = repeat["workoutSteps"]
+
+    def prescription(step):
+        return step["stepType"]["stepTypeKey"], step["endCondition"]["conditionTypeKey"], step["endConditionValue"]
+
+    assert prescription(warmup) == ("warmup", "distance", 2500)
+    assert prescription(approach) == ("warmup", "lap.button", None)
+    assert repeat["numberOfIterations"] == 4
+    assert prescription(uphill) == ("interval", "time", seconds)
+    assert prescription(recovery) == ("recovery", "lap.button", None)
+    assert prescription(cooldown) == ("cooldown", "distance", 2000)
+    assert approach["description"] == "Run to the base of the hill"
+    assert recovery["description"] == (
+        "Walk briefly if needed, then jog easily back to the base. "
+        "Press Lap when you’re back and ready for the next rep."
+    )
+    assert workout.duration_min == pytest.approx((4.5 * training_paces(50).easy.mid() + 4 * seconds) / 60)
 
 
 def test_readiness_hrv():

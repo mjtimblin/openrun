@@ -321,14 +321,25 @@ def pad(w: Workout, extra_km: float) -> Workout:
     return recompute(w)
 
 
+def _hill_repeat_steps(paces: TrainingPaces, reps: int, uphill: Step) -> list[Step]:
+    return [
+        _wu(paces, 2.5),
+        Step("warmup", note=_("Run to the base of the hill")),
+        Step("repeat", repeat=reps, steps=[
+            uphill,
+            Step("recovery", note=_("Walk briefly if needed, then jog easily back to the base. "
+                                   "Press Lap when you’re back and ready for the next rep.")),
+        ]),
+        _cd(paces, 2),
+    ]
+
+
 def hills(paces: TrainingPaces, reps: int = 8, seconds: int = 60) -> Workout:
     return _mk("hills", measurement_title('Hills {reps}×{sec} s', {}, reps=reps, sec=seconds),
                _("Short hills at ~5K effort: specific strength, power and economy with less impact "
                  "than on the flat (Barnes et al. 2013). Jog down as recovery."),
-               [_wu(paces, 2.5),
-                Step("repeat", repeat=reps, steps=[Step("run", "time", seconds, "interval", note=_("4-8% hill, hard, RPE 8")),
-                                                   Step("recovery", "time", round(seconds * 1.5), note=_("Jog down"))]),
-                _cd(paces, 2)], "moderate")
+               _hill_repeat_steps(paces, reps, Step("run", "time", seconds, "interval", note=_("4-8% hill, hard, RPE 8"))),
+               "moderate")
 
 
 def hill_sprints(paces: TrainingPaces, km: float, reps: int = 8) -> Workout:
@@ -345,10 +356,8 @@ def long_hills(paces: TrainingPaces, reps: int = 5, seconds: int = 150) -> Worko
     return _mk("hills", measurement_title('Long hills {reps}×{min}', {}, reps=reps, min=_fmt_min(seconds)),
                _("Longer climbs at ~10K/threshold effort: aerobic power and leg strength on gentle grades "
                  "(Barnes et al. 2013: every uphill format improved 5K time). Jog down easy."),
-               [_wu(paces, 2.5),
-                Step("repeat", repeat=reps, steps=[Step("run", "time", seconds, "threshold", note=_("Gentle hill (3-6%), strong and steady, RPE 7")),
-                                                   Step("recovery", "time", seconds, note=_("Jog down"))]),
-                _cd(paces, 2)], "moderate")
+               _hill_repeat_steps(paces, reps, Step("run", "time", seconds, "threshold", note=_("Gentle hill (3-6%), strong and steady, RPE 7"))),
+               "moderate")
 
 
 def fartlek(paces: TrainingPaces, style: str = "classic", reps: int = 8) -> Workout:

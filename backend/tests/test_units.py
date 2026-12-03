@@ -303,8 +303,14 @@ def test_native_weeks_keep_positive_long_runs_and_fit_actual_budgets(goal, days,
         assert max(w["distance_km"] for w in runs) <= long["distance_km"] + 1e-9
         assert sum(w["distance_km"] for w in runs) <= week["target_km"] + 1e-9
         for w in runs:
-            leaves = workout_to_garmin({**w, "unit_system": "imperial"})["workoutSegments"][0]["workoutSteps"]
-            assert all(step.get("endConditionValue", 1) > 0 for step in leaves if step["type"] != "RepeatGroupDTO")
+            steps = workout_to_garmin({**w, "unit_system": "imperial"})["workoutSegments"][0]["workoutSteps"]
+            for step in steps:
+                if step["type"] == "RepeatGroupDTO":
+                    continue
+                if step["endCondition"]["conditionTypeKey"] == "lap.button":
+                    assert step["endConditionValue"] is None
+                else:
+                    assert step["endConditionValue"] > 0
 
 
 def test_native_fitting_and_readiness_refresh_all_repeat_title_formats():
