@@ -861,7 +861,6 @@ export const es: Record<string, string> = {
   "Distance ({unit}, optional)": "Distancia ({unit}, opcional)",
   "Weight ({unit})": "Peso ({unit})",
   "recent average {distance}/week": "media reciente {distance}/semana",
-  "Distance ({unit})": "Distancia ({unit})",
   "Race strategy: pace per segment": "Estrategia de carrera: ritmo por tramo",
   "Profile and pace per segment": "Perfil y ritmo por tramo",
   "Segment-by-segment plan": "Plan por tramos",

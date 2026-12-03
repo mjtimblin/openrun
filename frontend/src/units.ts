@@ -1,7 +1,9 @@
 /** Canonical API values remain metres, km, kg and seconds/km. No browser preference cache. */
 export type UnitSystem = 'metric' | 'imperial'
+export type DistanceUnit = 'mi' | 'km' | 'm'
 export const MILE_M = 1609.344
 export const LB_KG = 0.45359237
+const METERS_PER_UNIT: Record<DistanceUnit, number> = { mi: MILE_M, km: 1000, m: 1 }
 let current: UnitSystem = 'metric'
 export const unitSystem = () => current
 export const setUnitSystem = (value: UnitSystem) => { current = value === 'imperial' ? 'imperial' : 'metric' }
@@ -9,8 +11,8 @@ export const distanceUnit = () => current === 'imperial' ? 'mi' : 'km'
 export const paceUnit = () => `/${distanceUnit()}`
 export const elevationUnit = () => current === 'imperial' ? 'ft' : 'm'
 export const weightUnit = () => current === 'imperial' ? 'lb' : 'kg'
-export const distanceValue = (meters: number) => meters / (current === 'imperial' ? MILE_M : 1000)
-export const distanceMeters = (value: number) => value * (current === 'imperial' ? MILE_M : 1000)
+export const distanceValue = (meters: number, unit: DistanceUnit = distanceUnit()) => meters / METERS_PER_UNIT[unit]
+export const distanceMeters = (value: number, unit: DistanceUnit = distanceUnit()) => value * METERS_PER_UNIT[unit]
 export const inputKm = (km: number) => distanceValue(km * 1000)
 export const canonicalKm = (value: number) => distanceMeters(value) / 1000
 export const elevationValue = (meters: number) => current === 'imperial' ? meters / 0.3048 : meters

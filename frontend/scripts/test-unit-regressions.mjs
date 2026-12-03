@@ -253,34 +253,84 @@ test('Today workout summaries and step distances have no more than two decimals'
   assert.equal(workout.distance_km, 12.3456789)
 })
 
-test('rounded race presets and plan defaults save their exact canonical distances', async () => {
+test('rounded plan defaults save their exact canonical distances', () => {
   const locals = (file, name, variables) => {
     const fn = file.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name)
     return fn.body.statements.filter(ts.isVariableStatement).filter((n) => n.declarationList.declarations.some((d) => variables.includes(d.name.getText(file)))).map((n) => n.getText(file)).join('\n')
   }
-  let submitted
-  const context = vm.createContext({
-    ...units, presetKm: null, form: { name: 'Half', date: '2027-01-01' }, sel: null,
-    setBusy: noop, setErr: noop, onAdded: noop,
-    api: { post: async (_url, body) => { submitted = body; return body } },
-  })
-  context.setPresetKm = (n) => { context.presetKm = n }
-  context.setForm = (fn) => { context.form = fn(context.form) }
   units.setUnitSystem('imperial')
-  vm.runInContext(compile(locals(ast('pages/RacesPage.tsx'), 'AddRaceSheet', ['selectDistance', 'save'])), context)
-  await vm.runInContext('selectDistance(21.0975); save()', context)
-  assert.equal(context.form.km, '13.11')
-  assert.equal(submitted.distance_m, 21097.5)
-  context.presetKm = null
-  context.form.km = '0.125'
-  await vm.runInContext('save()', context)
-  assert.equal(submitted.distance_m, 201.168)
-
   const plan = vm.createContext({ ...units, f: { current_weekly_km: 21.0975 }, distanceEdits: {}, num: Number })
   vm.runInContext(compile(locals(ast('pages/PlanPage.tsx'), 'PlanForm', ['shownDistance', 'savedDistance'])), plan)
   assert.equal(vm.runInContext("shownDistance('current_weekly_km')", plan), '13.11')
   assert.equal(vm.runInContext("savedDistance('current_weekly_km')", plan), 21.0975)
   units.setUnitSystem('metric')
+})
+
+test('the race form converts manual entries and calendar presets without changing account units', async () => {
+  const states = []
+  let slot = 0
+  let submitted
+  const context = vm.createContext({
+    React, ...units, t, prioHelp: () => ({}), iso: () => '',
+    Sheet: noop, Segmented: noop, DateBox: noop, Icon: noop,
+    useState(initial) {
+      const index = slot++
+      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
+      return [states[index], (value) => { states[index] = typeof value === 'function' ? value(states[index]) : value }]
+    },
+    useApi: () => ({ data: [{ name: 'Half', date: '2027-01-01', external_id: 'orycron:1' }] }),
+    api: {
+      get: async () => ({ distances_km: [21.0975, 10] }),
+      post: async (_url, body) => { submitted = body; return body },
+    },
+  })
+  vm.runInContext(compile(declaration(ast('pages/RacesPage.tsx'), 'AddRaceSheet')), context)
+  const find = (node, matches) => {
+    if (!React.isValidElement(node)) return undefined
+    if (matches(node)) return node
+    for (const child of React.Children.toArray(node.props.children)) {
+      const match = find(child, matches)
+      if (match) return match
+    }
+  }
+  const control = (matches) => {
+    slot = 0
+    return find(context.AddRaceSheet({ onAdded: noop }), matches).props
+  }
+  const unit = () => control((node) => node.type === 'select')
+  const distance = () => control((node) => node.type === 'input' && node.props.type === 'number')
+  const save = () => control((node) => node.type === 'button' && node.props.children?.includes?.('Add race')).onClick()
+
+  units.setUnitSystem('imperial')
+  await control((node) => node.type === 'button' && node.props.className === 'list-row').onClick()
+  assert.equal(unit().value, 'mi')
+  assert.equal(distance().value, '13.11')
+  unit().onChange({ target: { value: 'm' } })
+  assert.equal(distance().value, '21097.5')
+  await save()
+  assert.equal(submitted.distance_m, 21097.5)
+  assert.equal(units.fmtDistance(submitted.distance_m), '13.11 mi')
+
+  states.length = 0
+  units.setUnitSystem('metric')
+  control((node) => node.type === context.Segmented && node.props.label === 'Source').onChange('manual')
+  assert.equal(unit().value, 'km')
+  assert.equal(distance().value, '')
+  control((node) => node.type === 'input' && node.props.type === undefined && node.props.placeholder === undefined).onChange({ target: { value: 'Track race' } })
+  control((node) => node.type === 'input' && node.props.type === 'date').onChange({ target: { value: '2027-01-01' } })
+
+  for (const [entryUnit, value, meters] of [['mi', '0.125', 201.168], ['km', '1.25', 1250], ['m', '1500', 1500]]) {
+    unit().onChange({ target: { value: entryUnit } })
+    distance().onChange({ target: { value } })
+    await save()
+    assert.equal(submitted.distance_m, meters)
+  }
+  unit().onChange({ target: { value: 'km' } })
+  assert.equal(distance().value, '1.5')
+  await save()
+  assert.equal(submitted.distance_m, 1500)
+  assert.equal(submitted.source, 'manual')
+  assert.equal(units.fmtDistance(submitted.distance_m), '1.5 km')
 })
 
 
