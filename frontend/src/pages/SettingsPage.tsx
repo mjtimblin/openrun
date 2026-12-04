@@ -10,6 +10,7 @@ import { isIOS, isStandalone } from '../device'
 import PrivacySheet from '../components/Privacy'
 import { InstallGuide } from '../components/Tour'
 import { inviteHash, resetHash, tabHash } from '../routes'
+import { formatHrvMeasurement } from '../readiness'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
 type CoachInfo = { provider: string; model: string; configured: boolean
@@ -21,18 +22,18 @@ function McpToken({ onToken }: { onToken: (t: string | null) => void }) {
   const [tok, setTok] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const gen = async () => {
-    if (acc.data?.has_token && !confirm(t('A new token will be generated and the old one will stop working. Continue?'))) return
+    if (acc.data?.has_token && !confirm(t('settings.newTokenWillGenerated'))) return
     setBusy(true)
     try { const r = await api.post<{ token: string }>('/api/account/token'); setTok(r.token); onToken(r.token); acc.reload() } finally { setBusy(false) }
   }
   return (
     <div className="stack" style={{ gap: 8, margin: '10px 0' }}>
       {tok
-        ? <Banner tone="ok">{t('Your personal token (copy it now: it won\'t be shown again). It is already in the configuration below.')}</Banner>
-        : <div className="small text-2">{acc.data?.has_token ? t('You already have a personal token. If you lost it, generate a new one.') : t('First generate your personal token: it only gives access to your data.')}</div>}
+        ? <Banner tone="ok">{t('settings.personalTokenCopyNow')}</Banner>
+        : <div className="small text-2">{acc.data?.has_token ? t('settings.alreadyHavePersonalToken') : t('settings.firstGeneratePersonalToken')}</div>}
       <div className="row">
-        <button className="btn btn-sm btn-primary" disabled={busy} onClick={gen}>{acc.data?.has_token ? t('Generate new token') : t('Generate token')}</button>
-        {acc.data?.has_token && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => api.del('/api/account/token').then(() => { setTok(null); onToken(null); acc.reload() })}>{t('Revoke')}</button>}
+        <button className="btn btn-sm btn-primary" disabled={busy} onClick={gen}>{acc.data?.has_token ? t('settings.generateNewToken') : t('settings.generateToken')}</button>
+        {acc.data?.has_token && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => api.del('/api/account/token').then(() => { setTok(null); onToken(null); acc.reload() })}>{t('settings.revoke')}</button>}
       </div>
     </div>
   )
@@ -67,20 +68,20 @@ function GarminWorkoutRetention() {
       try {
         settings.setData(await api.put<Retention>('/api/settings', { garmin_workout_retention_days: days }))
         setDraft(null)
-        setMsg({ tone: 'ok', text: t('Saved') })
+        setMsg({ tone: 'ok', text: t('common.saved') })
       } catch (error) {
         setMsg({ tone: 'bad', text: (error as Error).message })
       } finally { setBusy(false) }
     }}>
       <div className="field-action">
-        <label className="field">{t('Keep scheduled workouts for (days)')}
+        <label className="field">{t('settings.keepScheduledWorkoutsDays')}
           <input type="number" min={1} step={1} required value={value} disabled={busy || saved === undefined}
             aria-describedby="garmin-workout-retention-help" onChange={(e) => { setDraft(e.target.value); setMsg(null) }} />
         </label>
-        <button className="btn btn-primary" disabled={!canSave}>{t('Save')}</button>
+        <button className="btn btn-primary" disabled={!canSave}>{t('common.save')}</button>
       </div>
       <p id="garmin-workout-retention-help" className="small text-2" style={{ marginBottom: 0 }}>
-        {t('Days are counted from the date scheduled in Garmin. Completed workouts are always removed on sync.')}
+        {t('settings.daysCountedDateScheduled')}
       </p>
       {(msg || settings.error) && <div style={{ marginTop: 10 }}><Banner tone={msg?.tone ?? 'bad'}>{msg?.text ?? settings.error}</Banner></div>}
     </form>
@@ -116,16 +117,16 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetent
     } finally { setBusy(false); onAuthChange() }
   }
   const recovery = st?.state === 'reconnect_required' || st?.state === 'unavailable'
-  const label = st?.needs_mfa ? t('Verification code') : st?.connected ? t('Connected')
-    : st?.state === 'reconnect_required' ? t('Reconnect required')
-    : st?.state === 'unavailable' ? t('Temporarily unavailable') : t('Disconnected')
+  const label = st?.needs_mfa ? t('settings.verificationCode') : st?.connected ? t('settings.connected')
+    : st?.state === 'reconnect_required' ? t('settings.reconnectRequired')
+    : st?.state === 'unavailable' ? t('settings.temporarilyUnavailable') : t('settings.disconnected')
   const disconnect = () => go(async () => { await api.post('/api/garmin/logout'); return { connected: false, state: 'disconnected' } })
 
   if (demo)
     return (
       <div className="card">
-        <ConnHead icon="watch" title="Garmin Connect" status={t('Off in the demo')} tone="warn" />
-        <p className="small text-2" style={{ marginTop: 10, marginBottom: 0 }}>{t('In your own install, sign in with your Garmin account to sync runs, sleep and HRV and send workouts to your watch.')}</p>
+        <ConnHead icon="watch" title="Garmin Connect" status={t('settings.offDemo')} tone="warn" />
+        <p className="small text-2" style={{ marginTop: 10, marginBottom: 0 }}>{t('settings.ownInstallSignGarmin')}</p>
       </div>
     )
   return (
@@ -133,52 +134,52 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetent
       <ConnHead icon="watch" title="Garmin Connect" status={st ? label : null} tone={st?.connected ? 'good' : 'warn'} />
       {st?.error && <div style={{ marginTop: 12 }}><Banner tone="bad">{st.error}</Banner></div>}
       {(recovery || st?.needs_mfa) && <div className="row" style={{ marginTop: 12 }}>
-        {!st?.needs_mfa && <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('Retry saved session')}</button>}
-        <button className="btn" disabled={busy} onClick={() => { setReconnecting(true); setSt((previous) => previous ? { ...previous, needs_mfa: false } : previous); setCode(''); setMsg(null) }}>{t('Reconnect with credentials')}</button>
-        <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('Disconnect')}</button>
+        {!st?.needs_mfa && <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('settings.retrySavedSession')}</button>}
+        <button className="btn" disabled={busy} onClick={() => { setReconnecting(true); setSt((previous) => previous ? { ...previous, needs_mfa: false } : previous); setCode(''); setMsg(null) }}>{t('settings.reconnectCredentials')}</button>
+        <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('settings.disconnect')}</button>
       </div>}
       <div style={{ marginTop: 12 }}>
         {!st ? (msg
-          ? <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('Retry')}</button>
-          : <p className="small text-2">{t('Loading…')}</p>) : st.connected && !reconnecting ? (
+          ? <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('common.retry')}</button>
+          : <p className="small text-2">{t('common.loading')}</p>) : st.connected && !reconnecting ? (
           <>
-            <p className="small text-2">{t('Connected')}{st.name ? ` ${t('as {name}', { name: st.name })}` : ''}. {t('Last sync')}: {st.last_sync ? new Date(st.last_sync).toLocaleString(locale()) : t('never')}.</p>
+            <p className="small text-2">{t('settings.connected')}{st.name ? ` ${t('settings.as', { name: st.name })}` : ''}. {t('settings.lastSync')}: {st.last_sync ? new Date(st.last_sync).toLocaleString(locale()) : t('common.never')}.</p>
             <div className="row">
               <button className="btn" disabled={busy} onClick={async () => {
                 setBusy(true)
-                setMsg({ tone: 'info', text: t('Downloading the whole history…') })
+                setMsg({ tone: 'info', text: t('settings.downloadingWholeHistory') })
                 try {
                   const r = await api.post<{ activities: number }>('/api/garmin/sync?days=14&full=true')
-                  setMsg({ tone: 'ok', text: t('{n} activities synced (full history).', { n: r.activities }) })
+                  setMsg({ tone: 'ok', text: t('settings.activitiesSyncedFullHistory', { n: r.activities }) })
                   load(); onChange()
                 } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
-              }}><Icon name="refresh" />{t('Sync full history')}</button>
-              <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('Disconnect')}</button>
+              }}><Icon name="refresh" />{t('settings.syncFullHistory')}</button>
+              <button className="btn btn-ghost" disabled={busy} onClick={disconnect}>{t('settings.disconnect')}</button>
             </div>
           </>
         ) : st?.needs_mfa ? (
           <form className="stack" onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/mfa', { code })) }}>
-            <p className="small text-2" style={{ margin: 0 }}>{t('Garmin has sent a code to your email (check spam). Type it here:')}</p>
+            <p className="small text-2" style={{ margin: 0 }}>{t('settings.garminHasSentCode')}</p>
             <div className="field-action">
-              <label className="field">{t('Verification code')}
+              <label className="field">{t('settings.verificationCode')}
                 <input inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} />
               </label>
-              <button className="btn btn-primary" disabled={busy || !code.trim()}>{t('Verify')}</button>
+              <button className="btn btn-primary" disabled={busy || !code.trim()}>{t('settings.verify')}</button>
             </div>
           </form>
         ) : (!recovery || reconnecting) && (
           <form onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/login', { email, password: pw })) }}>
-            <p className="small text-2" style={{ marginTop: 0 }}>{t('Use the same email and password as in the Garmin Connect app. If Garmin sends you a code by email, you\'ll enter it in the next step.')}</p>
-            <p className="small muted">{t('Your password is not stored: only the session tokens, in the server\'s data folder. Unofficial Garmin API.')}</p>
+            <p className="small text-2" style={{ marginTop: 0 }}>{t('settings.useSameEmailPassword')}</p>
+            <p className="small muted">{t('settings.passwordNotStoredOnly')}</p>
             <div className="form-grid">
-              <label className="field">{t('Garmin Connect email')}
+              <label className="field">{t('settings.garminConnectEmail')}
                 <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" data-1p-ignore data-lpignore="true" required />
               </label>
-              <label className="field">{t('Password')}
+              <label className="field">{t('auth.password')}
                 <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="off" data-1p-ignore data-lpignore="true" required />
               </label>
             </div>
-            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? t('Connecting…') : reconnecting ? t('Reconnect with credentials') : t('Connect')}</button>
+            <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? t('settings.connecting') : reconnecting ? t('settings.reconnectCredentials') : t('settings.connect')}</button>
           </form>
         )}
       </div>
@@ -234,7 +235,7 @@ function HelioCard() {
       dev.addEventListener('gattserverdisconnected', () => { setState('idle'); setHr(null) })
       setState('connected')
     } catch (e) {
-      setRes(`Error: ${(e as Error).message}`)
+      setRes(t('common.errorDetail', { message: (e as Error).message }))
     }
   }
 
@@ -257,36 +258,36 @@ function HelioCard() {
       const kept = rr.current.filter((x) => (acc += x) > 30000)
       const avg = hrs.current.length ? hrs.current.reduce((a, b) => a + b, 0) / hrs.current.length : undefined
       try {
-        const r = await api.post<{ rmssd: number; ln_rmssd: number; readiness: { status: string } }>('/api/wellness/hrv-reading', { rr_ms: kept, avg_hr: avg })
-        setRes(`RMSSD ${r.rmssd} ms (lnRMSSD ${r.ln_rmssd}) · readiness: ${r.readiness.status}`)
+        const r = await api.post<Parameters<typeof formatHrvMeasurement>[0]>('/api/wellness/hrv-reading', { rr_ms: kept, avg_hr: avg })
+        setRes(formatHrvMeasurement(r))
       } catch (e) {
-        setRes(`Error: ${(e as Error).message}`)
+        setRes(t('common.errorDetail', { message: (e as Error).message }))
       }
     }, 1000)
   }
 
   return (
     <div className="card">
-      <ConnHead icon="heart" title={t('Heart-rate strap (HRV)')} status={state === 'idle' ? null : t('Connected')} />
+      <ConnHead icon="heart" title={t('settings.heartRateStrapHrv')} status={state === 'idle' ? null : t('settings.connected')} />
       <details style={{ marginTop: 10 }}>
-        <summary className="small">{t('How to use it (e.g. Amazfit Helio Strap)')}</summary>
+        <summary className="small">{t('settings.howUseEG')}</summary>
         <p className="small text-2" style={{ marginTop: 6 }}>
-        <strong>{t('While running:')}</strong> {t('turn on heart-rate broadcast on the strap (Zepp app for the Helio Strap) and pair it with your watch as an HR sensor. The watch records the strap’s heart rate and it arrives here with the sync.')}<br />
-        <strong>{t('Morning HRV:')}</strong> {t('after waking up, lying down, connect here and measure for 3 min (Chrome/Edge, Web Bluetooth).')}
+        <strong>{t('settings.whileRunning')}</strong> {t('settings.turnHeartRateBroadcast')}<br />
+        <strong>{t('settings.morningHrv')}</strong> {t('settings.afterWakingUpLying')}
         </p>
       </details>
-      {!bt ? <div style={{ marginTop: 12 }}><Banner>{t('This browser doesn\'t support Web Bluetooth. Use Chrome or Edge.')}</Banner></div> : (
+      {!bt ? <div style={{ marginTop: 12 }}><Banner>{t('settings.browserDoesnTSupport')}</Banner></div> : (
         <div className="row" style={{ marginTop: 12 }}>
-          {state === 'idle' && <button className="btn btn-primary" onClick={connect}><Icon name="bluetooth" />{t('Connect strap')}</button>}
-          {state !== 'idle' && <span className="stat-value" style={{ margin: 0 }}>{hr ?? '–'}<small>{t('bpm')}</small></span>}
-          {state === 'connected' && <button className="btn btn-primary" onClick={measure} disabled={!hasRR}>{hasRR ? t('Measure HRV (3 min)') : t('Waiting for RR intervals…')}</button>}
+          {state === 'idle' && <button className="btn btn-primary" onClick={connect}><Icon name="bluetooth" />{t('settings.connectStrap')}</button>}
+          {state !== 'idle' && <span className="stat-value" style={{ margin: 0 }}>{hr ?? '–'}<small>{t('common.bpm')}</small></span>}
+          {state === 'connected' && <button className="btn btn-primary" onClick={measure} disabled={!hasRR}>{hasRR ? t('settings.measureHrvThreeMin') : t('settings.waitingRrIntervals')}</button>}
           {state === 'measuring' && (
             <div className="grow" style={{ maxWidth: 260 }}>
-              <div className="small">{t('Stay still and breathe normally… {n} s', { n: left })}</div>
+              <div className="small">{t('settings.stayStillBreatheNormally', { n: left })}</div>
               <div className="progress" style={{ marginTop: 6 }}><span style={{ width: `${((180 - left) / 180) * 100}%` }} /></div>
             </div>
           )}
-          {state !== 'idle' && <button className="btn btn-ghost" onClick={() => devRef.current?.gatt?.disconnect()}>{t('Disconnect')}</button>}
+          {state !== 'idle' && <button className="btn btn-ghost" onClick={() => devRef.current?.gatt?.disconnect()}>{t('settings.disconnect')}</button>}
         </div>
       )}
       {res && <div style={{ marginTop: 10 }}><Banner tone={res.startsWith('Error') ? 'bad' : 'ok'}>{res}</Banner></div>}
@@ -301,16 +302,16 @@ function ImportCard() {
     fd.append('file', f)
     try {
       const r = await api.post<{ imported_days: number }>('/api/wellness/import', fd)
-      setRes({ tone: 'ok', text: t('{n} days imported.', { n: r.imported_days }) })
+      setRes({ tone: 'ok', text: t('settings.daysImported', { n: r.imported_days }) })
     } catch (e) {
       setRes({ tone: 'bad', text: (e as Error).message })
     }
   }
   return (
     <div className="card">
-      <ConnHead icon="heart" title={t('Import Zepp data (HRV, sleep)')} status={null} />
-      <p className="small text-2" style={{ marginTop: 10 }}>{t('In the Zepp app: Profile › Settings › Account › Export data. Upload the .zip or a CSV with date + HRV / resting HR / sleep.')}</p>
-      <label className="field" style={{ maxWidth: 360 }}>{t('File')}
+      <ConnHead icon="heart" title={t('settings.importZeppDataHrv')} status={null} />
+      <p className="small text-2" style={{ marginTop: 10 }}>{t('settings.zeppAppProfileSettings')}</p>
+      <label className="field" style={{ maxWidth: 360 }}>{t('settings.file')}
         <input type="file" accept=".zip,.csv" style={{ paddingTop: 9 }} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>
       {res && <div style={{ marginTop: 10 }}><Banner tone={res.tone}>{res.text}</Banner></div>}
@@ -356,34 +357,34 @@ export function HistoryImportCard() {
   const st = job?.stats ?? {}
   return (
     <div className="card" id="importar">
-      <ConnHead icon="upload" title={t('Import history (Strava, FIT, GPX, TCX)')} status={null} />
+      <ConnHead icon="upload" title={t('settings.importHistoryStravaFit')} status={null} />
       <p className="small text-2" style={{ marginTop: 10 }}>
-        {t('Bring in runs from earlier years for complete records and trends. Best efforts (1K, mile, 5K, 10K, half, marathon) are computed for each activity, and runs already present are skipped.')}
+        {t('settings.bringRunsEarlierYears')}
       </p>
       <details style={{ marginBottom: 10 }}>
-        <summary className="small">{t('How to get your files')}</summary>
+        <summary className="small">{t('settings.howGetFiles')}</summary>
         <ul className="small text-2" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-          <li><b>Strava:</b> {t('strava.com › Settings › My Account › “Download or Delete Your Account” › Request Archive. You get an email with a .zip: upload it as is (it can be several GB; it takes a few minutes).')}</li>
-          <li><b>{t('Garmin (full export):')}</b> {t('Garmin Account › Privacy › Export your data. Upload the .zip.')}</li>
-          <li><b>{t('Single files:')}</b> {t('.fit, .gpx or .tcx files (also .gz) from any watch or app.')}</li>
+          <li><b>Strava:</b> {t('settings.stravaComSettingsMy')}</li>
+          <li><b>{t('settings.garminFullExport')}</b> {t('settings.garminAccountPrivacyExport')}</li>
+          <li><b>{t('settings.singleFiles')}</b> {t('settings.fitGpxTcxFiles')}</li>
         </ul>
       </details>
-      <label className="field" style={{ maxWidth: 420 }}>{t('Files')}
+      <label className="field" style={{ maxWidth: 420 }}>{t('settings.files')}
         <input type="file" multiple accept=".zip,.fit,.gpx,.tcx,.gz" style={{ paddingTop: 9 }} disabled={uploading || job?.state === 'running'}
           onChange={(e) => e.target.files?.length && upload(e.target.files)} />
       </label>
-      {uploading && <div style={{ marginTop: 10 }}><Banner tone="info">{t('Uploading…')}</Banner></div>}
+      {uploading && <div style={{ marginTop: 10 }}><Banner tone="info">{t('common.uploading')}</Banner></div>}
       {job?.state === 'running' && (
         <div style={{ marginTop: 12 }} aria-live="polite">
-          <div className="small">{t('Processing')}{job.files > 1 ? ` ${t('file {n}/{total}', { n: job.file, total: job.files })}` : ''}: {job.done}/{job.total || '…'} · {t('{n} runs imported', { n: st.imported ?? 0 })}</div>
+          <div className="small">{t('settings.processing')}{job.files > 1 ? ` ${t('settings.fileLowercase', { n: job.file, total: job.files })}` : ''}: {job.done}/{job.total || '…'} · {t('settings.runsImported', { n: st.imported ?? 0 })}</div>
           <div className="progress" style={{ marginTop: 6 }}><span style={{ width: `${pct}%` }} /></div>
         </div>
       )}
       {job?.state === 'done' && (
         <div style={{ marginTop: 12 }}>
           <Banner tone="ok">
-            {t('{n} runs imported', { n: st.imported ?? 0 })}{st.oldest ? ` (${fmtDate(st.oldest, { month: 'short', year: 'numeric' })} – ${fmtDate(st.newest ?? st.oldest, { month: 'short', year: 'numeric' })})` : ''}, {t('{n} with efforts for records, {d} already present.', { n: st.with_efforts ?? 0, d: st.duplicates ?? 0 })}{' '}
-            <a href={tabHash('progress')}>{t('View records')}</a>
+            {t('settings.runsImported', { n: st.imported ?? 0 })}{st.oldest ? ` (${fmtDate(st.oldest, { month: 'short', year: 'numeric' })} – ${fmtDate(st.newest ?? st.oldest, { month: 'short', year: 'numeric' })})` : ''}, {t('settings.effortsRecordsAlreadyPresent', { n: st.with_efforts ?? 0, d: st.duplicates ?? 0 })}{' '}
+            <a href={tabHash('progress')}>{t('settings.viewRecords')}</a>
           </Banner>
         </div>
       )}
@@ -403,21 +404,21 @@ function ProfileCard() {
   const num = (v: string) => (v === '' ? null : +v)
   return (
     <div className="card">
-      <ConnHead icon="user" title={t('Profile and zones')} status={a.vdot ? `VDOT ${a.vdot}` : null} />
+      <ConnHead icon="user" title={t('settings.profileZones')} status={a.vdot ? `VDOT ${a.vdot}` : null} />
       <div className="form-grid" style={{ marginTop: 14 }}>
-        <label className="field">{t('Sex')}<select value={a.sex} onChange={(e) => setA({ ...a, sex: e.target.value })}><option value="male">{t('Male')}</option><option value="female">{t('Female')}</option></select></label>
-        <label className="field">{t('Age')}<input type="number" inputMode="numeric" value={a.age ?? ''} onChange={(e) => setA({ ...a, age: num(e.target.value) })} /></label>
-        <label className="field">{t('Max HR')}<input type="number" inputMode="numeric" value={a.max_hr ?? ''} onChange={(e) => setA({ ...a, max_hr: num(e.target.value) })} /></label>
-        <label className="field">{t('Resting HR')}<input type="number" inputMode="numeric" value={a.rest_hr ?? ''} onChange={(e) => setA({ ...a, rest_hr: num(e.target.value) })} /></label>
-        <label className="field">{t('Threshold HR (LTHR)')}<input type="number" inputMode="numeric" value={a.lthr ?? ''} onChange={(e) => setA({ ...a, lthr: num(e.target.value) })} /></label>
+        <label className="field">{t('common.sex')}<select value={a.sex} onChange={(e) => setA({ ...a, sex: e.target.value })}><option value="male">{t('common.male')}</option><option value="female">{t('common.female')}</option></select></label>
+        <label className="field">{t('common.age')}<input type="number" inputMode="numeric" value={a.age ?? ''} onChange={(e) => setA({ ...a, age: num(e.target.value) })} /></label>
+        <label className="field">{t('settings.maxHr')}<input type="number" inputMode="numeric" value={a.max_hr ?? ''} onChange={(e) => setA({ ...a, max_hr: num(e.target.value) })} /></label>
+        <label className="field">{t('settings.restingHr')}<input type="number" inputMode="numeric" value={a.rest_hr ?? ''} onChange={(e) => setA({ ...a, rest_hr: num(e.target.value) })} /></label>
+        <label className="field">{t('settings.thresholdHrLthr')}<input type="number" inputMode="numeric" value={a.lthr ?? ''} onChange={(e) => setA({ ...a, lthr: num(e.target.value) })} /></label>
       </div>
       <div className="row" style={{ marginTop: 12 }}>
-        <button className="btn btn-primary" onClick={() => api.put<Athlete>('/api/athlete', a).then((r) => { setA(r); setMsg({ tone: 'ok', text: t('Saved') }) })}>{t('Save')}</button>
-        {a.vdot_source && <span className="small muted">VDOT {a.vdot} · {t('source')}: {a.vdot_source}</span>}
+        <button className="btn btn-primary" onClick={() => api.put<Athlete>('/api/athlete', a).then((r) => { setA(r); setMsg({ tone: 'ok', text: t('common.saved') }) })}>{t('common.save')}</button>
+        {a.vdot_source && <span className="small muted">VDOT {a.vdot} · {t('settings.source')}: {a.vdot_source}</span>}
       </div>
       {a.hr_zones && (
         <div style={{ marginTop: 14 }}>
-          <div className="micro" style={{ marginBottom: 6 }}>{t('HR zones')}</div>
+          <div className="micro" style={{ marginBottom: 6 }}>{t('settings.hrZones')}</div>
           <div style={{ display: 'flex', gap: 2, borderRadius: 8, overflow: 'hidden' }}>
             {a.hr_zones.map((z, i) => (
               <div key={z.zone} style={{ flex: 1, background: ZONE_COLORS[i], color: i === 4 ? '#fff' : '#0E1116', padding: '6px 4px', textAlign: 'center', fontSize: 12, fontWeight: 600 }}>
@@ -428,18 +429,18 @@ function ProfileCard() {
         </div>
       )}
       <hr />
-      <h3>{t('New race result or test')}</h3>
-      <p className="small muted">{t('Recalculates your VDOT and the paces of all future workouts (including those already on the watch).')}</p>
+      <h3>{t('settings.newRaceResultTest')}</h3>
+      <p className="small muted">{t('settings.recalculatesVdotPacesAll')}</p>
       <div className="row" style={{ alignItems: 'flex-end' }}>
-        <label className="field" style={{ width: 140 }}>{t('Distance')}
+        <label className="field" style={{ width: 140 }}>{t('common.distance')}
           <select value={race.distance} onChange={(e) => setRace({ ...race, distance: e.target.value })}>
-            {[['mile', t('Mile')], ['3k', '3K'], ['5k', '5K'], ['10k', '10K'], ['15k', '15K'], ['half', t('Half')], ['marathon', t('Marathon')]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {[['mile', t('race.distance.mile')], ['3k', '3K'], ['5k', '5K'], ['10k', '10K'], ['15k', '15K'], ['half', t('common.half')], ['marathon', t('race.distance.marathon')]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
-        <label className="field" style={{ width: 160 }}>{t('Time')}<input placeholder={t('mm:ss or h:mm:ss')} value={race.time} onChange={(e) => setRace({ ...race, time: e.target.value })} /></label>
+        <label className="field" style={{ width: 160 }}>{t('common.time')}<input placeholder={t('settings.mmSsHMm')} value={race.time} onChange={(e) => setRace({ ...race, time: e.target.value })} /></label>
         <button className="btn" disabled={!race.time} onClick={() => api.post<{ vdot: number; workouts_updated: number; garmin_updated?: number }>('/api/athlete/race-result', { ...race, recalibrate: true })
-          .then((r) => { setMsg({ tone: 'ok', text: `VDOT ${r.vdot} · ${t('{n} workouts re-paced', { n: r.workouts_updated })}${r.garmin_updated ? ` · ${t('{n} updated on Garmin', { n: r.garmin_updated })}` : ''}` }); setA({ ...a, vdot: r.vdot }) })
-          .catch((e) => setMsg({ tone: 'bad', text: e.message }))}>{t('Apply')}</button>
+          .then((r) => { setMsg({ tone: 'ok', text: `VDOT ${r.vdot} · ${t('settings.workoutsRePaced', { n: r.workouts_updated })}${r.garmin_updated ? ` · ${t('settings.updatedGarmin', { n: r.garmin_updated })}` : ''}` }); setA({ ...a, vdot: r.vdot }) })
+          .catch((e) => setMsg({ tone: 'bad', text: e.message }))}>{t('common.apply')}</button>
       </div>
       {msg && <div style={{ marginTop: 10 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
     </div>
@@ -452,7 +453,7 @@ function CopyBlock({ text }: { text: string }) {
     <div className="copy-block">
       <pre>{text}</pre>
       <button className="btn btn-sm" onClick={() => navigator.clipboard?.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1500) })}>
-        {ok ? t('Copied') : t('Copy')}
+        {ok ? t('settings.copied') : t('settings.copy')}
       </button>
     </div>
   )
@@ -465,26 +466,26 @@ function CoachCard({ admin }: { admin: boolean }) {
   const [how, setHow] = useState<'docker' | 'clone'>('docker')
   if (!data) return null
   const shown = tab ?? (['nvidia', 'gemini', 'ollama'].includes(data.provider) ? data.provider as 'nvidia' | 'gemini' | 'ollama' : data.provider === 'anthropic' ? 'api' : 'nvidia')
-  const tk = token ?? t('<your personal token>')
+  const tk = token ?? t('settings.personalToken')
   const server = !data.mcp.remote
     ? { command: data.mcp.command, args: data.mcp.args, env: { PYTHONPATH: data.mcp.cwd } }
     : how === 'docker'
       ? { command: 'docker', args: ['run', '-i', '--rm', '-e', 'OPENRUN_URL', '-e', 'OPENRUN_API_TOKEN', data.mcp.image, 'python', '-m', 'app.mcp_server'],
           env: { OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
-      : { command: `${t('<path to repo>')}/backend/.venv/bin/python`, args: ['-m', 'app.mcp_server'],
-          env: { PYTHONPATH: `${t('<path to repo>')}/backend`, OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
+      : { command: `${t('settings.pathRepo')}/backend/.venv/bin/python`, args: ['-m', 'app.mcp_server'],
+          env: { PYTHONPATH: `${t('settings.pathRepo')}/backend`, OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
   const claudeCfg = JSON.stringify({ mcpServers: { openrun: server } }, null, 2)
   if (!admin)
     return (
       <div className="card">
-        <ConnHead icon="sparkles" title={t('AI coach')} status={data.configured ? t('ready') : t('not configured')} tone={data.configured ? 'good' : 'warn'} />
-        <p className="small text-2" style={{ marginTop: 10 }}>{t('Ask the coach in the Coach tab. It knows your plan, your runs and how you are, and can change workouts for you.')}</p>
+        <ConnHead icon="sparkles" title={t('navigation.aiCoach')} status={data.configured ? t('settings.ready') : t('settings.notConfigured')} tone={data.configured ? 'good' : 'warn'} />
+        <p className="small text-2" style={{ marginTop: 10 }}>{t('settings.askCoachCoachTab')}</p>
         <details>
-          <summary className="small">{t('Advanced: use your data from Claude Desktop or Gemini CLI (MCP)')}</summary>
+          <summary className="small">{t('settings.advancedUseDataClaude')}</summary>
           <div className="small" style={{ marginTop: 8 }}>
-            <p className="muted">{t('OpenRun runs on a server: the MCP server runs on your computer and talks to it with your personal token.')}</p>
+            <p className="muted">{t('settings.openrunRunsServerMcp')}</p>
             <McpToken onToken={setToken} />
-            {data.mcp.remote && <><Segmented label={t('How to run the MCP server')} value={how} onChange={setHow} options={[['docker', t('With Docker (nothing else to install)')], ['clone', t('From a clone of the repo')]]} /><div style={{ height: 10 }} /></>}
+            {data.mcp.remote && <><Segmented label={t('settings.howRunMcpServer')} value={how} onChange={setHow} options={[['docker', t('settings.dockerNothingElseInstall')], ['clone', t('settings.cloneRepo')]]} /><div style={{ height: 10 }} /></>}
             <CopyBlock text={claudeCfg} />
           </div>
         </details>
@@ -492,52 +493,52 @@ function CoachCard({ admin }: { admin: boolean }) {
     )
   return (
     <div className="card">
-      <ConnHead icon="sparkles" title={t('AI coach')} status={`${data.provider} · ${data.configured ? t('ready') : t('not configured')}`} tone={data.configured ? 'good' : 'warn'} />
-      <p className="small text-2" style={{ marginTop: 10 }}>{t('The coach runs inside OpenRun with the provider configured on the server. The tools and rules are the same in every case.')}</p>
-      <Segmented label={t('Coach option')} value={shown} onChange={setTab}
-        options={[['nvidia', t('Free NVIDIA')], ['gemini', t('Free Gemini')], ['api', t('Paid API')], ['ollama', t('Local Ollama')], ['mcp', t('Outside the app (MCP)')]]} />
+      <ConnHead icon="sparkles" title={t('navigation.aiCoach')} status={`${data.provider} · ${data.configured ? t('settings.ready') : t('settings.notConfigured')}`} tone={data.configured ? 'good' : 'warn'} />
+      <p className="small text-2" style={{ marginTop: 10 }}>{t('settings.coachRunsInsideOpenrun')}</p>
+      <Segmented label={t('settings.coachOption')} value={shown} onChange={setTab}
+        options={[['nvidia', t('settings.freeNvidia')], ['gemini', t('settings.freeGemini')], ['api', t('settings.paidApi')], ['ollama', t('settings.localOllama')], ['mcp', t('settings.outsideAppMcp')]]} />
       <div style={{ marginTop: 12 }} className="small">
         {shown === 'mcp' && (
           <>
-            <p><b>{t('No extra cost with Claude (Free/Pro/Max):')}</b> {t('connect OpenRun as an MCP server in Claude Desktop and chat there; Claude uses your data and creates workouts that show up here. Claude Desktop settings › Developer › Edit config and add:')}</p>
+            <p><b>{t('settings.noExtraCostClaude')}</b> {t('settings.connectOpenrunMcpServer')}</p>
             {data.mcp.remote && (
               <>
-                <p className="muted">{t('OpenRun runs on a server: the MCP server runs on your computer and talks to it with your personal token.')}</p>
+                <p className="muted">{t('settings.openrunRunsServerMcp')}</p>
                 <McpToken onToken={setToken} />
-                <Segmented label={t('How to run the MCP server')} value={how} onChange={setHow} options={[['docker', t('With Docker (nothing else to install)')], ['clone', t('From a clone of the repo')]]} />
+                <Segmented label={t('settings.howRunMcpServer')} value={how} onChange={setHow} options={[['docker', t('settings.dockerNothingElseInstall')], ['clone', t('settings.cloneRepo')]]} />
                 <div style={{ height: 10 }} />
               </>
             )}
             <CopyBlock text={claudeCfg} />
-            <p className="muted">{t('Restart Claude Desktop. It also works with Gemini CLI (free with a Google account) in ~/.gemini/settings.json with the same mcpServers block. ChatGPT/Claude/Gemini subscriptions don’t include API access for your own apps: that’s why MCP is used.')}</p>
+            <p className="muted">{t('settings.restartClaudeDesktopAlso')}</p>
           </>
         )}
         {shown === 'nvidia' && (
           <>
-            <p><b>{t('Free in-app chat with NVIDIA:')}</b> {t('create an account at build.nvidia.com (NVIDIA Developer, phone verification, no card), generate an API key (nvapi-…) and set:')}</p>
+            <p><b>{t('settings.freeAppChatNvidia')}</b> {t('settings.createAccountBuildNvidia')}</p>
             <CopyBlock text={'OPENRUN_PROVIDER=nvidia\nNVIDIA_API_KEY=nvapi-...\n# optional: OPENRUN_MODEL=minimaxai/minimax-m3.1-flash (default)'} />
-            <p className="muted">{t('~40 requests per minute (each coach answer can use several). Trial/evaluation terms: NVIDIA may limit or end access. On a server, set them as environment variables (.env).')}</p>
+            <p className="muted">{t('settings.fortyRequestsPerMinute')}</p>
           </>
         )}
         {shown === 'gemini' && (
           <>
-            <p><b>{t('Free in-app chat:')}</b> {t('create an API key in Google AI Studio (free tier with daily limits) and start with:')}</p>
+            <p><b>{t('settings.freeAppChat')}</b> {t('settings.createApiKeyGoogle')}</p>
             <CopyBlock text={'export OPENRUN_PROVIDER=gemini\nexport GEMINI_API_KEY=...\n./run.sh'} />
-            <p className="muted">{t('Note: on the free tier Google may use the conversations to improve its products (this is health data).')}</p>
+            <p className="muted">{t('settings.noteFreeTierGoogle')}</p>
           </>
         )}
         {shown === 'ollama' && (
           <>
-            <p><b>{t('100% local and free:')}</b> {t('install Ollama and a model with tool support (e.g. qwen3:8b, ~5 GB):')}</p>
+            <p><b>{t('settings.value100LocalFree')}</b> {t('settings.installOllamaModelTool')}</p>
             <CopyBlock text={'ollama pull qwen3:8b\nexport OPENRUN_PROVIDER=ollama\n./run.sh'} />
-            <p className="muted">{t('Fully private, but small models reason worse and sometimes fail with tools.')}</p>
+            <p className="muted">{t('settings.fullyPrivateButSmall')}</p>
           </>
         )}
         {shown === 'api' && (
           <>
-            <p><b>{t('Best in-app quality, pay per use:')}</b></p>
+            <p><b>{t('settings.bestAppQualityPay')}</b></p>
             <CopyBlock text={'export ANTHROPIC_API_KEY=sk-ant-...\nexport OPENRUN_MODEL=claude-haiku-5-5   # cheaper\n./run.sh'} />
-            <p className="muted">{t('Also:')} <code style={{ overflowWrap: 'anywhere' }}>OPENRUN_PROVIDER=groq|openrouter|openai</code> {t('with its API key.')}</p>
+            <p className="muted">{t('settings.also')} <code style={{ overflowWrap: 'anywhere' }}>OPENRUN_PROVIDER=groq|openrouter|openai</code> {t('settings.apiKey')}</p>
           </>
         )}
       </div>
@@ -560,19 +561,19 @@ function Toggle({ label, help, checked, onChange }: { label: string; help: strin
 function summarize(step: { step: string; ok: boolean; result?: unknown; error?: string }) {
   if (!step.ok) return `error: ${step.error}`
   const r = step.result as Record<string, unknown> | unknown[] | null
-  if (Array.isArray(r)) return r.length ? t('{n} changes', { n: r.length }) : t('no changes')
+  if (Array.isArray(r)) return r.length ? t('settings.changes', { n: r.length }) : t('settings.noChanges')
   if (r && typeof r === 'object') {
     const { workout_cleanup, ...rest } = r
     const summary = Object.entries(rest).filter(([, v]) => v !== null && !(Array.isArray(v) && !v.length))
       .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
     if (workout_cleanup && typeof workout_cleanup === 'object') {
       const cleanup = workout_cleanup as { removed: number; failed: number; unverified: number; stopped?: string }
-      summary.push(t('Garmin workouts removed: {n}', { n: cleanup.removed }))
-      if (cleanup.failed) summary.push(t('Cleanup failures: {n}', { n: cleanup.failed }))
-      if (cleanup.unverified) summary.push(t('Workout ownership unverified: {n}', { n: cleanup.unverified }))
-      if (cleanup.stopped === 'rate_limit') summary.push(t('Cleanup paused: Garmin rate limit'))
-      if (cleanup.stopped === 'reconnect_required') summary.push(t('Cleanup paused: reconnect Garmin'))
-      if (cleanup.stopped === 'unverified_account') summary.push(t('Cleanup paused: Garmin account could not be verified'))
+      summary.push(t('settings.garminWorkoutsRemoved', { n: cleanup.removed }))
+      if (cleanup.failed) summary.push(t('settings.cleanupFailures', { n: cleanup.failed }))
+      if (cleanup.unverified) summary.push(t('settings.workoutOwnershipUnverified', { n: cleanup.unverified }))
+      if (cleanup.stopped === 'rate_limit') summary.push(t('settings.cleanupPausedGarminRate'))
+      if (cleanup.stopped === 'reconnect_required') summary.push(t('settings.cleanupPausedReconnectGarmin'))
+      if (cleanup.stopped === 'unverified_account') summary.push(t('settings.cleanupPausedGarminAccount'))
     }
     return summary.join(' · ') || 'ok'
   }
@@ -591,38 +592,38 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
   const last = log.data?.items?.[log.data.items.length - 1]
   return (
     <div className="card">
-      <ConnHead icon="zap" title={t('Daily automation')} status={st.auto_sync ? t('Daily at {time}', { time: st.sync_time }) : t('Off')} tone={st.auto_sync ? 'good' : 'warn'} />
+      <ConnHead icon="zap" title={t('settings.dailyAutomation')} status={st.auto_sync ? t('settings.daily', { time: st.sync_time }) : t('settings.off')} tone={st.auto_sync ? 'good' : 'warn'} />
       <p className="small text-2" style={{ marginTop: 10 }}>{selfHost
-        ? t('Every morning: sync Garmin → analyse your workouts → adjust paces → adapt to readiness → send the next 7 days to the watch (only what changed). If the computer was off at that time, it runs when OpenRun starts.')
-        : t('Every morning the server syncs Garmin, analyses your workouts, adjusts paces to how you are, and sends the next 7 days to your watch. You don\'t need to do anything.')}</p>
-      <Toggle label={t('Daily routine')} help={selfHost ? t('Needs OpenRun running (see “Start automatically” below).') : t('Runs on the server at this time, even with your phone off.')} checked={st.auto_sync} onChange={(v) => save({ auto_sync: v })} />
+        ? t('settings.everyMorningSyncGarmin')
+        : t('settings.everyMorningServerSyncs')}</p>
+      <Toggle label={t('settings.dailyRoutine')} help={selfHost ? t('settings.needsOpenrunRunningSee') : t('settings.runsServerTimeEven')} checked={st.auto_sync} onChange={(v) => save({ auto_sync: v })} />
       <div className="row" style={{ paddingLeft: 32, marginBottom: 6 }}>
-        <label className="field" style={{ width: 140 }}>{t('Routine time')}<input type="time" value={st.sync_time} onChange={(e) => e.target.value && save({ sync_time: e.target.value })} /></label>
-        <label className="field" style={{ width: 160 }}>{t('You usually train at')}
+        <label className="field" style={{ width: 140 }}>{t('settings.routineTime')}<input type="time" value={st.sync_time} onChange={(e) => e.target.value && save({ sync_time: e.target.value })} /></label>
+        <label className="field" style={{ width: 160 }}>{t('settings.usuallyTrain')}
           <select value={st.run_hour} onChange={(e) => save({ run_hour: +e.target.value })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}</select>
         </label>
       </div>
-      <Toggle label={t('Send to watch')} help={t('Keeps the next 7 days in the Garmin calendar.')} checked={st.auto_push} onChange={(v) => save({ auto_push: v })} />
-      <Toggle label={t('Adjust paces automatically')} help={t('Post-run analysis: VDOT ±0.5 if 2 of the last 3 quality sessions are easier or harder than planned.')} checked={st.auto_pace} onChange={(v) => save({ auto_pace: v })} />
-      <Toggle label={t('Adapt to readiness')} help={t('Low HRV/resting HR/sleep → reduce or change the day\'s session.')} checked={st.auto_adapt} onChange={(v) => save({ auto_adapt: v })} />
+      <Toggle label={t('common.sendWatch')} help={t('settings.keepsNextSevenDays')} checked={st.auto_push} onChange={(v) => save({ auto_push: v })} />
+      <Toggle label={t('settings.adjustPacesAutomatically')} help={t('settings.postRunAnalysisVdot')} checked={st.auto_pace} onChange={(v) => save({ auto_pace: v })} />
+      <Toggle label={t('settings.adaptReadiness')} help={t('settings.lowHrvRestingHr')} checked={st.auto_adapt} onChange={(v) => save({ auto_adapt: v })} />
       <details style={{ marginTop: 6 }}>
-        <summary className="small">{t('Location for the weather')} {st.lat != null ? `(${st.lat.toFixed(2)}, ${st.lon?.toFixed(2)})` : t('(automatic: start of your latest run)')}</summary>
+        <summary className="small">{t('settings.locationWeather')} {st.lat != null ? `(${st.lat.toFixed(2)}, ${st.lon?.toFixed(2)})` : t('settings.automaticStartLatestRun')}</summary>
         <div className="row" style={{ marginTop: 8, alignItems: 'flex-end' }}>
-          <label className="field" style={{ width: 130 }}>{t('Latitude')}<input type="number" step="0.01" defaultValue={st.lat ?? ''} onBlur={(e) => save({ lat: e.target.value === '' ? null : +e.target.value })} /></label>
-          <label className="field" style={{ width: 130 }}>{t('Longitude')}<input type="number" step="0.01" defaultValue={st.lon ?? ''} onBlur={(e) => save({ lon: e.target.value === '' ? null : +e.target.value })} /></label>
+          <label className="field" style={{ width: 130 }}>{t('settings.latitude')}<input type="number" step="0.01" defaultValue={st.lat ?? ''} onBlur={(e) => save({ lat: e.target.value === '' ? null : +e.target.value })} /></label>
+          <label className="field" style={{ width: 130 }}>{t('settings.longitude')}<input type="number" step="0.01" defaultValue={st.lon ?? ''} onBlur={(e) => save({ lon: e.target.value === '' ? null : +e.target.value })} /></label>
           {'geolocation' in navigator && window.isSecureContext && (
-            <button className="btn btn-sm" onClick={() => navigator.geolocation.getCurrentPosition((p) => save({ lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }))}>{t('Use my location')}</button>
+            <button className="btn btn-sm" onClick={() => navigator.geolocation.getCurrentPosition((p) => save({ lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }))}>{t('settings.useMyLocation')}</button>
           )}
         </div>
       </details>
       <hr />
       <div className="row spread">
-        <span className="small muted">{last ? t('Last routine: {date}', { date: new Date(last.at).toLocaleString(locale()) }) : t('The routine has not run yet.')}</span>
+        <span className="small muted">{last ? t('settings.lastRoutine', { date: new Date(last.at).toLocaleString(locale()) }) : t('settings.routineHasNotRun')}</span>
         <button className="btn btn-sm" disabled={busy} onClick={async () => {
           setBusy(true)
           setMsg(null)
-          try { await api.post('/api/daily/run'); log.reload(); setMsg({ tone: 'ok', text: t('Routine done.') }) } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
-        }}><Icon name="refresh" size={16} className={busy ? 'spin' : ''} />{busy ? t('Running…') : t('Run now')}</button>
+          try { await api.post('/api/daily/run'); log.reload(); setMsg({ tone: 'ok', text: t('settings.routineDone') }) } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
+        }}><Icon name="refresh" size={16} className={busy ? 'spin' : ''} />{busy ? t('settings.running') : t('settings.runNow')}</button>
       </div>
       {last && (
         <ul className="small text-2" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
@@ -631,10 +632,10 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
       )}
       {msg && <div style={{ marginTop: 10 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
       {selfHost && <details style={{ marginTop: 10 }}>
-        <summary className="small">{t('Start automatically at login (macOS)')}</summary>
-        <p className="small text-2" style={{ marginTop: 6 }}>{t('For the routine to run every day, OpenRun has to be running. This script registers it with launchd so it starts at login:')}</p>
-        <CopyBlock text={t('scripts/install-autostart.sh\n# with access from your phone:\nOPENRUN_PIN=your-pin scripts/install-autostart.sh --lan')} />
-        <p className="small muted">{t('Status, restart, PIN change and uninstall: docs/es/arranque-y-movil.md in the repository.')}</p>
+        <summary className="small">{t('settings.startAutomaticallyLoginMacos')}</summary>
+        <p className="small text-2" style={{ marginTop: 6 }}>{t('settings.routineRunEveryDay')}</p>
+        <CopyBlock text={t('settings.scriptsInstallAutostartSh')} />
+        <p className="small muted">{t('settings.statusRestartPinChange')}</p>
       </details>}
     </div>
   )
@@ -647,26 +648,26 @@ function MobileCard({ data, selfHost }: { data: Net | null; selfHost: boolean })
   if (data.public || !selfHost)
     return (
       <div className="card stack">
-        <ConnHead icon="smartphone" title={t('OpenRun on your phone')} status={isStandalone() ? t('Installed') : null} />
-        <p className="small text-2" style={{ margin: 0 }}>{t('Add it to your home screen: it opens like any other app, full screen, and can send you notifications.')}</p>
+        <ConnHead icon="smartphone" title={t('settings.openrunPhone')} status={isStandalone() ? t('settings.installed') : null} />
+        <p className="small text-2" style={{ margin: 0 }}>{t('settings.addHomeScreenOpens')}</p>
         <InstallGuide />
         {!isStandalone() && <CopyBlock text={window.location.origin} />}
       </div>
     )
   return (
     <div className="card">
-      <ConnHead icon="watch" title={t('OpenRun on your phone')} status={data.lan_enabled ? t('Wi-Fi enabled') : t('This computer only')} tone={data.lan_enabled ? 'good' : 'warn'} />
+      <ConnHead icon="watch" title={t('settings.openrunPhone')} status={data.lan_enabled ? t('settings.wiFiEnabled') : t('settings.computerOnly')} tone={data.lan_enabled ? 'good' : 'warn'} />
       {data.lan_enabled ? (
         <>
-          <p className="small text-2" style={{ marginTop: 10 }}>{t('With your phone on the same Wi-Fi, open:')}</p>
+          <p className="small text-2" style={{ marginTop: 10 }}>{t('settings.phoneSameWiFi')}</p>
           {data.urls.map((u) => <CopyBlock key={u} text={u} />)}
-          <p className="small muted">{t('It asks for the PIN once. Then: Safari › Share › “Add to Home Screen” (iPhone) or Chrome › “Install app” (Android) and it opens like an app.')}</p>
+          <p className="small muted">{t('settings.asksPinOnceThen')}</p>
         </>
       ) : (
         <>
-          <p className="small text-2" style={{ marginTop: 10 }}>{t('Right now it only opens on this computer. To use it on your phone (same Wi-Fi), start it with a PIN:')}</p>
-          <CopyBlock text={t('OPENRUN_HOST=0.0.0.0 OPENRUN_PIN=your-pin ./run.sh')} />
-          <p className="small muted">{t('Away from home: install Tailscale (free) on the computer and the phone and use the Tailscale IP. Don\'t open the port on your router.')}</p>
+          <p className="small text-2" style={{ marginTop: 10 }}>{t('settings.rightNowOnlyOpens')}</p>
+          <CopyBlock text={t('settings.openrunHost00')} />
+          <p className="small muted">{t('settings.awayHomeInstallTailscale')}</p>
         </>
       )}
     </div>
@@ -698,7 +699,7 @@ function NotificationsCard() {
     setMsg(null)
     try {
       const perm = await Notification.requestPermission()
-      if (perm !== 'granted') throw new Error(t('Permission denied. Allow it in the browser settings for this site.'))
+      if (perm !== 'granted') throw new Error(t('settings.permissionDeniedAllowBrowser'))
       const reg = await navigator.serviceWorker.register('/sw.js')
       await navigator.serviceWorker.ready
       const key = info.data?.public_key ?? (await api.get<{ public_key: string }>('/api/push')).public_key
@@ -706,7 +707,7 @@ function NotificationsCard() {
       await api.post('/api/push/subscribe', sub.toJSON())
       setHere(true)
       info.reload()
-      setMsg({ tone: 'ok', text: t('Notifications enabled on this device.') })
+      setMsg({ tone: 'ok', text: t('settings.notificationsEnabledDevice') })
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
   }
   const disable = async () => {
@@ -721,22 +722,22 @@ function NotificationsCard() {
   const needsInstall = isIOS() && !isStandalone()
   return (
     <div className="card stack">
-      <ConnHead icon="alert" title={t('Notifications')} status={info.data ? (info.data.devices === 1 ? t('1 device') : t('{n} devices', { n: info.data.devices })) : null} tone={info.data?.devices ? 'good' : 'warn'} />
-      <p className="small text-2" style={{ margin: 0 }}>{t('The app\'s own alerts, no Telegram or anything else: your workout in the morning, the analysis when each run syncs and the Monday summary.')}</p>
-      {!supported ? <Banner tone="info">{needsInstall ? t('On iPhone: Share › “Add to Home Screen”, open OpenRun from the icon and come back here (iOS 16.4 or later).') : t('This browser does not support push notifications.')}</Banner>
-        : needsInstall ? <Banner tone="info">{t('On iPhone, notifications only work with the app added to the home screen: Share › “Add to Home Screen” and open it from the icon.')}</Banner>
+      <ConnHead icon="alert" title={t('settings.notifications')} status={info.data ? t('settings.devices', { n: info.data.devices }) : null} tone={info.data?.devices ? 'good' : 'warn'} />
+      <p className="small text-2" style={{ margin: 0 }}>{t('settings.appSOwnAlerts')}</p>
+      {!supported ? <Banner tone="info">{needsInstall ? t('settings.iphoneShareAddHome') : t('settings.browserDoesNotSupport')}</Banner>
+        : needsInstall ? <Banner tone="info">{t('settings.iphoneNotificationsOnlyWork')}</Banner>
           : (
             <div className="row">
-              {here ? <button className="btn btn-sm" disabled={busy} onClick={disable}>{t('Turn off on this device')}</button>
-                : <button className="btn btn-primary btn-sm" disabled={busy || here === null} onClick={enable}><Icon name="alert" size={16} />{t('Turn on on this device')}</button>}
+              {here ? <button className="btn btn-sm" disabled={busy} onClick={disable}>{t('settings.turnOffDevice')}</button>
+                : <button className="btn btn-primary btn-sm" disabled={busy || here === null} onClick={enable}><Icon name="alert" size={16} />{t('settings.turnDevice')}</button>}
               {!!info.data?.devices && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={async () => {
-                try { await api.post('/api/push/test'); setMsg({ tone: 'ok', text: t('Sent. It should arrive in a few seconds.') }) } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
-              }}>{t('Send test')}</button>}
+                try { await api.post('/api/push/test'); setMsg({ tone: 'ok', text: t('settings.sentShouldArriveFew') }) } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
+              }}>{t('settings.sendTest')}</button>}
             </div>
           )}
-      <Toggle label={t('Workout of the day')} help={t('In the morning, after the {time} routine.', { time: st.sync_time })} checked={st.notify_morning} onChange={(v) => save({ notify_morning: v })} />
-      <Toggle label={t('Analysis of each run')} help={t('When a new run syncs (Garmin is checked every ~2 h from 9:00 to 22:00).')} checked={st.notify_analysis} onChange={(v) => save({ notify_analysis: v })} />
-      <Toggle label={t('Weekly summary')} help={t('On Mondays: how the week went and what to focus on.')} checked={st.notify_weekly} onChange={(v) => save({ notify_weekly: v })} />
+      <Toggle label={t('settings.workoutDay')} help={t('settings.morningAfterRoutine', { time: st.sync_time })} checked={st.notify_morning} onChange={(v) => save({ notify_morning: v })} />
+      <Toggle label={t('settings.analysisEachRun')} help={t('settings.whenNewRunSyncs')} checked={st.notify_analysis} onChange={(v) => save({ notify_analysis: v })} />
+      <Toggle label={t('settings.weeklySummary')} help={t('settings.mondaysHowWeekWent')} checked={st.notify_weekly} onChange={(v) => save({ notify_weekly: v })} />
       {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
     </div>
   )
@@ -747,22 +748,22 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   return (
-    <Sheet title={t('Delete my account')} onClose={onClose} labelledBy="del-title">
+    <Sheet title={t('settings.deleteMyAccount')} onClose={onClose} labelledBy="del-title">
       <form className="stack" onSubmit={async (e) => {
         e.preventDefault()
         setBusy(true)
         setErr(null)
         try { await api.post('/api/account/delete', { password: pw }); window.location.hash = ''; window.location.reload() } catch (x) { setErr((x as Error).message); setBusy(false) }
       }}>
-        <Banner tone="bad">{t('Your plan, activities, health data, races and coach chat will be deleted. This cannot be undone.')}</Banner>
-        <p className="small text-2" style={{ margin: 0 }}>{t('Tip: download your data first.')}</p>
-        <label className="field">{t('Your password, to confirm')}
+        <Banner tone="bad">{t('settings.planActivitiesHealthData')}</Banner>
+        <p className="small text-2" style={{ margin: 0 }}>{t('settings.tipDownloadDataFirst')}</p>
+        <label className="field">{t('settings.passwordConfirm')}
           <input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required autoFocus />
         </label>
         <div className="row">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
           <span className="grow" />
-          <button className="btn btn-danger" disabled={!pw || busy}><Icon name="trash" size={16} />{t('Delete for good')}</button>
+          <button className="btn btn-danger" disabled={!pw || busy}><Icon name="trash" size={16} />{t('settings.deleteGood')}</button>
         </div>
         {err && <Banner tone="bad">{err}</Banner>}
       </form>
@@ -794,28 +795,28 @@ function AccountCard({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
   }
   return (
     <div className="card stack">
-      <ConnHead icon="user" title={t('Your account')} status={me.is_admin ? t('Administrator') : null} />
-      <p className="small text-2" style={{ margin: 0 }}>{t('Username')} <b>{me.username}</b>. {t('Your data, your plan, your Garmin and your coach chat are yours alone.')}</p>
+      <ConnHead icon="user" title={t('settings.account')} status={me.is_admin ? t('settings.administrator') : null} />
+      <p className="small text-2" style={{ margin: 0 }}>{t('auth.username')} <b>{me.username}</b>. {t('settings.dataPlanGarminCoach')}</p>
       {acc.data?.ai && !me.is_demo && (
-        <div className="small text-2">{t('AI coach today:')} <b className="num">{acc.data.ai.count}</b> {acc.data.ai.limit != null ? t('of {n} requests (resets daily)', { n: acc.data.ai.limit }) : t('requests (no limit)')}</div>
+        <div className="small text-2">{t('settings.aiCoachToday')} <b className="num">{acc.data.ai.count}</b> {acc.data.ai.limit != null ? t('settings.requestsResetsDaily', { n: acc.data.ai.limit }) : t('settings.requestsNoLimit')}</div>
       )}
       {me.is_demo ? (
-        <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => api.post('/api/auth/logout').then(() => { window.location.hash = ''; window.location.reload() })}>{t('Sign out')}</button>
+        <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => api.post('/api/auth/logout').then(() => { window.location.hash = ''; window.location.reload() })}>{t('settings.signOut')}</button>
       ) : (<>
       <div className="row" style={{ alignItems: 'flex-end' }}>
-        <label className="field grow">{t('Name')}<input value={name} disabled={saving} onChange={(e) => setName(e.target.value)} /></label>
-        <button className="btn btn-sm" disabled={saving || !name.trim() || name === me.name} onClick={() => save({ name }, t('Name saved'))}>{t('Save')}</button>
+        <label className="field grow">{t('common.name')}<input value={name} disabled={saving} onChange={(e) => setName(e.target.value)} /></label>
+        <button className="btn btn-sm" disabled={saving || !name.trim() || name === me.name} onClick={() => save({ name }, t('settings.nameSaved'))}>{t('common.save')}</button>
       </div>
       <details>
-      <summary className="small">{t('Change password')}</summary>
-      <form className="stack" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); save({ current_password: cur, new_password: pw }, t('Password changed. Your other devices will have to sign in again.')) }}>
+      <summary className="small">{t('settings.changePassword')}</summary>
+      <form className="stack" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); save({ current_password: cur, new_password: pw }, t('settings.passwordChangedOtherDevices')) }}>
         <input type="text" autoComplete="username" value={me.username} readOnly hidden />
         <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
-          <label className="field">{t('Current password')}<input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} /></label>
-          <label className="field">{t('New password')}<input type="password" autoComplete="new-password" minLength={10} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
+          <label className="field">{t('settings.currentPassword')}<input type="password" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} /></label>
+          <label className="field">{t('common.newPassword')}<input type="password" autoComplete="new-password" minLength={10} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
         </div>
         <div className="row">
-          <button className="btn btn-sm" disabled={saving || !pw || !cur}>{t('Change password')}</button>
+          <button className="btn btn-sm" disabled={saving || !pw || !cur}>{t('settings.changePassword')}</button>
         </div>
       </form>
       </details>
@@ -823,11 +824,11 @@ function AccountCard({ me, onMe }: { me: Me; onMe: (me: Me) => void }) {
       {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}
       <hr style={{ margin: '4px 0' }} />
       <div className="row" style={{ gap: 6 }}>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('openrun:tour'))}><Icon name="help" size={16} />{t('App tour')}</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPrivacy(true)}><Icon name="shield" size={16} />{t('Privacy')}</button>
-        <a className="btn btn-ghost btn-sm" href="/api/account/export" download><Icon name="download" size={16} />{t('Download my data')}</a>
-        {!me.is_demo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => api.post('/api/auth/logout').then(() => { window.location.hash = ''; window.location.reload() })}><Icon name="external" size={16} />{t('Sign out')}</button>}
-        {!me.is_admin && !me.is_demo && <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}><Icon name="trash" size={16} />{t('Delete my account')}</button>}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.dispatchEvent(new Event('openrun:tour'))}><Icon name="help" size={16} />{t('settings.appTour')}</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPrivacy(true)}><Icon name="shield" size={16} />{t('common.privacy')}</button>
+        <a className="btn btn-ghost btn-sm" href="/api/account/export" download><Icon name="download" size={16} />{t('settings.downloadMyData')}</a>
+        {!me.is_demo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => api.post('/api/auth/logout').then(() => { window.location.hash = ''; window.location.reload() })}><Icon name="external" size={16} />{t('settings.signOut')}</button>}
+        {!me.is_admin && !me.is_demo && <button type="button" className="btn btn-ghost btn-sm" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}><Icon name="trash" size={16} />{t('settings.deleteMyAccount')}</button>}
       </div>
       {privacy && <PrivacySheet onClose={() => setPrivacy(false)} />}
       {del && <DeleteAccount onClose={() => setDel(false)} />}
@@ -841,9 +842,9 @@ type UserRow = Me & { created_at: string; activities: number; ai_today: number; 
 type Backup = { last: string | null; offsite: boolean; last_offsite: string | null; error: string | null }
 
 const since = (iso?: string | null) => {
-  if (!iso) return t('never')
+  if (!iso) return t('common.never')
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
-  return m < 60 ? t('{n} min ago', { n: Math.max(1, m) }) : m < 1440 ? t('{n} h ago', { n: Math.round(m / 60) }) : t('{n} d ago', { n: Math.round(m / 1440) })
+  return m < 60 ? t('time.minutesAgo', { n: Math.max(1, m) }) : m < 1440 ? t('time.hoursAgo', { n: Math.round(m / 60) }) : t('time.daysAgo', { n: Math.round(m / 1440) })
 }
 
 function ShareLink({ url, text }: { url: string; text: string }) {
@@ -851,7 +852,7 @@ function ShareLink({ url, text }: { url: string; text: string }) {
   return (
     <div className="stack" style={{ gap: 4 }}>
       <CopyBlock text={url} />
-      {share && <button className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => share.call(navigator, { title: 'OpenRun', text, url }).catch(() => {})}><Icon name="share" size={16} />{t('Send')}</button>}
+      {share && <button className="btn btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => share.call(navigator, { title: 'OpenRun', text, url }).catch(() => {})}><Icon name="share" size={16} />{t('common.send')}</button>}
     </div>
   )
 }
@@ -861,8 +862,8 @@ function AiLimit({ u, def, onSaved }: { u: UserRow; def: number; onSaved: () => 
   const save = () => api.put(`/api/users/${u.id}/limits`, { ai_daily_limit: v.trim() === '' ? null : +v }).then(onSaved)
   return (
     <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-      <span className="num small" title={t('AI coach requests today')}>{u.ai_today}/{u.ai_limit ?? '∞'}</span>
-      <input aria-label={t('Daily AI limit for {user}', { user: u.username })} className="input-xs" inputMode="numeric" placeholder={u.is_admin ? '∞' : String(def)}
+      <span className="num small" title={t('settings.aiCoachRequestsToday')}>{u.ai_today}/{u.ai_limit ?? '∞'}</span>
+      <input aria-label={t('settings.dailyAiLimit', { user: u.username })} className="input-xs" inputMode="numeric" placeholder={u.is_admin ? '∞' : String(def)}
         value={v} onChange={(e) => setV(e.target.value.replace(/\D/g, ''))} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
     </div>
   )
@@ -877,41 +878,41 @@ function UsersCard({ me }: { me: Me }) {
   if (!data) return null
   return (
     <div className="card stack">
-      <ConnHead icon="user" title={t('Users')} status={`${data.users.length}`} />
-      <p className="small text-2" style={{ margin: 0 }}>{t('Invite other people: each gets their own plan, Garmin and coach. The link works once and expires in 14 days.')}</p>
+      <ConnHead icon="user" title={t('settings.users')} status={`${data.users.length}`} />
+      <p className="small text-2" style={{ margin: 0 }}>{t('settings.inviteOtherPeopleEach')}</p>
       <div className="row" style={{ alignItems: 'flex-end' }}>
-        <label className="field grow">{t('For whom (optional)')}<input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('e.g. Sam')} /></label>
+        <label className="field grow">{t('settings.whomOptional')}<input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('settings.eGSam')} /></label>
         <button className="btn btn-primary btn-sm" onClick={async () => {
           setErr(null)
           try { await api.post('/api/users/invites', { note }); setNote(''); reload() } catch (e) { setErr((e as Error).message) }
-        }}><Icon name="plus" size={16} />{t('Create invitation')}</button>
+        }}><Icon name="plus" size={16} />{t('settings.createInvitation')}</button>
       </div>
       {data.invites.map((i) => (
         <div key={i.code} className="stack" style={{ gap: 4 }}>
-          <div className="row small"><b className="grow">{i.note || t('Invitation')}</b><span className="muted">{t('expires {date}', { date: fmtDate(i.expires_at.slice(0, 10)) })}</span>
-            <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Revoke invitation')} onClick={() => api.del(`/api/users/invites/${i.code}`).then(reload)}><Icon name="trash" size={16} /></button>
+          <div className="row small"><b className="grow">{i.note || t('settings.invitation')}</b><span className="muted">{t('settings.expires', { date: fmtDate(i.expires_at.slice(0, 10)) })}</span>
+            <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('settings.revokeInvitation')} onClick={() => api.del(`/api/users/invites/${i.code}`).then(reload)}><Icon name="trash" size={16} /></button>
           </div>
-          <ShareLink url={link(i.code)} text={t('I\'m inviting you to OpenRun, the app I use to plan my runs. Open this link to create your account:')} />
+          <ShareLink url={link(i.code)} text={t('settings.iMInvitingOpenrun')} />
         </div>
       ))}
-      <div className="table-wrap users-table" tabIndex={0} role="region" aria-label={t('Users')}>
+      <div className="table-wrap users-table" tabIndex={0} role="region" aria-label={t('settings.users')}>
         <table className="table">
-          <thead><tr><th>{t('User')}</th><th>{t('Last seen')}</th><th>Garmin</th><th>{t('Activities')}</th><th>{t('AI today / limit')}</th><th /></tr></thead>
+          <thead><tr><th>{t('settings.user')}</th><th>{t('settings.lastSeen')}</th><th>Garmin</th><th>{t('navigation.activities')}</th><th>{t('settings.aiTodayLimit')}</th><th /></tr></thead>
           <tbody>
             {data.users.map((u) => (
               <tr key={u.id}>
-                <td><b>{u.name || u.username}</b><div className="small muted">{u.username}{u.is_admin ? ' · admin' : ''}{u.created_at ? ` · ${t('since {date}', { date: fmtDate(u.created_at.slice(0, 10)) })}` : ''}</div></td>
+                <td><b>{u.name || u.username}</b><div className="small muted">{u.username}{u.is_admin ? ' · admin' : ''}{u.created_at ? ` · ${t('settings.since', { date: fmtDate(u.created_at.slice(0, 10)) })}` : ''}</div></td>
                 <td className="small">{u.is_demo ? '—' : since(u.last_seen_at)}</td>
-                <td className="small">{u.is_demo ? '—' : u.garmin ? <span title={t('Last sync')}>{t('sync {when}', { when: since(u.garmin_synced_at) })}</span> : <span className="muted">{t('not connected')}</span>}</td>
+                <td className="small">{u.is_demo ? '—' : u.garmin ? <span title={t('settings.lastSync')}>{t('settings.sync', { when: since(u.garmin_synced_at) })}</span> : <span className="muted">{t('settings.notConnected')}</span>}</td>
                 <td>{u.activities}</td>
                 <td><AiLimit u={u} def={data.ai_default_limit} onSaved={reload} /></td>
                 <td style={{ whiteSpace: 'nowrap' }}>{u.id !== me.id && !u.is_demo && (
-                  <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Password reset link for {user}', { user: u.username })} title={t('Password reset link')} onClick={async () => {
+                  <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('settings.passwordResetLink', { user: u.username })} title={t('settings.passwordResetLinkLabel')} onClick={async () => {
                     try { const r = await api.post<Invite>(`/api/users/${u.id}/reset-link`); setReset({ user: u.name || u.username, url: `${window.location.origin}/${resetHash(r.code)}` }) } catch (e) { setErr((e as Error).message) }
                   }}><Icon name="key" size={16} /></button>
                 )}{u.id !== me.id && (
-                  <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Delete {user}', { user: u.username })} onClick={async () => {
-                    if (!confirm(t('Delete the account of {user} and ALL their data? This cannot be undone.', { user: u.username }))) return
+                  <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('settings.delete', { user: u.username })} onClick={async () => {
+                    if (!confirm(t('settings.deleteAccountAllTheir', { user: u.username }))) return
                     try { await api.del(`/api/users/${u.id}`); reload() } catch (e) { setErr((e as Error).message) }
                   }}><Icon name="trash" size={16} /></button>
                 )}</td>
@@ -922,20 +923,20 @@ function UsersCard({ me }: { me: Me }) {
       </div>
       {reset && (
         <div className="stack" style={{ gap: 4 }}>
-          <div className="row small"><b className="grow">{t('Password reset link for {user}', { user: reset.user })}</b>
-            <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('Close')} onClick={() => setReset(null)}><Icon name="x" size={16} /></button></div>
-          <ShareLink url={reset.url} text={t('Open this link to choose a new OpenRun password:')} />
-          <p className="small muted" style={{ margin: 0 }}>{t('Works once and expires in 3 days. Send it privately: whoever opens it can set the password.')}</p>
+          <div className="row small"><b className="grow">{t('settings.passwordResetLink', { user: reset.user })}</b>
+            <button className="btn btn-ghost btn-icon btn-sm" aria-label={t('common.close')} onClick={() => setReset(null)}><Icon name="x" size={16} /></button></div>
+          <ShareLink url={reset.url} text={t('settings.openLinkChooseNew')} />
+          <p className="small muted" style={{ margin: 0 }}>{t('settings.worksOnceExpiresThree')}</p>
         </div>
       )}
       {data.backup && (
         <div className="small text-2">
-          <Icon name="shield" size={14} /> {t('Backup')}: {data.backup.last ? new Date(data.backup.last).toLocaleString(locale()) : t('not yet')}
-          {' · '}{data.backup.offsite ? (data.backup.last_offsite ? t('off-site copy OK') : t('off-site copy pending')) : t('no off-site copy (see docs)')}
+          <Icon name="shield" size={14} /> {t('settings.backup')}: {data.backup.last ? new Date(data.backup.last).toLocaleString(locale()) : t('settings.notYet')}
+          {' · '}{data.backup.offsite ? (data.backup.last_offsite ? t('settings.offSiteCopyOk') : t('settings.offSiteCopyPending')) : t('settings.noOffSiteCopy')}
           {data.backup.error && <div className="bad">{data.backup.error}</div>}
         </div>
       )}
-      <p className="small muted" style={{ margin: 0 }}>{t('AI limit: daily requests to the coach (chat, weekly summary, explanations). Empty = default ({n}/day; administrators unlimited). Protects the provider’s free quota.', { n: data.ai_default_limit })}</p>
+      <p className="small muted" style={{ margin: 0 }}>{t('settings.aiLimitDailyRequests', { n: data.ai_default_limit })}</p>
       {err && <Banner tone="bad">{err}</Banner>}
     </div>
   )
@@ -1001,23 +1002,23 @@ function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
 
   return (
     <div className="card stack" id="appearance">
-      <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance and language')} status={null} />
+      <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('settings.appearanceLanguage')} status={null} />
       <div className="settings-options">
-        <div className="field">{t('Theme')}</div>
-        <Segmented label={t('Theme')} value={theme} onChange={setTheme} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} />
+        <div className="field">{t('settings.theme')}</div>
+        <Segmented label={t('settings.theme')} value={theme} onChange={setTheme} options={[['system', t('settings.system')], ['light', t('settings.light')], ['dark', t('settings.dark')]]} />
       </div>
       <div className="settings-options">
-        <div className="field">{t('Units')}</div>
-        <Segmented label={t('Units')} value={unitSystem()} options={[["metric", t('Metric')], ["imperial", t('Imperial')]]}
+        <div className="field">{t('common.units')}</div>
+        <Segmented label={t('common.units')} value={unitSystem()} options={[["metric", t('settings.metric')], ["imperial", t('settings.imperial')]]}
           onChange={(value: UnitSystem) => { api.put('/api/settings', { unit_system: value }).then(() => onUnits(value)).catch((e) => setUnitError(e.message)) }} />
-        <p className="small muted">{t('Changing units updates presentation. Existing plans keep their prescribed distances; new plans use the selected units.')}</p>
+        <p className="small muted">{t('settings.changingUnitsUpdatesPresentation')}</p>
         {unitError && <Banner tone="bad">{unitError}</Banner>}
       </div>
       <div ref={language} className="settings-options">
-        <div className="field">{t('Language')}</div>
-        <Segmented label={t('Language')} value={getLang()} options={LANGS} disabled={languageBusy} onChange={changeLanguage} />
-        {languageNotice === 'ok' && <Banner tone="ok">{t('Language updated.')}</Banner>}
-        {languageNotice === 'bad' && <Banner tone="bad">{t('Could not change the language. Try again.')}</Banner>}
+        <div className="field">{t('settings.language')}</div>
+        <Segmented label={t('settings.language')} value={getLang()} options={LANGS} disabled={languageBusy} onChange={changeLanguage} />
+        {languageNotice === 'ok' && <Banner tone="ok">{t('settings.language.updated')}</Banner>}
+        {languageNotice === 'bad' && <Banner tone="bad">{t('settings.language.updateFailed')}</Banner>}
       </div>
     </div>
   )
@@ -1026,11 +1027,11 @@ function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
 function SupportCard() {
   return (
     <div className="card">
-      <ConnHead icon="heart" title={t('Support OpenRun')} status={null} />
-      <p className="small text-2" style={{ marginTop: 10 }}>{t('OpenRun is free and open source, made in spare time. If it helps your training, you can buy the developer a coffee: it pays for the time and keeps the project going.')}</p>
+      <ConnHead icon="heart" title={t('settings.supportOpenrun')} status={null} />
+      <p className="small text-2" style={{ marginTop: 10 }}>{t('settings.openrunFreeOpenSource')}</p>
       <div className="row">
-        <a className="btn btn-primary" href={DONATE_URL} target="_blank" rel="noreferrer"><Icon name="heart" />{t('Buy me a coffee')}</a>
-        <a className="btn btn-ghost btn-wrap" href={REPO_URL} target="_blank" rel="noreferrer"><Icon name="external" />{t('Code, ideas and bugs on GitHub')}</a>
+        <a className="btn btn-primary" href={DONATE_URL} target="_blank" rel="noreferrer"><Icon name="heart" />{t('settings.buyMeCoffee')}</a>
+        <a className="btn btn-ghost btn-wrap" href={REPO_URL} target="_blank" rel="noreferrer"><Icon name="external" />{t('settings.codeIdeasBugsGithub')}</a>
       </div>
     </div>
   )
@@ -1048,7 +1049,7 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
     <div className="stack">
       {me && <AccountCard me={me} onMe={onMe} />}
       <section className="settings-section">
-        <Section title={t('Your data')} />
+        <Section title={t('common.data')} />
         <div className="pair-grid">
           <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} showRetention />
           <HistoryImportCard />
@@ -1057,7 +1058,7 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
         </div>
       </section>
       <section className="settings-section">
-        <Section title={t('Training')} />
+        <Section title={t('settings.training')} />
         <div className="stack">
           <ProfileCard />
           <div className="pair-grid">
@@ -1067,7 +1068,7 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
         </div>
       </section>
       <section className="settings-section">
-        <Section title={t('App')} />
+        <Section title={t('settings.app')} />
         <div className="pair-grid">
           <MobileCard data={net.data ?? null} selfHost={selfHost} />
           <NotificationsCard />
@@ -1075,8 +1076,8 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
           <SupportCard />
         </div>
       </section>
-      {me?.is_admin && <section className="settings-section"><Section title={t('Administration')} /><UsersCard me={me} /></section>}
-      <p className="small muted">OpenRun · {t('only you can see your data')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
+      {me?.is_admin && <section className="settings-section"><Section title={t('settings.administration')} /><UsersCard me={me} /></section>}
+      <p className="small muted">OpenRun · {t('settings.onlySeeData')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
     </div>
   )
 }

@@ -18,81 +18,81 @@ from __future__ import annotations
 
 import copy
 
-from ..i18n import N_, _
+from ..i18n import N_, _, translate_deferred
 
 
 def ex(name: str, sets: int, reps: str, rest_s: int, cue: str, load: str = "") -> dict:
     return {"name": name, "sets": sets, "reps": reps, "rest_s": rest_s, "cue": cue, "load": load}
 
 
-# Texts are English and translated when a session is handed out (localized()).
+# Store message IDs until a session is rendered for the current user.
 SESSIONS: dict[str, dict] = {
     "base": {
-        "title": N_("General strength"),
-        "goal": N_("Base strength and single-leg control: tendons and joints ready to handle more km."),
+        "title": N_("strength.session.base"),
+        "goal": N_("strength.baseStrengthSingleLeg"),
         "minutes": 35,
         "exercises": [
-            ex(N_("Goblet squat"), 3, "10-12", 75, N_("Chest up, knees track over the toes, down to thighs parallel."), N_("RPE 7: 3 reps in reserve")),
-            ex(N_("Romanian deadlift"), 3, "10", 75, N_("Hips back with a neutral spine, dumbbells close to the legs; feel the hamstrings.")),
-            ex(N_("Reverse lunge"), 3, N_("8 per leg"), 60, N_("Long step back, front knee stable without caving in.")),
-            ex(N_("Single-leg glute bridge"), 3, N_("12 per leg"), 45, N_("Push through the heel, pelvis level, squeeze the glute at the top for 1 s.")),
-            ex(N_("Standing calf raise (straight knee)"), 3, "15", 45, N_("Up in 1 s, down in 3 s, full range on a step.")),
-            ex(N_("Seated calf raise (bent knee)"), 3, "15", 45, N_("Soleus: weight on the knees, slow and full range.")),
-            ex(N_("Side plank"), 3, N_("30 s per side"), 30, N_("Body in line, hips high, don't sink into the shoulder.")),
+            ex(N_("strength.gobletSquat"), 3, "10-12", 75, N_("strength.chestUpKneesTrack"), N_("strength.rpeSevenThreeReps")),
+            ex(N_("strength.romanianDeadlift"), 3, "10", 75, N_("strength.hipsBackNeutralSpine")),
+            ex(N_("strength.reverseLunge"), 3, N_("strength.eightPerLeg"), 60, N_("strength.longStepBackFront")),
+            ex(N_("strength.singleLegGluteBridge"), 3, N_("strength.twelvePerLeg"), 45, N_("strength.pushThroughHeelPelvis")),
+            ex(N_("strength.standingCalfRaiseStraight"), 3, "15", 45, N_("strength.upOneSDown")),
+            ex(N_("strength.seatedCalfRaiseBent"), 3, "15", 45, N_("strength.soleusWeightKneesSlow")),
+            ex(N_("strength.sidePlank"), 3, N_("strength.thirtySPerSide"), 30, N_("strength.bodyLineHipsHigh")),
         ],
     },
     "build": {
-        "title": N_("Max strength + plyometrics"),
-        "goal": N_("Heavy strength and tendon stiffness to improve running economy (2-8%)."),
+        "title": N_("strength.session.build"),
+        "goal": N_("strength.heavyStrengthTendonStiffness"),
         "minutes": 40,
         "exercises": [
-            ex(N_("Box jumps"), 3, "5", 90, N_("Maximum intent, land softly and step down. Quality over fatigue."), N_("First, while fresh")),
-            ex(N_("Pogos (ankle hops)"), 3, "20", 60, N_("Knees almost straight, quick bounce on the forefoot, short ground contact.")),
-            ex(N_("Squat or trap-bar deadlift"), 4, "5", 150, N_("Heavy but clean: perfect technique on every rep."), N_("RPE 8 (2 in reserve)")),
-            ex(N_("Loaded step-up"), 3, N_("6 per leg"), 90, N_("Knee-height box, drive only with the top leg.")),
-            ex(N_("Loaded soleus raise (seated)"), 3, "10-12", 60, N_("Heavy load, 3 s down.")),
-            ex(N_("Copenhagen plank (adductors)"), 2, N_("6-8 per side"), 45, N_("Short version (knee supported) the first time.")),
+            ex(N_("strength.boxJumps"), 3, "5", 90, N_("strength.maximumIntentLandSoftly"), N_("strength.firstWhileFresh")),
+            ex(N_("strength.pogosAnkleHops"), 3, "20", 60, N_("strength.kneesAlmostStraightQuick")),
+            ex(N_("strength.squatTrapBarDeadlift"), 4, "5", 150, N_("strength.heavyButCleanPerfect"), N_("strength.rpeEightTwoReserve")),
+            ex(N_("strength.loadedStepUp"), 3, N_("strength.sixPerLeg"), 90, N_("strength.kneeHeightBoxDrive")),
+            ex(N_("strength.loadedSoleusRaiseSeated"), 3, "10-12", 60, N_("strength.heavyLoadThreeS")),
+            ex(N_("strength.copenhagenPlankAdductors"), 2, N_("strength.sixEightPerSide"), 45, N_("strength.shortVersionKneeSupported")),
         ],
     },
     "maintenance": {
-        "title": N_("Strength maintenance"),
-        "goal": N_("Keep what you gained with little volume: it must not leave you tired for the next quality session."),
+        "title": N_("strength.session.maintenance"),
+        "goal": N_("strength.keepWhatGainedLittle"),
         "minutes": 25,
         "exercises": [
-            ex(N_("Pogos"), 2, "15", 60, N_("Quick, springy bounce.")),
-            ex(N_("Heavy trap-bar or goblet squat"), 2, "5", 120, N_("Heavy, few reps, far from failure."), "RPE 7-8"),
-            ex(N_("Romanian deadlift"), 2, "6", 90, N_("Controlled.")),
-            ex(N_("Loaded soleus raise"), 2, "12", 45, N_("Slow on the way down.")),
-            ex(N_("Front plank"), 2, "40 s", 30, N_("Glutes on, don't arch the lower back.")),
+            ex(N_("strength.pogos"), 2, "15", 60, N_("strength.quickSpringyBounce")),
+            ex(N_("strength.heavyTrapBarGoblet"), 2, "5", 120, N_("strength.heavyFewRepsFar"), "RPE 7-8"),
+            ex(N_("strength.romanianDeadlift"), 2, "6", 90, N_("strength.controlled")),
+            ex(N_("strength.loadedSoleusRaise"), 2, "12", 45, N_("strength.slowWayDown")),
+            ex(N_("strength.frontPlank"), 2, "40 s", 30, N_("strength.glutesDonTArch")),
         ],
     },
 }
 
 MOBILITY = {
-    "title": N_("Post-run mobility"),
-    "goal": N_("10 easy minutes after running to restore range of motion. No bouncing, no pain."),
+    "title": N_("strength.postRunMobility"),
+    "goal": N_("strength.tenEasyMinutesAfter"),
     "minutes": 10,
     "exercises": [
-        ex(N_("Hip flexor stretch (kneeling)"), 1, N_("45 s per side"), 0, N_("Tuck the pelvis and push the hip forward.")),
-        ex(N_("Calf and soleus against a wall"), 1, N_("30 s + 30 s per leg"), 0, N_("First with the knee straight, then bent.")),
-        ex(N_("Hamstring stretch, leg raised"), 1, N_("45 s per leg"), 0, N_("Straight back, lean from the hips.")),
-        ex(N_("Figure 4 (glute/piriformis)"), 1, N_("45 s per side"), 0, N_("Lying down, ankle over the opposite knee.")),
-        ex(N_("Quadruped thoracic rotation"), 1, N_("8 per side"), 0, N_("Hand behind the head, open the elbow to the ceiling and follow it with your eyes.")),
-        ex(N_("Diaphragmatic breathing, lying down"), 1, "1 min", 0, N_("Breathe in for 4 s, out for 6 s: lowers heart rate and kick-starts recovery.")),
+        ex(N_("strength.hipFlexorStretchKneeling"), 1, N_("strength.fortyFiveSPerSide"), 0, N_("strength.tuckPelvisPushHip")),
+        ex(N_("strength.calfSoleusAgainstWall"), 1, N_("strength.thirtySThirtyS"), 0, N_("strength.firstKneeStraightThen")),
+        ex(N_("strength.hamstringStretchLegRaised"), 1, N_("strength.fortyFiveSPerLeg"), 0, N_("strength.straightBackLeanHips")),
+        ex(N_("strength.figureFourGlutePiriformis"), 1, N_("strength.fortyFiveSPerSide"), 0, N_("strength.lyingDownAnkleOver")),
+        ex(N_("strength.quadrupedThoracicRotation"), 1, N_("strength.eightPerSide"), 0, N_("strength.handBehindHeadOpen")),
+        ex(N_("strength.diaphragmaticBreathingLyingDown"), 1, "1 min", 0, N_("strength.breatheFourSOut")),
     ],
 }
 
 WARMUP = {
-    "title": N_("Dynamic warm-up"),
-    "goal": N_("5-8 minutes before intervals or races. No static stretching here."),
+    "title": N_("strength.dynamicWarmUp"),
+    "goal": N_("strength.fiveEightMinutesBefore"),
     "minutes": 7,
     "exercises": [
-        ex(N_("Front-to-back leg swings"), 1, N_("10 per leg"), 0, N_("Hold on to a wall, gradually bigger.")),
-        ex(N_("Side leg swings"), 1, N_("10 per leg"), 0, N_("Loose hips.")),
-        ex(N_("Lunge with rotation"), 1, N_("5 per side"), 0, N_("Turn the torso towards the front leg.")),
-        ex(N_("Low skips"), 2, "20 m", 0, N_("Quick cadence, short contact.")),
-        ex(N_("Butt kicks"), 2, "20 m", 0, N_("Relaxed.")),
-        ex(N_("Strides"), 3, "80 m", 45, N_("From easy to fast (not a sprint), walk back.")),
+        ex(N_("strength.frontBackLegSwings"), 1, N_("strength.tenPerLeg"), 0, N_("strength.holdWallGraduallyBigger")),
+        ex(N_("strength.sideLegSwings"), 1, N_("strength.tenPerLeg"), 0, N_("strength.looseHips")),
+        ex(N_("strength.lungeRotation"), 1, N_("strength.fivePerSide"), 0, N_("strength.turnTorsoTowardsFront")),
+        ex(N_("strength.lowSkips"), 2, "20 m", 0, N_("strength.quickCadenceShortContact")),
+        ex(N_("strength.buttKicks"), 2, "20 m", 0, N_("strength.relaxed")),
+        ex(N_("strength.strides"), 3, "80 m", 45, N_("strength.easyFastNotSprint")),
     ],
 }
 
@@ -103,8 +103,7 @@ def localized(block: dict) -> dict:
     out["title"], out["goal"] = _(out["title"]), _(out["goal"])
     for e in out["exercises"]:
         for k in ("name", "reps", "cue", "load"):
-            if e[k]:
-                e[k] = _(e[k])
+            e[k] = translate_deferred(e[k])
     return out
 
 

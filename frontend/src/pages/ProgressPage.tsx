@@ -52,11 +52,11 @@ function RecordsView() {
   return (
     <div className="card">
       <div className="card-head" style={{ flexWrap: 'wrap' }}>
-        <Segmented label={t('Period')} value={win} onChange={setWin} options={[['all', t('All time')], ['1y', t('12 months')], ['6m', t('6 months')], ['1m', t('30 days')]]} />
+        <Segmented label={t('common.period')} value={win} onChange={setWin} options={[['all', t('progress.allTime')], ['1y', t('common.twelveMonths')], ['6m', t('progress.sixMonths')], ['1m', t('progress.thirtyDays')]]} />
         {data.history_since && (
           <span className="small muted">
-            {t('History since {date} · {n} activities', { date: fmtDate(data.history_since, { day: 'numeric', month: 'short', year: 'numeric' }), n: data.n_activities })} ·{' '}
-            <a href={tabHash('settings')} onClick={() => setTimeout(() => document.getElementById('importar')?.scrollIntoView({ behavior: 'smooth' }), 300)}>{t('Import earlier years')}</a>
+            {t('progress.historySinceActivities', { date: fmtDate(data.history_since, { day: 'numeric', month: 'short', year: 'numeric' }), n: data.n_activities })} ·{' '}
+            <a href={tabHash('settings')} onClick={() => setTimeout(() => document.getElementById('importar')?.scrollIntoView({ behavior: 'smooth' }), 300)}>{t('progress.importEarlierYears')}</a>
           </span>
         )}
       </div>
@@ -71,20 +71,20 @@ function RecordsView() {
                 <>
                   <div className="grow">
                     <div className="big-time">{r.time}</div>
-                    <div className="meta num">{fmtPace(r.pace_s_km)} {paceUnit()} · {fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}{r.approx ? ` · ${t('approx.')}` : ''}</div>
+                    <div className="meta num">{fmtPace(r.pace_s_km)} {paceUnit()} · {fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}{r.approx ? ` · ${t('progress.approx')}` : ''}</div>
                   </div>
                   <div className="right row" style={{ flexWrap: 'nowrap' }}>
-                    {daysBetween(r.date, today) <= 30 && <span className="chip chip-accent">{t('NEW')}</span>}
-                    {url && <a className="btn btn-ghost btn-icon" href={url} target="_blank" rel="noreferrer" aria-label={t('View the {dist} activity on Garmin', { dist: DIST_LABEL[k] })}><Icon name="external" size={18} /></a>}
+                    {daysBetween(r.date, today) <= 30 && <span className="chip chip-accent">{t('progress.new')}</span>}
+                    {url && <a className="btn btn-ghost btn-icon" href={url} target="_blank" rel="noreferrer" aria-label={t('progress.viewActivityGarmin', { dist: DIST_LABEL[k] })}><Icon name="external" size={18} /></a>}
                   </div>
                 </>
-              ) : <div className="grow muted">{t('No record')}</div>}
+              ) : <div className="grow muted">{t('progress.noRecord')}</div>}
             </div>
           )
         })}
       </div>
       <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>
-        {t('Best efforts within any run (Garmin “fastest split”). “Approx.” = a whole activity of nearly the exact distance scaled at its pace, or an effort computed from GPS only (GPX files). If the watch has records older than the history, “All time” uses Garmin’s.')}
+        {t('progress.bestEffortsWithinAny')}
       </p>
     </div>
   )
@@ -97,22 +97,26 @@ function PredictionsView() {
   if (loading && !data) return <Skeleton h={320} />
   if (!data) return null
   const models = MODEL_ORDER.filter((m) => data.models[m])
-  if (!models.length) return <div className="card"><Empty icon="trophy" title={t('No data to predict from')}>{t('Sync activities with efforts of at least a mile.')}</Empty></div>
+  if (!models.length) return <div className="card"><Empty icon="trophy" title={t('progress.noDataPredict')}>{t('progress.syncActivitiesEffortsLeast')}</Empty></div>
   return (
     <div className="stack">
       {data.suggest_vdot && (
         <Banner tone="info">
-          {t('Your recent efforts point to VDOT')} <b>{data.suggest_vdot}</b> {t('and your plan uses')} <b>{data.current_vdot}</b>.{' '}
+          {t('progress.recentEffortsPointVdot')} <b>{data.suggest_vdot}</b> {t('progress.planUses')} <b>{data.current_vdot}</b>.{' '}
           <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={async () => {
-            const r = await api.post<{ vdot: number; workouts_updated: number; garmin_updated: number }>('/api/athlete/recalibrate', { vdot: data.suggest_vdot, source: t('best efforts 90 d') })
-            setMsg(t('VDOT {vdot}: {n} workouts re-paced, {g} updated on Garmin.', { vdot: r.vdot, n: r.workouts_updated, g: r.garmin_updated }))
+            const r = await api.post<{ vdot: number; workouts_updated: number; garmin_updated: number }>('/api/athlete/recalibrate', { vdot: data.suggest_vdot, source: t('progress.bestEffortsNinetyD') })
+            setMsg(t('progress.vdotWorkoutsRePaced', {
+              vdot: r.vdot,
+              workouts: t('settings.workoutsRePaced', { n: r.workouts_updated }),
+              garmin: t('settings.updatedGarmin', { n: r.garmin_updated }),
+            }))
             reload()
-          }}>{t('Recalibrate paces')}</button>
+          }}>{t('progress.recalibratePaces')}</button>
         </Banner>
       )}
       {msg && <Banner tone="ok">{msg}</Banner>}
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Race prediction')}</span>{data.consensus_vdot && <span className="chip num">{t('Consensus VDOT')} {data.consensus_vdot}</span>}</div>
+        <div className="card-head"><span className="micro">{t('progress.racePrediction')}</span>{data.consensus_vdot && <span className="chip num">{t('progress.consensusVdot')} {data.consensus_vdot}</span>}</div>
         <div className="only-mobile list">
           {PRED_KEYS.map((k) => (
             <div key={k} className="list-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
@@ -126,7 +130,7 @@ function PredictionsView() {
         </div>
         <div className="table-wrap only-desktop">
           <table>
-            <thead><tr><th>{t('Distance')}</th><th className="n">{t('Consensus')}</th>{models.map((m) => <th key={m} className="n">{data.models[m].label}</th>)}</tr></thead>
+            <thead><tr><th>{t('common.distance')}</th><th className="n">{t('progress.consensus')}</th>{models.map((m) => <th key={m} className="n">{data.models[m].label}</th>)}</tr></thead>
             <tbody>
               {PRED_KEYS.map((k) => (
                 <tr key={k}>
@@ -140,13 +144,13 @@ function PredictionsView() {
         </div>
         <ul className="small muted" style={{ margin: '12px 0 0', paddingLeft: 18 }}>
           {models.map((m) => <li key={m}><b>{data.models[m].label}</b>{data.models[m].vdot ? ` (VDOT ${data.models[m].vdot})` : ''}: {data.models[m].source}</li>)}
-          <li>{t('Consensus = median of the models. VDOT and Riegel use your best efforts of the last {n} days; for long distances they assume enough volume.', { n: data.window_days })}</li>
+          <li>{t('progress.consensusMedianModelsVdot', { days: t('common.durationDays', { n: data.window_days }) })}</li>
         </ul>
       </div>
       <PaceInsightsCard onApplied={reload} />
       {data.trend.length > 1 && (
         <div className="card">
-          <div className="card-head"><span className="micro">{t('Fitness trend (VDOT by month)')}</span></div>
+          <div className="card-head"><span className="micro">{t('progress.fitnessTrendVdotMonth')}</span></div>
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={data.trend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid stroke={c.border} vertical={false} />
@@ -176,22 +180,22 @@ function LoadView() {
     <div className="stack">
       {last && (
         <Banner tone={acwr && acwr > 1.5 ? 'bad' : acwr && acwr > 1.3 ? 'warn' : last.tsb < -20 ? 'warn' : 'info'}>
-          {acwr && acwr > 1.3 ? t('You have trained much more than usual this week. Watch for injury signs and keep the easy days easy.')
-            : last.tsb < -20 ? t('You are carrying quite a bit of fatigue. Normal in a hard block; make sure recovery weeks are respected.')
-              : last.tsb > 5 ? t('You are fresh: good for a race or a test. If it lasts weeks, you are losing fitness.')
-                : t('Load under control: you are building fitness without excess fatigue.')}
+          {acwr && acwr > 1.3 ? t('progress.haveTrainedMuchMore')
+            : last.tsb < -20 ? t('progress.carryingQuiteBitFatigue')
+              : last.tsb > 5 ? t('progress.freshGoodRaceTest')
+                : t('progress.loadUnderControlBuilding')}
         </Banner>
       )}
       <div className="grid stats">
-        <StatTile label={t('Fitness')} value={last ? Math.round(last.ctl) : '–'} sub={t('Training of the last 6 weeks. Higher = fitter.')} />
-        <StatTile label={t('Fatigue')} value={last ? Math.round(last.atl) : '–'} sub={t('Training of the last 7 days.')} />
-        <StatTile label={t('Freshness')} value={last ? Math.round(last.tsb) : '–'} sub={t('Fitness − fatigue. Between −10 and +5 is ideal.')} />
-        <StatTile label={t('Load vs usual')} value={acwr ?? '–'} tone={acwr && acwr > 1.5 ? 'bad' : acwr && acwr > 1.3 ? 'warn' : ''} sub={t('Last week ÷ last 4 weeks. Safe: 0.8–1.3.')} />
-        <StatTile label={t('Level from your HR')} value={est.data?.vdot ?? '–'} sub={est.data ? t('VDOT estimated from {n} runs (rough guide)', { n: est.data.n_runs }) : t('Needs max/resting HR')} />
+        <StatTile label={t('common.fitness')} value={last ? Math.round(last.ctl) : '–'} sub={t('progress.trainingLastSixWeeks')} />
+        <StatTile label={t('progress.fatigue')} value={last ? Math.round(last.atl) : '–'} sub={t('progress.trainingLastSevenDays')} />
+        <StatTile label={t('progress.freshness')} value={last ? Math.round(last.tsb) : '–'} sub={t('progress.fitnessFatigueBetweenTen')} />
+        <StatTile label={t('common.loadVsUsual')} value={acwr ?? '–'} tone={acwr && acwr > 1.5 ? 'bad' : acwr && acwr > 1.3 ? 'warn' : ''} sub={t('progress.lastWeekLastFour')} />
+        <StatTile label={t('progress.levelHr')} value={est.data?.vdot ?? '–'} sub={est.data ? t('progress.vdotEstimatedRunsRough', { n: est.data.n_runs }) : t('progress.needsMaxRestingHr')} />
       </div>
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Fitness, fatigue and freshness')}</span></div>
-        {series.length === 0 ? <Empty icon="activity" title={t('No load yet')}>{t('Sync Garmin.')}</Empty> : (
+        <div className="card-head"><span className="micro">{t('progress.fitnessFatigueFreshness')}</span></div>
+        {series.length === 0 ? <Empty icon="activity" title={t('progress.noLoadYet')}>{t('progress.syncGarmin')}</Empty> : (
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={series} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid stroke={c.border} vertical={false} />
@@ -200,9 +204,9 @@ function LoadView() {
               <ReferenceArea y1={-10} y2={5} fill={c.good} fillOpacity={0.08} />
               <ChartTooltip />
               <Legend />
-              <Line dataKey="ctl" name={t('Fitness')} stroke={c.s2} strokeWidth={2} dot={false} />
-              <Line dataKey="atl" name={t('Fatigue')} stroke={c.s1} strokeWidth={2} dot={false} />
-              <Line dataKey="tsb" name={t('Freshness')} stroke={c.s3} strokeWidth={2} dot={false} />
+              <Line dataKey="ctl" name={t('common.fitness')} stroke={c.s2} strokeWidth={2} dot={false} />
+              <Line dataKey="atl" name={t('progress.fatigue')} stroke={c.s1} strokeWidth={2} dot={false} />
+              <Line dataKey="tsb" name={t('progress.freshness')} stroke={c.s3} strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
         )}
@@ -219,9 +223,9 @@ function HealthView() {
   return (
     <div className="stack">
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Overnight HRV (RMSSD)')}</span></div>
-        <p className="small muted">{t('Band = your normal range (60-day baseline ± 0.5 SD). Several days below it → lower the intensity.')}</p>
-        {!rows.some((r) => r.hrv_rmssd) ? <Empty icon="heart" title={t('No HRV yet')}>{t('Garmin, Zepp or a measurement with a chest/arm strap.')}</Empty> : (
+        <div className="card-head"><span className="micro">{t('progress.overnightHrvRmssd')}</span></div>
+        <p className="small muted">{t('progress.bandNormalRange60')}</p>
+        {!rows.some((r) => r.hrv_rmssd) ? <Empty icon="heart" title={t('progress.noHrvYet')}>{t('progress.garminZeppMeasurementChest')}</Empty> : (
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={rows} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid stroke={c.border} vertical={false} />
@@ -235,8 +239,8 @@ function HealthView() {
         )}
       </div>
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Sleep and resting HR')}</span></div>
-        {!rows.some((r) => r.sleep_score || r.rest_hr) ? <Empty icon="moon" title={t('No data')} /> : (
+        <div className="card-head"><span className="micro">{t('progress.sleepRestingHr')}</span></div>
+        {!rows.some((r) => r.sleep_score || r.rest_hr) ? <Empty icon="moon" title={t('progress.noData')} /> : (
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={rows} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid stroke={c.border} vertical={false} />
@@ -244,8 +248,8 @@ function HealthView() {
               <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} domain={['auto', 'auto']} />
               <ChartTooltip />
               <Legend />
-              <Line dataKey="sleep_score" name={t('Sleep (0–100)')} stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} connectNulls />
-              <Line dataKey="rest_hr" name={t('Resting HR (bpm)')} stroke={c.s1} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+              <Line dataKey="sleep_score" name={t('progress.sleep0100')} stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+              <Line dataKey="rest_hr" name={t('progress.restingHrBpm')} stroke={c.s1} strokeWidth={2} dot={{ r: 3 }} connectNulls />
             </LineChart>
           </ResponsiveContainer>
         )}
@@ -263,20 +267,20 @@ function PaceInsightsCard({ onApplied }: { onApplied: () => void }) {
   if (!data) return null
   return (
     <div className="card">
-      <div className="card-head"><span className="micro">{t('Automatic paces (post-run analysis)')}</span><span className={`chip ${data.auto ? 'chip-good' : ''}`}>{data.auto ? t('Automatic') : t('Manual')}</span></div>
-      <p className="small text-2">{t('Each quality session is compared lap by lap with the plan. If 2 of the last 3 (21 days) are easier — or harder — than planned, VDOT goes up — or down — by 0.5 and the workouts and the watch are updated. At most one change a week, and never in the 10 days before your goal race.')}</p>
+      <div className="card-head"><span className="micro">{t('progress.automaticPacesPostRun')}</span><span className={`chip ${data.auto ? 'chip-good' : ''}`}>{data.auto ? t('progress.automatic') : t('common.manual')}</span></div>
+      <p className="small text-2">{t('progress.eachQualitySessionCompared')}</p>
       {data.sessions.length > 0 ? (
         <div className="row" style={{ marginBottom: 10 }}>
           {data.sessions.map((x) => <span key={x.date} className={`chip ${VERDICT[x.verdict]?.[1] ?? ''}`}>{fmtDate(x.date, { day: 'numeric', month: 'short' })} · {VERDICT[x.verdict]?.[0] ?? x.verdict}</span>)}
         </div>
-      ) : <p className="small muted">{t('No OpenRun quality sessions analysed yet. They start with your plan.')}</p>}
+      ) : <p className="small muted">{t('progress.noOpenrunQualitySessions')}</p>}
       {data.pending && (
         <Banner tone="info">
-          {t('Proposal')}: VDOT {data.pending.from} → <b>{data.pending.to}</b> ({data.pending.reason}).{' '}
+          {t('progress.proposal')}: VDOT {data.pending.from} → <b>{data.pending.to}</b> ({data.pending.reason}).{' '}
           <button className="btn btn-sm" disabled={busy} style={{ marginLeft: 6 }} onClick={async () => {
             setBusy(true)
             try { await api.post('/api/pace-insights/apply'); reload(); onApplied() } finally { setBusy(false) }
-          }}>{t('Apply')}</button>
+          }}>{t('common.apply')}</button>
         </Banner>
       )}
       {data.log.length > 0 && (
@@ -295,8 +299,8 @@ export default function ProgressPage() {
   useEffect(() => { try { localStorage.setItem('progress-sec', sec) } catch { /* private mode */ } }, [sec])
   return (
     <div className="stack">
-      <Segmented label={t('Section')} value={sec} onChange={setSec}
-        options={[['records', t('Records')], ['pred', t('Predictions')], ['load', t('Load')], ['health', t('Health')]]} />
+      <Segmented label={t('progress.section')} value={sec} onChange={setSec}
+        options={[['records', t('progress.records')], ['pred', t('progress.predictions')], ['load', t('progress.load')], ['health', t('progress.health')]]} />
       {sec === 'records' && <RecordsView />}
       {sec === 'pred' && <PredictionsView />}
       {sec === 'load' && <LoadView />}

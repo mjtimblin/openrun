@@ -531,32 +531,32 @@ def chat_events(s: Session, user_text: str):
                         round_text.append(val)
                         yield {"type": "text", "delta": val}
                     elif kind == "thinking":
-                        yield {"type": "status", "text": _("Thinking")}
+                        yield {"type": "status", "text": _("coach.thinking")}
                     else:
                         msg = val
                 break
             except openai.AuthenticationError:
-                yield {"type": "done", "reply": _("The API key for {provider} is missing or invalid.", provider=provider()), "tools": tool_log, "error": True}
+                yield {"type": "done", "reply": _("coach.apiKeyMissingInvalid", provider=provider()), "tools": tool_log, "error": True}
                 return
             except openai.APIConnectionError as e:
                 if isinstance(e, openai.APITimeoutError) and len(models) > 1:
                     pass
                 elif provider() == "ollama":
-                    yield {"type": "done", "reply": _("Cannot connect to Ollama (is it running?)."), "tools": tool_log, "error": True}
+                    yield {"type": "done", "reply": _("coach.cannotConnectOllamaRunning"), "tools": tool_log, "error": True}
                     return
-                err = _("not responding")
+                err = _("coach.notResponding")
             except (openai.RateLimitError, openai.NotFoundError, openai.InternalServerError) as e:
                 err = f"error {getattr(e, 'status_code', '')}".strip()
             except openai.APIStatusError as e:
-                yield {"type": "done", "reply": _("Provider error ({code}): {msg}", code=e.status_code, msg=e.message), "tools": tool_log, "error": True}
+                yield {"type": "done", "reply": _("coach.providerError", code=e.status_code, msg=e.message), "tools": tool_log, "error": True}
                 return
             failed = models.pop(0)
             if round_text:
                 yield {"type": "text", "delta": "\n\n"}
             if not models:
-                yield {"type": "done", "reply": _("The AI model is not responding right now (free tier overloaded). Try again later."), "tools": tool_log, "error": True}
+                yield {"type": "done", "reply": _("coach.aiModelNotResponding"), "tools": tool_log, "error": True}
                 return
-            yield {"type": "status", "text": _("{failed} {err}; trying {model}", failed=failed, err=err, model=models[0])}
+            yield {"type": "status", "text": _("coach.trying", failed=failed, err=err, model=models[0])}
         calls = msg["tool_calls"]
         if msg["content"]:
             reply.append(msg["content"])
@@ -577,7 +577,7 @@ def chat_events(s: Session, user_text: str):
             _save(s, "oa", [{"role": "tool", "tool_call_id": c["id"], "content": content}])
         if calls:
             system = system_prompt(s)  # tools may have changed the plan: refresh the summary
-    yield {"type": "done", "reply": _("I reached the step limit for this request."), "tools": tool_log}
+    yield {"type": "done", "reply": _("coach.iReachedStepLimit"), "tools": tool_log}
 
 
 def _chat_openai_compat(s: Session, user_text: str) -> dict:
@@ -609,19 +609,19 @@ def _chat_anthropic(s: Session, user_text: str) -> dict:
                 fallbacks="default",
             )
         except anthropic.AuthenticationError:
-            return {"reply": _("The Anthropic API key (ANTHROPIC_API_KEY) is missing or invalid."), "tools": tool_log, "error": True}
+            return {"reply": _("coach.anthropicApiKeyAnthropic"), "tools": tool_log, "error": True}
         except anthropic.RateLimitError:
-            return {"reply": _("API rate limit reached; try again in a moment."), "tools": tool_log, "error": True}
+            return {"reply": _("coach.apiRateLimitReached"), "tools": tool_log, "error": True}
         except anthropic.APIStatusError as e:
-            return {"reply": _("API error ({code}): {msg}", code=e.status_code, msg=e.message), "tools": tool_log, "error": True}
+            return {"reply": _("coach.apiError", code=e.status_code, msg=e.message), "tools": tool_log, "error": True}
         except anthropic.APIConnectionError:
-            return {"reply": _("Cannot connect to the Anthropic API."), "tools": tool_log, "error": True}
+            return {"reply": _("coach.cannotConnectAnthropicApi"), "tools": tool_log, "error": True}
 
         content = [b.model_dump(exclude_none=True) for b in resp.content]
         _save(s, "assistant", content)
 
         if resp.stop_reason == "refusal":
-            return {"reply": _("I can't help with that request."), "tools": tool_log}
+            return {"reply": _("coach.iTHelpRequest"), "tools": tool_log}
         if resp.stop_reason != "tool_use":
             text = "\n".join(b.text for b in resp.content if b.type == "text")
             return {"reply": text, "tools": tool_log}
@@ -638,7 +638,7 @@ def _chat_anthropic(s: Session, user_text: str) -> dict:
                 results.append({"type": "tool_result", "tool_use_id": b.id, "content": f"Error: {e}", "is_error": True})
                 tool_log.append({"tool": b.name, "ok": False, "error": str(e)})
         _save(s, "user", results)
-    return {"reply": _("I reached the step limit for this request."), "tools": tool_log}
+    return {"reply": _("coach.iReachedStepLimit"), "tools": tool_log}
 
 
 def visible_history(s: Session) -> list[dict]:

@@ -25,7 +25,7 @@ from sqlmodel import Session, select
 
 from .auth import hash_password
 from .db import Activity, ActivityStream, PlannedWorkout, User, engine
-from .i18n import _
+from .i18n import N_, _
 from .integrations.history_import import best_efforts, make_streams
 from .tenancy import TENANT_MODELS, as_user
 from .training import workouts as W
@@ -119,13 +119,13 @@ def _seed(s: Session, today: dt.date, rng: random.Random) -> None:
                       "days_per_week": 4, "long_run_day": 6, "current_weekly_km": 32, "longest_recent_run_km": 15,
                       "level": "intermediate", "recent_race_distance": "10k", "recent_race_time": "47:30",
                       "goal_time": "1:42:00", "include_strength": True, "strength_days": [0, 3],
-                      "name": _("Half marathon in {weeks} weeks", weeks=14)})
-    goal = S.add_race(s, _("City Half Marathon"), race_day.isoformat(), 21097.5, "A", goal_time_s=6120)
+                      "name": _("demo.halfMarathonWeeks", weeks=14)})
+    goal = S.add_race(s, _("demo.cityHalfMarathon"), race_day.isoformat(), 21097.5, "A", goal_time_s=6120)
     S.set_race_course(s, goal["id"], "city-half.gpx", _course_gpx())
     tune = race_day - dt.timedelta(weeks=4)
-    S.add_race(s, _("Autumn 10K"), tune.isoformat(), 10000, "B", goal_time_s=2760)
+    S.add_race(s, _("demo.autumnTenK"), tune.isoformat(), 10000, "B", goal_time_s=2760)
     past = start - dt.timedelta(weeks=8, days=1)
-    S.add_race(s, _("Club 10K"), past.isoformat(), 10000, "C", result_time_s=2850)
+    S.add_race(s, _("demo.clubTenK"), past.isoformat(), 10000, "C", result_time_s=2850)
     _do_plan(s, today, rng)
     S.weekly_review(s, ai=False)
 
@@ -151,8 +151,8 @@ def _history(s: Session, until: dt.date, rng: random.Random) -> None:
         if day.month in (4, 10) and day.day <= 7:  # a race now and then for the records
             d = day + dt.timedelta(days=5)
             race = W.race(paces, "10k", 10000, "ten_k").to_dict()
-            title = "Spring 10K" if day.month == 4 else "Autumn 10K"
-            race.update(title=_(title), title_measurements={"template": title})
+            title_id = N_("demo.springTenK") if day.month == 4 else N_("demo.autumnTenK")
+            race.update(title=_(title_id), title_measurements={"message_id": title_id})
             _store(s, race, d, rng, f"r{n}", streams=True, effort=1.0)
             n += 1
         day += dt.timedelta(weeks=1)
@@ -171,7 +171,7 @@ def _do_plan(s: Session, today: dt.date, rng: random.Random) -> None:
         if pw is missed_recent:
             continue
         if pw is missed_old:
-            pw.status, pw.note = "skipped", _("Skipped")
+            pw.status, pw.note = "skipped", _("common.skipped")
             s.add(pw)
             continue
         if pw.data.get("sport") != "running":

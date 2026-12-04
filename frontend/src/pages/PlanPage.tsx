@@ -10,8 +10,8 @@ import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import { t } from '../i18n'
 
 
-const GOALS = [['5k', '5K'], ['10k', '10K'], ['half', t('Half marathon')], ['marathon', t('Marathon')], ['base', t('Base / general fitness')]]
-const DIST = [['5k', '5K'], ['10k', '10K'], ['half', t('Half')], ['marathon', t('Marathon')], ['mile', t('Mile')], ['3k', '3K']]
+const GOALS = [['5k', '5K'], ['10k', '10K'], ['half', t('race.distance.halfMarathon')], ['marathon', t('race.distance.marathon')], ['base', t('plan.baseGeneralFitness')]]
+const DIST = [['5k', '5K'], ['10k', '10K'], ['half', t('common.half')], ['marathon', t('race.distance.marathon')], ['mile', t('race.distance.mile')], ['3k', '3K']]
 
 const DEFAULT_RUN_DAYS = [1, 3, 5, 6] // Tue, Thu, Sat, Sun
 const WEEK_DATE_FORMAT = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } as const
@@ -84,10 +84,10 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!runDays.length) { setErr(t('Pick at least one day to run.')); return }
-    if (f.race_date && f.race_date <= iso(new Date())) { setErr(t('The race date must be in the future.')); return }
+    if (!runDays.length) { setErr(t('plan.pickLeastOneDay')); return }
+    if (f.race_date && f.race_date <= iso(new Date())) { setErr(t('plan.raceDateMustFuture')); return }
     const km = savedDistance('current_weekly_km'), longest = savedDistance('longest_recent_run_km')
-    if (km === undefined || longest === undefined) { setErr(t('Fill in your current weekly distance and your longest recent run.')); return }
+    if (km === undefined || longest === undefined) { setErr(t('plan.fillCurrentWeeklyDistance')); return }
     setBusy(true)
     setErr(null)
     setStartWeekError(null)
@@ -113,98 +113,98 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
 
   return (
     <form className="card" onSubmit={submit}>
-      <div className="card-head"><h2>{t('New plan')}</h2></div>
-      <p className="muted small">{t('Periodisation base → build → peak → taper, ~80/20 intensity, VDOT paces (Daniels) and ≤10%/week progression with recovery weeks.')}</p>
+      <div className="card-head"><h2>{t('plan.newPlan')}</h2></div>
+      <p className="muted small">{t('plan.periodisationBaseBuildPeak')}</p>
       <div className="form-grid">
-        <label className="field">{t('Goal')}
+        <label className="field">{t('common.goal')}
           <select value={f.goal} disabled={busy} onChange={(e) => set('goal', e.target.value)}>{GOALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </label>
         <div className="field">
-          <label htmlFor="pf-race-date">{t('Race date')}</label>
+          <label htmlFor="pf-race-date">{t('plan.raceDate')}</label>
           <div className="input-clear">
             <input id="pf-race-date" type="date" min={addDays(iso(new Date()), 1)} value={f.race_date} disabled={busy} onChange={(e) => set('race_date', e.target.value)} />
-            {f.race_date && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => set('race_date', '')} aria-label={t('Clear the race date')}><Icon name="x" /></button>}
+            {f.race_date && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => set('race_date', '')} aria-label={t('plan.clearRaceDate')}><Icon name="x" /></button>}
           </div>
         </div>
-        <label className="field">{t('…or number of weeks')}
+        <label className="field">{t('plan.numberWeeks')}
           <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={f.race_date ? '' : f.weeks} disabled={!!f.race_date}
-            placeholder={f.race_date ? t('Set by the race date') : 'auto'} onChange={(e) => set('weeks', e.target.value.replace(/\D/g, ''))} />
+            placeholder={f.race_date ? t('plan.setRaceDate') : 'auto'} onChange={(e) => set('weeks', e.target.value.replace(/\D/g, ''))} />
         </label>
-        <label className="field">{t('Goal time (optional)')}
+        <label className="field">{t('plan.goalTimeOptional')}
           <input placeholder="1:45:00" inputMode="numeric" autoComplete="off" value={f.goal_time} onChange={(e) => set('goal_time', clock(e.target.value))} />
         </label>
         <div className="field" style={{ gridColumn: '1 / -1' }}>
-          <label htmlFor="pf-start-week">{t('Start week')}</label>
+          <label htmlFor="pf-start-week">{t('plan.startWeek')}</label>
           <div className="input-clear">
             <input id="pf-start-week" type="date" max="9999-12-31" value={startDay} disabled={busy} onChange={(e) => changeStartDay(e.target.value)}
               aria-invalid={!!startWeekError} aria-describedby={startWeekError ? 'pf-start-week-hint pf-start-week-error' : 'pf-start-week-hint'} />
-            {startDay && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => changeStartDay('')} aria-label={t('Clear the start week')}><Icon name="x" /></button>}
+            {startDay && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => changeStartDay('')} aria-label={t('plan.clearStartWeek')}><Icon name="x" /></button>}
           </div>
           <span id="pf-start-week-hint" className="small muted">
             {startWeek && <>{fmtDate(startWeek, WEEK_DATE_FORMAT)} – {fmtDate(addDays(startWeek, 6), WEEK_DATE_FORMAT)}<br /></>}
-            {t('Pick any day in the week, or leave it blank to let OpenRun choose automatically.')}
+            {t('plan.pickAnyDayWeek')}
           </span>
           {startWeekError && <span id="pf-start-week-error" className="err small" role="alert">{startWeekError}</span>}
         </div>
         <div className="field" style={{ gridColumn: '1 / -1' }}>
-          <span>{t('Running days')} <span className="muted">· {t('{n} per week', { n: runDays.length })}</span></span>
-          <DayPicker value={runDays} onChange={(v) => set('run_days', v)} label={t('Running days')} />
+          <span>{t('plan.runningDays')} <span className="muted">· {t('plan.perWeek', { n: runDays.length })}</span></span>
+          <DayPicker value={runDays} onChange={(v) => set('run_days', v)} label={t('plan.runningDays')} />
           {runDays.length <= 2 && runDays.length > 0 && (
-            <span className="small muted">{t('With 1–2 days the plan is built around a long run (and one quality session with 2 days). It works, but progress is slower.')}</span>
+            <span className="small muted">{t('plan.twelveDaysPlanBuilt')}</span>
           )}
         </div>
-        <label className="field">{t('Long run day')}
+        <label className="field">{t('plan.longRunDay')}
           <select value={longDay} onChange={(e) => set('long_run_day', +e.target.value)} disabled={!runDays.length}>
             {runDays.map((i) => <option key={i} value={i}>{DAY_NAMES[i]}</option>)}
           </select>
         </label>
-        <label className="field">{t('Maximum distance per week ({unit}, optional)', { unit: distanceUnit() })}
-          <input type="text" inputMode="decimal" maxLength={8} placeholder={t('No limit')} value={shownDistance('max_weekly_km')}
+        <label className="field">{t('plan.maximumDistancePerWeek', { unit: distanceUnit() })}
+          <input type="text" inputMode="decimal" maxLength={8} placeholder={t('plan.noLimit')} value={shownDistance('max_weekly_km')}
             onChange={(e) => setDistanceEdits((p) => ({ ...p, max_weekly_km: dec(e.target.value) }))} />
         </label>
-        <label className="field">{t('Current distance/week ({unit})', { unit: distanceUnit() })}
+        <label className="field">{t('plan.currentDistanceWeek', { unit: distanceUnit() })}
           <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('current_weekly_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, current_weekly_km: dec(e.target.value) }))} />
         </label>
-        <label className="field">{t('Longest recent run ({unit})', { unit: distanceUnit() })}
+        <label className="field">{t('plan.longestRecentRun', { unit: distanceUnit() })}
           <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('longest_recent_run_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, longest_recent_run_km: dec(e.target.value) }))} />
         </label>
-        <label className="field">{t('Level')}
+        <label className="field">{t('plan.level')}
           <select value={f.level} onChange={(e) => set('level', e.target.value)}>
-            <option value="beginner">{t('Beginner')}</option><option value="intermediate">{t('Intermediate')}</option><option value="advanced">{t('Advanced')}</option>
+            <option value="beginner">{t('plan.beginner')}</option><option value="intermediate">{t('plan.intermediate')}</option><option value="advanced">{t('plan.advanced')}</option>
           </select>
         </label>
-        <label className="field">{t('Hills nearby?')}
+        <label className="field">{t('plan.hillsNearby')}
           <select value={f.hills ? '1' : '0'} onChange={(e) => set('hills', e.target.value === '1')}>
-            <option value="1">{t('Yes')}</option><option value="0">{t('No (swap hill sessions for fartlek)')}</option>
+            <option value="1">{t('plan.yes')}</option><option value="0">{t('plan.noSwapHillSessions')}</option>
           </select>
         </label>
-        <label className="field">{t('Recent race: distance')}
+        <label className="field">{t('plan.recentRaceDistance')}
           <select value={f.recent_race_distance} onChange={(e) => set('recent_race_distance', e.target.value)}>{DIST.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </label>
-        <label className="field">{t('Recent race: time')}
+        <label className="field">{t('plan.recentRaceTime')}
           <input placeholder="45:30" inputMode="numeric" autoComplete="off" value={f.recent_race_time} onChange={(e) => set('recent_race_time', clock(e.target.value))} />
         </label>
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <label className="row" style={{ gap: 8, alignItems: 'center' }}>
             <input type="checkbox" checked={!!f.include_strength} onChange={(e) => set('include_strength', e.target.checked)} />
-            <span>{t('Add strength training')}</span>
+            <span>{t('plan.addStrengthTraining')}</span>
           </label>
           {f.include_strength && (
             <>
-              <DayPicker value={strengthDays} onChange={(v) => set('strength_days', v)} max={3} label={t('Strength days')} />
+              <DayPicker value={strengthDays} onChange={(v) => set('strength_days', v)} max={3} label={t('plan.strengthDays')} />
               <span className="small muted">
-                {strengthDays.length ? t('Strength days: {n} per week (max 3).', { n: strengthDays.length }) : t('No days picked: it goes on your quality days, after running.')}
-                {' '}{t('Best on a hard running day, after the run. The day before a key session it is lighter.')}
+                {strengthDays.length ? t('plan.strengthDaysPerWeek', { days: t('common.durationDays', { n: strengthDays.length }) }) : t('plan.noDaysPickedGoes')}
+                {' '}{t('plan.bestHardRunningDay')}
               </span>
-              {beforeKey && <span className="small" style={{ color: 'var(--warn)' }}>{t('One strength day is the day before your long run: that session will be lighter.')}</span>}
+              {beforeKey && <span className="small" style={{ color: 'var(--warn)' }}>{t('plan.oneStrengthDayDay')}</span>}
             </>
           )}
         </div>
       </div>
       {err && <p className="err" role="alert" style={{ marginTop: 16 }}>{err}</p>}
       <div className="form-actions" style={{ marginTop: 16 }}>
-        {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('Cancel')}</button>}
-        <button className="btn btn-primary" disabled={busy || !runDays.length}>{busy ? t('Generating…') : t('Generate plan')}</button>
+        {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('common.cancel')}</button>}
+        <button className="btn btn-primary" disabled={busy || !runDays.length}>{busy ? t('plan.generating') : t('plan.generatePlan')}</button>
       </div>
     </form>
   )
@@ -228,13 +228,13 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
   const inRange = (d: string) => d >= start && daysBetween(start, d) < total
   return (
     <div style={{ paddingTop: races.some((r) => inRange(r.date)) ? 22 : 0 }}>
-      <div className="phasebar" role="img" aria-label={segs.map((s) => `${PHASE_LABEL[s.phase] ?? s.phase} ${t('{n} weeks', { n: s.count })}`).join(', ')}>
+      <div className="phasebar" role="img" aria-label={segs.map((s) => `${PHASE_LABEL[s.phase] ?? s.phase} ${t('plan.weeks', { n: s.count })}`).join(', ')}>
         {segs.map((s, i) => (
           <div key={i} style={{ flex: s.count, background: `color-mix(in srgb, ${PHASE_COLOR[s.phase] ?? 'var(--z0)'} 30%, var(--surface))` }}>
             {PHASE_LABEL[s.phase] ?? s.phase}
           </div>
         ))}
-        {inRange(today) && <div className="phase-marker" style={{ left: `${pct(today)}%` }} title={t('Today')} />}
+        {inRange(today) && <div className="phase-marker" style={{ left: `${pct(today)}%` }} title={t('navigation.today')} />}
         {races.filter((r) => inRange(r.date)).map((r) => (
           <span key={r.id} className="phase-flag" style={{ left: `${pct(r.date)}%` }} title={`${r.name} (${r.priority})`}>
             <span className={`prio prio-${r.priority}`} style={{ width: 18, height: 18, fontSize: 10 }}>{r.priority}</span>
@@ -269,7 +269,7 @@ function useTokens() {
 
 function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void }) {
   const c = useTokens()
-  const data = plan.weeks.map((w) => ({ name: `${t('W')}${w.index}`, index: w.index, plan: +inputKm(w.planned_km).toFixed(2), done: +inputKm(w.done_km).toFixed(2), low: w.low_intensity_pct }))
+  const data = plan.weeks.map((w) => ({ name: `${t('plan.w')}${w.index}`, index: w.index, plan: +inputKm(w.planned_km).toFixed(2), done: +inputKm(w.done_km).toFixed(2), low: w.low_intensity_pct }))
   return (
     <ResponsiveContainer width="100%" height={150}>
       <BarChart data={data} margin={{ top: 8, right: 4, left: -12, bottom: 0 }} barGap={-14}
@@ -282,8 +282,8 @@ function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void
         <XAxis dataKey="name" stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} />
         <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={40} unit={` ${distanceUnit()}`} />
         <ChartTooltip cursor={{ fill: c.border, opacity: 0.4 }}
-          formatter={(v, n) => [`${v} ${distanceUnit()}`, n === 'plan' ? t('Planned') : t('Done')]}
-          labelFormatter={(l, p) => `${l} · ${t('{pct}% low intensity', { pct: p?.[0]?.payload?.low ?? '' })}`} />
+          formatter={(v, n) => [`${v} ${distanceUnit()}`, n === 'plan' ? t('common.planned') : t('common.done')]}
+          labelFormatter={(l, p) => `${l} · ${t('plan.lowIntensity', { pct: p?.[0]?.payload?.low ?? '' })}`} />
         <Bar dataKey="plan" fill={c.track} radius={[4, 4, 0, 0]} barSize={14} />
         <Bar dataKey="done" fill={c.accent} radius={[4, 4, 0, 0]} barSize={14} />
       </BarChart>
@@ -300,16 +300,16 @@ function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; d
   return (
     <button className={`wchip ${w.status} ${w.date === today ? 'today' : ''} ${movable ? 'movable' : ''} ${dragging ? 'is-dragging' : ''}`}
       style={{ ['--zc' as string]: zoneVar(workoutLevel(w)) }}
-      title={movable ? t('Drag to another day') : undefined}
+      title={movable ? t('plan.dragAnotherDay') : undefined}
       onPointerDown={movable ? (e) => dnd.start(w, e) : undefined}
       onContextMenu={movable ? (e) => e.preventDefault() : undefined}
       onClick={() => { if (!dnd.suppressClick.current) onPick(w) }}>
       <span className="t">{w.race_id ? '🏁 ' : ''}{w.title.replace(/^🏁\s*/, '')}</span>
       <span className="m row" style={{ gap: 6 }}>
-        {w.sport === 'running' ? fmtDistance(w.distance_km * 1000, 2) : t('Strength')}
-        {w.garmin_workout_id && <Icon name="watch" size={13} label={t('On Garmin')} />}
-        {w.extra && <span>· {t('optional')}</span>}
-        {w.status === 'modified' && <span>· {t('adjusted')}</span>}
+        {w.sport === 'running' ? fmtDistance(w.distance_km * 1000, 2) : t('common.strength')}
+        {w.garmin_workout_id && <Icon name="watch" size={13} label={t('common.garminLabel')} />}
+        {w.extra && <span>· {t('plan.optional')}</span>}
+        {w.status === 'modified' && <span>· {t('plan.adjusted')}</span>}
       </span>
     </button>
   )
@@ -329,13 +329,13 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
       <button className={`weekhead ${current ? 'current' : ''}`} aria-expanded={open} aria-controls={`${id}-body`} onClick={toggle}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>
-            {t('W')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery ? ` · ${t('recovery week')}` : ''}
+            {t('plan.w')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery ? ` · ${t('common.recoveryWeek')}` : ''}
             <span className="muted" style={{ fontWeight: 500 }}> · {fmtDate(w.start, { day: 'numeric', month: 'short' })}–{fmtDate(w.end, { day: 'numeric', month: 'short' })}</span>
           </div>
           <div className="row small muted" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
             <div className="progress grow" style={{ maxWidth: 220 }}><span style={{ width: `${pct}%` }} /></div>
             <span className="num">{+inputKm(w.done_km).toFixed(1)}/{fmtDistance(w.planned_km * 1000, 1)}</span>
-            <span className="num" style={{ whiteSpace: 'nowrap' }}>· {t('{pct}% easy', { pct: w.low_intensity_pct })}</span>
+            <span className="num" style={{ whiteSpace: 'nowrap' }}>· {t('plan.easy', { pct: w.low_intensity_pct })}</span>
           </div>
         </div>
         <Icon name="chevronDown" size={20} className="muted" />
@@ -347,7 +347,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
               <div className={`daycol ${dropCls(d)}`} key={d} data-drop-date={d >= today ? d : undefined}>
                 <div className="dayhead" style={d === today ? { color: 'var(--accent-text)' } : undefined}>{DAY_NAMES[i]} {+d.slice(8)}</div>
                 {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
-                {byDay[i].length === 0 && d >= today && <button className="addrun" onClick={() => onAdd(w, d)} aria-label={t('Add a run on {date}', { date: fmtDate(d) })}>+ {t('run')}</button>}
+                {byDay[i].length === 0 && d >= today && <button className="addrun" onClick={() => onAdd(w, d)} aria-label={t('plan.addRun', { date: fmtDate(d) })}>+ {t('plan.run')}</button>}
               </div>
             ))}
           </div>
@@ -357,11 +357,11 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
                 <div className="small muted" style={{ fontWeight: 600, marginBottom: 6 }}>{fmtDate(d, { weekday: 'long', day: 'numeric' })}</div>
                 <div className="stack" style={{ gap: 6 }}>
                   {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
-                  {byDay[i].length === 0 && <div className="dropzone">{t('Rest · drop here')}</div>}
+                  {byDay[i].length === 0 && <div className="dropzone">{t('plan.restDropHere')}</div>}
                 </div>
               </div>
             ) : null)}
-            {w.end >= today && <button className="btn btn-block" onClick={() => onAdd(w)}><Icon name="plus" />{t('Add run')}</button>}
+            {w.end >= today && <button className="btn btn-block" onClick={() => onAdd(w)}><Icon name="plus" />{t('plan.addRunLabel')}</button>}
           </div>
         </div>
       )}
@@ -377,30 +377,30 @@ function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: s
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   return (
-    <Sheet title={t('Add an easy run')} onClose={onClose} labelledBy="addrun-title">
-      <p className="small text-2">{t('Optional run at easy pace: adds aerobic volume without breaking 80/20. You\'ll be warned if the week grows more than 10% or tomorrow is a key session.')}</p>
-      {free.length === 0 ? <Banner tone="info">{t('No free days left this week.')}</Banner> : (
+    <Sheet title={t('plan.addEasyRun')} onClose={onClose} labelledBy="addrun-title">
+      <p className="small text-2">{t('plan.optionalRunEasyPace')}</p>
+      {free.length === 0 ? <Banner tone="info">{t('plan.noFreeDaysLeft')}</Banner> : (
         <div className="form-grid">
-          <label className="field">{t('Day')}
+          <label className="field">{t('plan.day')}
             <select value={d} onChange={(e) => setD(e.target.value)}>
               {free.map((x) => <option key={x} value={x}>{fmtDate(x, { weekday: 'long', day: 'numeric', month: 'short' })}</option>)}
             </select>
           </label>
-          <label className="field">{t('Distance ({unit}, optional)', { unit: distanceUnit() })}
-            <input type="number" min={inputKm(2)} max={inputKm(25)} step="any" inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder="auto" />
+          <label className="field">{t('plan.distanceOptional', { unit: distanceUnit() })}
+            <input type="number" min={inputKm(2)} max={inputKm(25)} step="any" inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder={t('plan.automaticDistance')} />
           </label>
         </div>
       )}
       {err && <div style={{ marginTop: 12 }}><Banner tone="bad">{err}</Banner></div>}
       <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
-        <button className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button>
+        <button className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
         <button className="btn btn-primary" disabled={busy || !d} onClick={async () => {
           setBusy(true)
           try {
             const r = await api.post<{ title: string; week_km: number; warnings: string[] }>('/api/workouts/extra', { date: d, km: km ? canonicalKm(+km) : undefined })
-            onDone([t('{title} added · week {distance}', { title: r.title, distance: fmtDistance(r.week_km * 1000, 2) }), ...r.warnings].join(' · '), r.warnings.length > 0)
+            onDone([t('plan.addedWeek', { title: r.title, distance: fmtDistance(r.week_km * 1000, 2) }), ...r.warnings].join(' · '), r.warnings.length > 0)
           } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
-        }}><Icon name="plus" />{t('Add')}</button>
+        }}><Icon name="plus" />{t('plan.add')}</button>
       </div>
     </Sheet>
   )
@@ -418,13 +418,13 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   const [openW, setOpenW] = useState<Set<number>>(() => new Set([current]))
   const [toast, setToast] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const onDrop = useCallback(async (w: Workout, date: string) => {
-    setToast({ tone: 'info', text: t('Moving “{title}”…', { title: w.title }) })
+    setToast({ tone: 'info', text: t('plan.moving', { title: w.title }) })
     try {
       const r = await api.post<{ moved: { id: number; title: string; date: string }[]; warnings: string[]; watch: { ok: number; failed: number } }>(`/api/workouts/${w.id}/move`, { date, swap: true })
       const swapped = r.moved.filter((x) => x.id !== w.id)
       const text = [`“${w.title}” → ${fmtDate(date, { weekday: 'long', day: 'numeric' })}`,
-        ...swapped.map((x) => t('“{title}” moves to {date}', { title: x.title, date: fmtDate(x.date, { weekday: 'long', day: 'numeric' }) })),
-        r.watch.failed ? t('Could not update the watch (reconnect Garmin in Settings)') : r.watch.ok ? t('Watch updated') : '', ...r.warnings].filter(Boolean).join(' · ')
+        ...swapped.map((x) => t('plan.moves', { title: x.title, date: fmtDate(x.date, { weekday: 'long', day: 'numeric' }) })),
+        r.watch.failed ? t('common.couldNotUpdateWatch') : r.watch.ok ? t('common.watchUpdated') : '', ...r.warnings].filter(Boolean).join(' · ')
       setToast({ tone: r.watch.failed ? 'bad' : r.warnings.length ? 'info' : 'ok', text })
       reload()
     } catch (e) { setToast({ tone: 'bad', text: (e as Error).message }) }
@@ -443,12 +443,12 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   const firstUpcoming = plan.weeks.find((w) => w.end >= today)
   const pushWeek = async (week: PlanWeek) => {
     setBusy(true)
-    setMsg({ tone: 'info', text: t('Sending…') })
+    setMsg({ tone: 'info', text: t('common.sending') })
     try {
       const ids = week.workouts.filter((w) => w.sport === 'running' && w.status !== 'skipped' && w.status !== 'done' && w.date >= today).map((w) => w.id)
       const r = await api.post<{ ok: boolean; error?: string }[]>('/api/garmin/push', { ids })
       const ok = r.filter((x) => x.ok).length
-      setMsg({ tone: ok === r.length ? 'ok' : 'bad', text: `${t('W')}${week.index}: ${t('{ok}/{n} workouts in Garmin Connect', { ok, n: r.length })}${r.some((x) => !x.ok) ? ` · ${r.find((x) => !x.ok)?.error}` : `. ${t('Sync your watch.')}`}` })
+      setMsg({ tone: ok === r.length ? 'ok' : 'bad', text: `${t('plan.w')}${week.index}: ${t('plan.workoutsGarminConnect', { ok, n: r.length })}${r.some((x) => !x.ok) ? ` · ${r.find((x) => !x.ok)?.error}` : `. ${t('plan.syncWatch')}`}` })
       reload()
     } catch (e) {
       setMsg({ tone: 'bad', text: (e as Error).message })
@@ -470,13 +470,13 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
               <span className="chip">{Object.fromEntries(GOALS)[plan.goal] ?? plan.goal}</span>
               <span>{fmtDate(plan.start_date, { day: 'numeric', month: 'short' })} → {plan.race_date ? fmtDate(plan.race_date, { day: 'numeric', month: 'short' }) : fmtDate(plan.weeks[plan.weeks.length - 1].end, { day: 'numeric', month: 'short' })}</span>
               {plan.predictions_start?.[plan.goal] && plan.predictions_end?.[plan.goal]
-                ? <span className="num" title={`VDOT ${plan.vdot_start}${plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}`}>{t('Estimated time')} {plan.predictions_start[plan.goal].time} → <b>{plan.predictions_end[plan.goal].time}</b></span>
-                : <span className="num">{t('Starting VDOT')} {plan.vdot_start}{plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}</span>}
+                ? <span className="num" title={`VDOT ${plan.vdot_start}${plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}`}>{t('plan.estimatedTime')} {plan.predictions_start[plan.goal].time} → <b>{plan.predictions_end[plan.goal].time}</b></span>
+                : <span className="num">{t('plan.startingVdot')} {plan.vdot_start}{plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}</span>}
             </div>
           </div>
           <div className="row">
-            {firstUpcoming && <button className="btn btn-primary" disabled={busy} onClick={() => pushWeek(firstUpcoming)}><Icon name="watch" />{firstUpcoming.index >= 1 ? t('Send week {n} to watch', { n: firstUpcoming.index }) : t('Send this week to watch')}</button>}
-            <button className="btn" onClick={() => setCreating(true)}>{t('New plan')}</button>
+            {firstUpcoming && <button className="btn btn-primary" disabled={busy} onClick={() => pushWeek(firstUpcoming)}><Icon name="watch" />{firstUpcoming.index >= 1 ? t('plan.sendWeekWatch', { n: firstUpcoming.index }) : t('plan.sendWeekWatchLabel')}</button>}
+            <button className="btn" onClick={() => setCreating(true)}>{t('plan.newPlan')}</button>
           </div>
         </div>
         {msg && <div style={{ marginTop: 12 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
@@ -484,14 +484,14 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
         <div style={{ marginTop: 18 }}><PhaseTimeline plan={plan} races={races.data ?? []} /></div>
         <div style={{ marginTop: 14 }}><VolumeChart plan={plan} onPick={scrollTo} /></div>
         <details style={{ marginTop: 8 }}>
-          <summary className="small">{t('Training paces and predictions')}</summary>
+          <summary className="small">{t('plan.trainingPacesPredictions')}</summary>
           <div className="table-wrap"><table style={{ marginTop: 8 }}>
             <tbody>
               {paces.map(([k, p]) => (
                 <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{fmtPaceRange(p.slow, p.fast)}</td></tr>
               ))}
               {Object.entries(plan.predictions_start).map(([k, p]) => (
-                <tr key={k}><td>{t('Prediction')} {DIST_LABEL[k] ?? k}</td><td className="n">{p.time} → {plan.predictions_end[k]?.time}</td></tr>
+                <tr key={k}><td>{t('plan.prediction')} {DIST_LABEL[k] ?? k}</td><td className="n">{p.time} → {plan.predictions_end[k]?.time}</td></tr>
               ))}
             </tbody>
           </table></div>

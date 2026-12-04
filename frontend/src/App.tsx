@@ -17,22 +17,22 @@ import { getLang, LANGS, setLang, t, type Lang } from './i18n'
 import { inviteCode, localizeHash, resetCode, tabFromHash, tabHash, tabSlug, type Tab } from './routes'
 
 const TABS: [Tab, string, IconName][] = [
-  ['today', t('Today'), 'home'],
-  ['plan', t('Plan'), 'calendar'],
-  ['activities', t('Activities'), 'activity'],
-  ['races', t('Races'), 'flag'],
-  ['progress', t('Progress'), 'trophy'],
-  ['coach', t('Coach'), 'message'],
-  ['settings', t('Settings'), 'settings'],
+  ['today', t('navigation.today'), 'home'],
+  ['plan', t('navigation.plan'), 'calendar'],
+  ['activities', t('navigation.activities'), 'activity'],
+  ['races', t('navigation.races'), 'flag'],
+  ['progress', t('navigation.progress'), 'trophy'],
+  ['coach', t('navigation.coach'), 'message'],
+  ['settings', t('navigation.settings'), 'settings'],
 ]
-const TITLES: Record<Tab, string> = { today: t('Today'), plan: t('Plan'), activities: t('Activities'), races: t('Races'), progress: t('Progress'), coach: t('AI coach'), settings: t('Settings') }
+const TITLES: Record<Tab, string> = { today: t('navigation.today'), plan: t('navigation.plan'), activities: t('navigation.activities'), races: t('navigation.races'), progress: t('navigation.progress'), coach: t('navigation.aiCoach'), settings: t('navigation.settings') }
 
 const readHash = (): Tab => tabFromHash() ?? 'today'
 
 function ago(isoTs?: string | null) {
-  if (!isoTs) return t('never')
+  if (!isoTs) return t('common.never')
   const m = Math.round((Date.now() - new Date(isoTs).getTime()) / 60000)
-  return m < 1 ? t('now') : m < 60 ? t('{n} min ago', { n: m }) : m < 1440 ? t('{n} h ago', { n: Math.round(m / 60) }) : t('{n} d ago', { n: Math.round(m / 1440) })
+  return m < 1 ? t('app.now') : m < 60 ? t('time.minutesAgo', { n: m }) : m < 1440 ? t('time.hoursAgo', { n: Math.round(m / 60) }) : t('time.daysAgo', { n: Math.round(m / 1440) })
 }
 
 function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }) {
@@ -40,19 +40,19 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   const [err, setErr] = useState<string | null>(null)
   if (!st) return null
   if (!st.connected) {
-    const label = st.state === 'unavailable' ? t('Garmin temporarily unavailable')
-      : st.state === 'reconnect_required' ? t('Reconnect Garmin') : t('Connect Garmin')
+    const label = st.state === 'unavailable' ? t('app.garminTemporarilyUnavailable')
+      : st.state === 'reconnect_required' ? t('app.reconnectGarmin') : t('app.connectGarmin')
     return <a className="chip chip-warn" href={tabHash('settings')} title={st.error ?? label} aria-label={label}><Icon name="watch" size={14} /><span className="topbar-label">{label}</span><span className="topbar-short">Garmin</span></a>
   }
   return (
-    <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('Sync with Garmin')} aria-label={t('Sync with Garmin')}
+    <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('app.syncGarmin')} aria-label={t('app.syncGarmin')}
       onClick={async () => {
         setBusy(true)
         setErr(null)
         try { await api.post('/api/garmin/sync?days=14'); onSynced() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
       }}>
       <Icon name="refresh" size={16} className={busy ? 'spin' : ''} />
-      <span className="small">{busy ? t('Syncing…') : err ? t('Sync failed') : <><span className="topbar-label">{t('Sync')} </span>{ago(st.last_sync)}</>}</span>
+      <span className="small">{busy ? t('app.syncing') : err ? t('app.syncFailed') : <><span className="topbar-label">{t('app.sync')} </span>{ago(st.last_sync)}</>}</span>
     </button>
   )
 }
@@ -124,9 +124,9 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
     setCode(null); setResetCode(null); setSignup(false); setErr(null); setPassword(''); setPrivacy(false)
     window.location.hash = ''
   }
-  const intro = mode === 'register' ? t('Create your account. Your data, your plan and your Garmin are yours alone.')
-    : mode === 'reset' ? (resetFor ? t('Hi {name}, choose a new password.', { name: resetFor.name || resetFor.username }) : t('Checking link…'))
-      : t('Sign in to see your plan.')
+  const intro = mode === 'register' ? t('app.createAccountDataPlan')
+    : mode === 'reset' ? (resetFor ? t('app.hiChooseNewPassword', { name: resetFor.name || resetFor.username }) : t('app.checkingLink'))
+      : t('app.signSeePlan')
   const newPw = mode !== 'login'
   return (
     <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}>
@@ -146,56 +146,56 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
           <img src="/icon.svg" width={56} height={56} alt="" style={{ borderRadius: 14 }} />
           <h2 style={{ marginTop: 12 }}>OpenRun</h2>
           <p className="small muted">{intro}</p>
-          {mode === 'register' && code && invite === null && !err && <p className="small muted">{t('Checking invitation…')}</p>}
+          {mode === 'register' && code && invite === null && !err && <p className="small muted">{t('app.checkingInvitation')}</p>}
         </div>
-        <label className="field" style={{ textAlign: 'left' }}>{t('Username')}
+        <label className="field" style={{ textAlign: 'left' }}>{t('auth.username')}
           <input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoComplete="username" autoCapitalize="none"
             autoCorrect="off" spellCheck={false} autoFocus={mode !== 'reset'} readOnly={mode === 'reset'} required />
         </label>
-        {mode === 'register' && <p className="small muted" style={{ textAlign: 'left', margin: '-6px 0 0' }}>{t('Lowercase letters and numbers, no spaces. For example: ana.garcia')}</p>}
+        {mode === 'register' && <p className="small muted" style={{ textAlign: 'left', margin: '-6px 0 0' }}>{t('app.lowercaseLettersNumbersNo')}</p>}
         {mode === 'register' && (
-          <label className="field" style={{ textAlign: 'left' }}>{t('Name')}
-            <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder={t('How the coach will call you')} />
+          <label className="field" style={{ textAlign: 'left' }}>{t('common.name')}
+            <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder={t('app.howCoachWillCall')} />
           </label>
         )}
-        <label className="field" style={{ textAlign: 'left' }}>{mode === 'reset' ? t('New password') : t('Password')}
+        <label className="field" style={{ textAlign: 'left' }}>{mode === 'reset' ? t('common.newPassword') : t('auth.password')}
           <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
             <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} style={{ flex: 1, minWidth: 0 }}
               autoComplete={newPw ? 'new-password' : 'current-password'} minLength={newPw ? 10 : undefined} autoFocus={mode === 'reset'} required />
-            <button type="button" className="btn btn-ghost btn-icon" aria-label={showPw ? t('Hide password') : t('Show password')}
+            <button type="button" className="btn btn-ghost btn-icon" aria-label={showPw ? t('app.hidePassword') : t('app.showPassword')}
               aria-pressed={showPw} onClick={() => setShowPw(!showPw)}><Icon name={showPw ? 'eyeOff' : 'eye'} size={18} /></button>
           </div>
         </label>
         {newPw && (
           <p className="small muted" style={{ textAlign: 'left', margin: 0 }}>
-            {t('At least 10 characters. A phrase of several words is easy to remember and secure.')}
-            {password && password.length < 10 && <> <b>{t('{n} more', { n: 10 - password.length })}</b></>}
+            {t('auth.passwordRequirements')}
+            {password && password.length < 10 && <> <b>{t('app.more', { n: 10 - password.length })}</b></>}
           </p>
         )}
         {mode === 'register' && (
           <label className="row small" style={{ textAlign: 'left', gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
             <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} style={{ marginTop: 3 }} required />
-            <span>{t('I have read the')} <button type="button" className="linkbtn" onClick={() => setShowPrivacy(true)}>{t('privacy notice')}</button></span>
+            <span>{t('app.iHaveRead')} <button type="button" className="linkbtn" onClick={() => setShowPrivacy(true)}>{t('app.privacyNotice')}</button></span>
           </label>
         )}
         <button className="btn btn-primary btn-block" disabled={busy || !username || !password || (mode === 'register' && !privacy) || (mode === 'reset' && !resetFor)}>
-          {mode === 'register' ? t('Create account') : mode === 'reset' ? t('Save and sign in') : t('Sign in')}
+          {mode === 'register' ? t('auth.createAccount') : mode === 'reset' ? t('app.saveSign') : t('auth.signIn')}
         </button>
         {err && <Banner tone="bad">{err}</Banner>}
         {mode !== 'login'
-          ? <button type="button" className="btn btn-ghost btn-sm" onClick={toLogin}>{t('I already have an account')}</button>
+          ? <button type="button" className="btn btn-ghost btn-sm" onClick={toLogin}>{t('app.iAlreadyHaveAccount')}</button>
           : <>
-            <button type="button" className="btn btn-ghost btn-sm" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t('Forgot your password?')}</button>
-            {forgot && <p className="small muted" style={{ margin: 0 }}>{t('Ask whoever runs this app: they can send you a link to choose a new one.')}</p>}
+            <button type="button" className="btn btn-ghost btn-sm" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t('app.forgotPassword')}</button>
+            {forgot && <p className="small muted" style={{ margin: 0 }}>{t('app.askWhoeverRunsApp')}</p>}
             {openSignup
-              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setErr(null); setPassword(''); setSignup(true) }}>{t('Create account')}</button>
-              : <p className="small muted" style={{ margin: 0 }}>{t('No account? Ask whoever runs this app for an invitation.')}</p>}
+              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setErr(null); setPassword(''); setSignup(true) }}>{t('auth.createAccount')}</button>
+              : <p className="small muted" style={{ margin: 0 }}>{t('app.noAccountAskWhoever')}</p>}
           </>}
         {mode === 'login' && demo && (
           <button type="button" className="btn btn-block" disabled={busy} onClick={async () => {
             setBusy(true)
             try { await api.post('/api/auth/demo'); onOk() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
-          }}><Icon name="sparkles" />{t('Try the demo')}</button>
+          }}><Icon name="sparkles" />{t('app.tryDemo')}</button>
         )}
         <div className="row small" style={{ justifyContent: 'center', gap: 4 }}>
           {LANGS.map(([code, label]) => (
@@ -295,11 +295,11 @@ export default function App() {
 
   if (needPin) return <AuthScreen onOk={() => { setNeedPin(false); loadMe(); synced() }} />
   if (!unitsReady) return <main className="main" aria-busy={!authError}>
-    {authError ? <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err: authError })} <button className="btn btn-ghost" onClick={loadMe}>{t('Retry')}</button></Banner> : <p className="muted">{t('Loading…')}</p>}
+    {authError ? <Banner tone="bad">{t('app.connectionError', { err: authError })} <button className="btn btn-ghost" onClick={loadMe}>{t('common.retry')}</button></Banner> : <p className="muted">{t('common.loading')}</p>}
   </main>
   return (
     <div className="shell">
-      <nav className="sidebar" aria-label={t('Main')}>
+      <nav className="sidebar" aria-label={t('app.main')}>
         <div className="brand"><img src="/icon.svg" width={28} height={28} alt="" style={{ borderRadius: 8 }} />OpenRun</div>
         {TABS.map(([k, l, ic]) => (
           <a key={k} href={tabHash(k)} className="navitem" aria-current={tab === k ? 'page' : undefined} style={{ textDecoration: 'none' }}>
@@ -307,7 +307,7 @@ export default function App() {
           </a>
         ))}
         <div className="sidebar-foot small muted">
-          {me ? <a href={tabHash('settings')} style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{t('open source')}</a>
+          {me ? <a href={tabHash('settings')} style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{t('app.openSource')}</a>
         </div>
       </nav>
       <div className={tab === 'coach' ? 'content content-coach' : 'content'}>
@@ -315,13 +315,13 @@ export default function App() {
           <h1>{TITLES[tab]}</h1>
           <div className="row">
             {!me?.is_demo && <SyncChip st={gst} onSynced={synced} />}
-            <a href={tabHash('coach')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('AI coach')}><Icon name="message" /></a>
-            <a href={tabHash('settings')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('Settings')}><Icon name="user" /></a>
+            <a href={tabHash('coach')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('navigation.aiCoach')}><Icon name="message" /></a>
+            <a href={tabHash('settings')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('navigation.settings')}><Icon name="user" /></a>
           </div>
         </header>
         <main className={tab === 'coach' ? 'main main-coach' : 'main'} key={me?.id}>
-          {me?.is_demo && <Banner tone="info">{t('Demo account with sample data. Garmin, the AI coach and account changes are off; anything you change is reset every day.')}</Banner>}
-          {err && !needPin && <Banner tone="bad">{t('Cannot reach the OpenRun server: {err}', { err })}</Banner>}
+          {me?.is_demo && <Banner tone="info">{t('app.demoAccountSampleData')}</Banner>}
+          {err && !needPin && <Banner tone="bad">{t('app.connectionError', { err })}</Banner>}
           <Fragment key={`${units}:${tick}`}>
             {tab === 'today' && (onb?.needed && plan === null
               ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
@@ -337,7 +337,7 @@ export default function App() {
         </main>
       </div>
       {tour && <Tour onClose={closeTour} />}
-      <nav className="bottombar" aria-label={t('Main')}>
+      <nav className="bottombar" aria-label={t('app.main')}>
         {TABS.filter(([k]) => k !== 'settings' && k !== 'coach').map(([k, l, ic]) => (
           <button key={k} className="tabbtn" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>
             <Icon name={ic} size={24} />{l}

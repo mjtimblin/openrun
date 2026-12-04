@@ -71,17 +71,19 @@ chore(lint): ruff for the backend, lint both sides in CI
 - Python: `ruff` (config in `backend/pyproject.toml`), type hints, docstrings that explain *why* (and cite sources for training rules). Business logic goes in `services.py` / `training/`, not in endpoints.
 - TypeScript/React: `eslint` (config in `frontend/eslint.config.js`), function components, design tokens from `index.css` (no hard-coded colours), layouts that work at phone width.
 - Match the comment density and naming of the surrounding code.
-- Every user-facing string is written in English and wrapped for translation (see below).
+- Put user-facing copy in the locale catalogs (see below).
 
 ### Translations
 
-Text is written in English in the code and looked up per language, gettext style. The English sentence is the key, so code stays readable and a missing translation falls back to English.
+Use a stable, namespaced message ID for each message. English and Spanish use the same IDs, so editing the wording does not change callers. Keep complete phrases in the catalogs so translators can reorder named placeholders and punctuation.
 
-- **Frontend**: `t('Add run')`, with placeholders `t('{n} days to go', { n })`. Translations live in `frontend/src/locales/es.ts`. `npm run i18n:check` (also in CI) lists strings without a translation and unused entries.
-- **Backend** (workout titles, notifications, errors, analysis): `_("Easy run {km} km", km=…)` from `app/i18n.py`; module-level constants are marked with `N_()` and translated when used. Translations live in `backend/app/locales/es.py`; a test fails if one is missing or its placeholders differ.
-- The language comes from the user's setting (*Settings › Appearance and language*), else the browser, else `OPENRUN_LANG`. Text stored in the database (a workout title) keeps the language it was created in.
+- **Frontend**: `t('race.countdown.daysToGo', { n })`. Add the ID and its text to both `frontend/src/locales/en.ts` and `es.ts`. Run `npm run i18n:check` to validate IDs and placeholders.
+  For count messages use plural forms (`one`, `other`, and any other categories needed by the language). Pass the count as `n`; `Intl.PluralRules` selects the form.
+- **Backend** (workout titles, notifications, errors, analysis): `_("workout.title.easyRun", km=…)` from `app/i18n.py`. Use `N_()` for IDs that are translated when used, such as module-level constants. Add entries to both `backend/app/locales/en.py` and `es.py`; `pytest tests/test_i18n.py` checks catalog coverage and placeholders.
+  For integer counts use `one` and `other` forms and pass the count as `n`, for example `_("service.ranRuns", distance=…, n=…)`.
+- The language comes from the user's setting (*Settings › Appearance and language*), else the browser, else `OPENRUN_LANG` on the server. Workout templates saved with a message ID can be rendered in the current language. Keep IDs used in saved data stable; older English templates are read through `backend/app/locales/legacy.py`.
 - The AI coach's prompts are in English and ask the model to answer in the user's language.
-- **New language**: add its code to `LANGS` in `frontend/src/i18n.ts` and `app/i18n.py`, then create `locales/<code>.ts` and `locales/<code>.py` by copying the Spanish files. Native speakers who know running vocabulary make the best translations.
+- **New language**: create catalogs using the same IDs and named placeholders, register the language in both i18n modules, and extend the catalog checks to cover it.
 
 ## Releases
 

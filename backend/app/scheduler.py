@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from . import demo
 from . import services as S
 from .db import User, engine
-from .i18n import _, route
+from .i18n import N_, _, route
 from .integrations import garmin as G
 from .tenancy import as_user
 
@@ -65,7 +65,7 @@ def tick() -> dict | None:
             except Exception as e:  # noqa: BLE001
                 log.exception("backup failed")
                 if STATE.get("backup_error") is None:
-                    _alert_admins("Backup failed", "The daily OpenRun backup failed: {e}", e=e)
+                    _alert_admins(N_("notification.backupFailed"), N_("notification.backupFailureDetail"), e=e)
                 STATE["backup_error"] = str(e)
         _hourly(out)
         STATE["last_tick"] = dt.datetime.now().isoformat(timespec="seconds")

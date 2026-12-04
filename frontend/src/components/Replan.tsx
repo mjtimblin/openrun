@@ -22,19 +22,20 @@ export function BreakForm({ initialDays, onDone }: { initialDays?: number | null
       setErr(null)
       try {
         const r = await api.post<BreakRes>('/api/replan/break', { days: +days, reason })
-        onDone(`${t('Plan adjusted: {n} return-to-running workouts ({d} easy-only days).', { n: r.changed, d: r.easy_days })} ${r.notes.join(' ')}${r.rebuild ? ` ${t('After such a long break, better create a new plan from your current fitness (Plan › New plan).')}` : ''}`)
+        const adjusted = t('replan.planAdjustedReturnRunning', { n: r.changed, days: t('common.durationDays', { n: r.easy_days }) })
+        onDone(`${adjusted} ${r.notes.join(' ')}${r.rebuild ? ` ${t('replan.afterSuchLongBreak')}` : ''}`)
       } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
     }}>
       <div className="row" style={{ alignItems: 'flex-end' }}>
-        <label className="field" style={{ width: 120 }}>{t('Days off')}<input type="number" min={1} max={120} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>
-        <label className="field grow">{t('Reason')}
+        <label className="field" style={{ width: 120 }}>{t('replan.daysOff')}<input type="number" min={1} max={120} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>
+        <label className="field grow">{t('replan.reason')}
           <select value={reason} onChange={(e) => setReason(e.target.value)}>
-            <option value="illness">{t('Illness')}</option><option value="injury">{t('Injury / niggle')}</option><option value="travel">{t('Travel / work')}</option><option value="other">{t('Other')}</option>
+            <option value="illness">{t('replan.illness')}</option><option value="injury">{t('replan.injuryNiggle')}</option><option value="travel">{t('replan.travelWork')}</option><option value="other">{t('replan.other')}</option>
           </select>
         </label>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>{t('Closes the workouts you didn\'t do, adjusts paces if you\'ve been off for more than 5 days and builds a gradual return (easy running first, then reduced volume).')}</p>
-      <div className="row"><button className="btn btn-primary btn-sm" disabled={busy || !+days}>{t('Adjust the plan')}</button>{err && <span className="err small">{err}</span>}</div>
+      <p className="small muted" style={{ margin: 0 }}>{t('replan.closesWorkoutsDidnT')}</p>
+      <div className="row"><button className="btn btn-primary btn-sm" disabled={busy || !+days}>{t('replan.adjustPlan')}</button>{err && <span className="err small">{err}</span>}</div>
     </form>
   )
 }
@@ -56,29 +57,29 @@ export function ReplanCard({ onChanged }: { onChanged: () => void }) {
   }
   return (
     <div className="card">
-      <div className="card-head"><span className="micro">{t('Plan adjustments')}</span><Icon name="calendar" size={18} /></div>
+      <div className="card-head"><span className="micro">{t('replan.planAdjustments')}</span><Icon name="calendar" size={18} /></div>
       {data.suggest_break && !brk && (
         <div className="stack" style={{ gap: 8 }}>
-          <div><b>{t('You haven’t run for {n} days.', { n: data.days_since_run ?? 0 })}</b> <span className="text-2">{t('Have you had a break? I’ll adjust your return so you don’t pick up where you left off.')}</span></div>
-          <div className="row"><button className="btn btn-sm btn-primary" onClick={() => setBrk(true)}>{t('Yes, adjust')}</button></div>
+          <div><b>{t('replan.haventRunDays', { days: t('common.durationDays', { n: data.days_since_run ?? 0 }) })}</b> <span className="text-2">{t('replan.haveHadBreakIll')}</span></div>
+          <div className="row"><button className="btn btn-sm btn-primary" onClick={() => setBrk(true)}>{t('replan.yesAdjust')}</button></div>
         </div>
       )}
       {brk && <BreakForm initialDays={data.days_since_run} onDone={(m) => { setMsg(m); setBrk(false); reload(); onChanged() }} />}
       {keys.map((m) => (
         <div key={m.id} className="stack" style={{ gap: 6, marginTop: 10 }}>
-          <div>{t('You didn’t do')} <b>“{m.title}”</b> ({day(m.date)}).</div>
+          <div>{t('replan.didntDo')} <b>“{m.title}”</b> ({day(m.date)}).</div>
           {m.slot ? (
             <>
-              <div className="small text-2">{t('I can move it to')} <b>{day(m.slot.date)}</b>{m.slot.replaces_title ? <> {t('instead of')} “{m.slot.replaces_title}”</> : ''}{t(', without two hard days in a row.')}</div>
+              <div className="small text-2">{t('replan.iMove')} <b>{day(m.slot.date)}</b>{m.slot.replaces_title ? <> {t('replan.instead')} “{m.slot.replaces_title}”</> : ''}{t('replan.withoutTwoHardDays')}</div>
               <div className="row">
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(m.id, true)}>{t('Reschedule')}</button>
-                <button className="btn btn-sm" disabled={busy} onClick={() => act(m.id, false)}>{t('Let it go')}</button>
+                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(m.id, true)}>{t('replan.reschedule')}</button>
+                <button className="btn btn-sm" disabled={busy} onClick={() => act(m.id, false)}>{t('replan.letGo')}</button>
               </div>
             </>
           ) : (
             <div className="row">
-              <span className="small text-2 grow">{t('No slot this week without stacking hard sessions: better let it go.')}</span>
-              <button className="btn btn-sm" disabled={busy} onClick={() => act(m.id, false)}>{t('OK')}</button>
+              <span className="small text-2 grow">{t('replan.noSlotWeekWithout')}</span>
+              <button className="btn btn-sm" disabled={busy} onClick={() => act(m.id, false)}>{t('replan.ok')}</button>
             </div>
           )}
         </div>

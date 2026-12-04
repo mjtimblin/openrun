@@ -67,7 +67,7 @@ def _step_to_garmin(step: dict, order: list[int], child_id: int | None, unit_sys
         out["preferredEndConditionUnit"] = {"unitKey": "mile", "factor": 160934.4}
     easy = step.get("zone") in NO_ALERT_ZONES
     if easy and step.get("pace_slow") and step.get("pace_fast"):
-        guide = _("Guide pace {fast}–{slow}", fast=pace(step["pace_fast"], unit_system), slow=pace(step["pace_slow"], unit_system))
+        guide = _("garmin.guidePace", fast=pace(step["pace_fast"], unit_system), slow=pace(step["pace_slow"], unit_system))
         out["description"] = " · ".join(x for x in (out["description"], guide) if x)[:500]
     if step.get("pace_slow") and step.get("pace_fast") and not easy:
         # Garmin displays pace.zone bounds in wire order: faster pace (higher m/s) first.
@@ -171,10 +171,10 @@ def auth_error_message(error: BaseException) -> str:
         return str(error)
     kind = _failure_kind(error)
     if kind == "rate_limit":
-        return _("Garmin is limiting requests. Wait a few minutes before retrying. Your saved session has been kept.")
+        return _("garmin.garminLimitingRequestsWait")
     if kind == "reconnect_required":
-        return _("Garmin rejected the login or saved session. Reconnect with your Garmin credentials; check your email and password or MFA code.")
-    return _("Garmin is temporarily unavailable. Check your network and try again. If this persists, check that the saved session is readable or reconnect.")
+        return _("garmin.garminRejectedLoginSaved")
+    return _("garmin.garminTemporarilyUnavailableCheck")
 
 
 def cleanup_stop_reason(error: BaseException) -> str | None:
@@ -249,7 +249,7 @@ class GarminService:
             g.client.dump(str(self.token_dir))
         except Exception as e:  # noqa: BLE001
             log.warning("Garmin token persistence failed (%s)", type(e).__name__)
-            raise GarminError(_("Could not save the Garmin session. Check that the data directory is writable by the container user and has free space.")) from e
+            raise GarminError(_("garmin.couldNotSaveGarmin")) from e
 
     def _activate(self, g) -> None:
         previous = self._client
@@ -268,7 +268,7 @@ class GarminService:
     def submit_mfa(self, code: str) -> dict:
         with self.workout_lock, self._auth_lock:
             if not self._pending_mfa:
-                raise GarminError(_("No login waiting for MFA"))
+                raise GarminError(_("garmin.noLoginWaitingMfa"))
             g, state = self._pending_mfa
             try:
                 g.resume_login(state, code)
@@ -296,7 +296,7 @@ class GarminService:
                     (self.token_dir / "garmin_tokens.json").unlink(missing_ok=True)
                 except OSError as e:
                     log.warning("Garmin token deletion failed (%s)", type(e).__name__)
-                    raise GarminError(_("Could not remove the saved Garmin session. Check that the data directory is writable, then retry Disconnect.")) from e
+                    raise GarminError(_("garmin.couldNotRemoveSaved")) from e
 
     def client(self):
         with self._auth_lock:
@@ -304,7 +304,7 @@ class GarminService:
                 try:
                     (self.token_dir / "garmin_tokens.json").stat()
                 except FileNotFoundError as e:
-                    raise GarminError(_("Garmin is not connected")) from e
+                    raise GarminError(_("garmin.garminNotConnected")) from e
                 g = self._new()
                 # Use the pinned loader directly: Garmin.login() swallows load errors
                 # and misreports unreadable/malformed files as missing credentials.
@@ -335,7 +335,7 @@ class GarminService:
         res = self.client().upload_workout(workout_to_garmin(workout))
         wid = res.get("workoutId")
         if not wid:
-            raise GarminError(_("Garmin did not return a workout ID"))
+            raise GarminError(_("garmin.garminDidNotReturn"))
         return str(wid)
 
     def schedule_workout(self, workout_id: str, date: str) -> None:

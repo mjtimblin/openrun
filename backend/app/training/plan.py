@@ -264,7 +264,7 @@ TAPER_SETS = {  # short sharpening sets at goal pace (Bosquet 2007: keep intensi
 
 def _label(goal: str) -> str:
     zone, label = RACE_ZONE[goal]
-    return label or (_("half marathon") if goal == "half" else _("marathon"))
+    return label or (_("common.halfMarathon") if goal == "half" else _("common.marathon"))
 
 
 def _families(c: _Ctx) -> dict[str, list[tuple[str, Builder]]]:
@@ -624,9 +624,9 @@ def _strength(req: PlanRequest, week_runs: dict[int, W.Workout], phase: str, is_
         before_key = (d + 1) % 7 in key_days
         s = W.strength_session("maintenance" if before_key else focus)
         if d in week_runs and week_runs[d]:
-            s.description += " " + _("Run first, then strength (Doma & Deakin 2013: less interference with the run).")
+            s.description += " " + _("training.plan.runFirstThenStrength")
         if before_key:
-            s.description += " " + _("Tomorrow is a key session: lighter strength today, no jumps or heavy legs (residual fatigue lasts 24-72 h).")
+            s.description += " " + _("training.plan.tomorrowKeySessionLighter")
         s.date = dates[d].isoformat()
         s.phase = phase
         out.append(s)
@@ -653,23 +653,23 @@ def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
         n_weeks = (race_monday - first_monday).days // 7 + 1
         if explicit_start:
             if first_monday > req.race_date:
-                raise StartWeekError(_("The selected start week is after the race. Choose an earlier week or clear Start week to let OpenRun choose."))
+                raise StartWeekError(_("training.plan.selectedStartWeekAfter"))
             # Base plans don't schedule a race workout, so the minimum won't shift a race for them.
             if req.goal != "base" and n_weeks < MIN_PLAN_WEEKS:
-                raise StartWeekError(_("A race plan needs at least {n} weeks, including race week. Choose an earlier start week or clear Start week to let OpenRun choose.",
+                raise StartWeekError(_("training.plan.racePlanNeedsLeast",
                                        n=MIN_PLAN_WEEKS))
         if n_weeks > hi:
             earliest = race_monday - dt.timedelta(weeks=hi - 1)
             if explicit_start:
-                raise StartWeekError(_("This race is too far away for your selected start week. Choose the week of {date} or later, or clear Start week to let OpenRun choose.",
+                raise StartWeekError(_("training.plan.raceTooFarAway",
                                        date=earliest.isoformat()), earliest)
             # Too far out: start the specific plan later; until then the athlete does base running.
             req.start_date = earliest
-            warnings.append(_("Race far away: the plan starts on {date} ({n} weeks). Until then, base running.", date=earliest.isoformat(), n=hi))
+            warnings.append(_("training.plan.raceFarAwayPlan", date=earliest.isoformat(), n=hi))
     else:
         n_weeks = req.weeks or {"5k": 8, "10k": 10, "half": 12, "marathon": 16, "base": 8}[req.goal]
     if n_weeks < lo:
-        warnings.append(_("Short plan ({n} weeks). At least {lo} weeks are recommended for {goal}.", n=n_weeks, lo=lo, goal=req.goal))
+        warnings.append(_("training.plan.shortPlanWeeksLeast", n=n_weeks, lo=lo, goal=req.goal))
     n_weeks = max(min(n_weeks, hi), min(lo, n_weeks), MIN_PLAN_WEEKS)
 
     vdot0 = resolve_vdot(req)
@@ -679,20 +679,19 @@ def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
         attainable = vdot0 + VDOT_GAIN_PER_WEEK[req.level] * n_weeks
         if goal_vdot > attainable + 0.5:
             pred = predict_race_time(attainable, RACE_DISTANCES_M[req.goal])
-            warnings.append(_("Ambitious goal: goal VDOT {goal} vs current {now}. A realistic prediction at the end of the "
-                              "plan is ~{pred}. Paces will adjust to your actual results.",
+            warnings.append(_("training.plan.ambitiousGoalGoalVdot",
                               goal=f"{goal_vdot:.1f}", now=f"{vdot0:.1f}", pred=fmt_time(pred)))
     if not (req.recent_race_distance or req.vdot):
-        warnings.append(_("No recent race: paces are estimated. Do a 5K or 30' test in week 1-2 to calibrate."))
+        warnings.append(_("training.plan.noRecentRacePaces"))
     if n_days <= 2 and req.goal in ("half", "marathon"):
-        warnings.append(_("With {n} running day(s) a week the plan stays conservative: for a {goal} at least 3 days are recommended.",
+        warnings.append(_("training.plan.runningDaySWeek",
                           n=n_days, goal=_label(req.goal)))
 
     cap_km, cap_min = LONG_RUN_CAP[req.goal][req.level], LONG_RUN_MIN[req.goal]
     peak = max(PEAK_VOLUME_KM[req.goal][req.level] * FREQ_VOLUME[n_days], req.current_weekly_km)
     if req.max_weekly_km:
         if req.max_weekly_km < PEAK_VOLUME_KM[req.goal]["beginner"] * FREQ_VOLUME[n_days] * 0.7:
-            warnings.append(_("Your weekly limit ({km}) is low for this goal: the plan respects it, but expect a more modest result.",
+            warnings.append(_("training.plan.lowWeeklyLimit",
                               km=W.distance(req.max_weekly_km * 1000, policy.units)))
         peak = min(peak, req.max_weekly_km)
     phases = _phase_split(n_weeks, req.goal)
@@ -884,7 +883,7 @@ def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
             assigned[race_day] = W.race(paces, req.goal, dist, zone)
             if not req.race_date:  # no target race: end with a time trial to re-calibrate VDOT
                 assigned[race_day].title_measurements = None
-                assigned[race_day].title = "🏁 " + _("{goal} test (time trial)", goal=_label(req.goal))
+                assigned[race_day].title = "🏁 " + _("training.plan.testTimeTrial", goal=_label(req.goal))
 
         week = PlanWeek(wi + 1, phase, vol if n_days > 1 else round(long_km, 1), vdot, is_recovery=is_rec)
         for day in sorted(d for d, w in assigned.items() if w):
@@ -901,7 +900,7 @@ def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
     final_vdot = weeks[-1].vdot
     return {
         "name": req.name or _(
-            "Plan {goal} ({n} weeks)",
+            "training.plan.planWeeks",
             goal=_label(req.goal) if req.goal in RACE_ZONE else req.goal,
             n=n_weeks,
         ),

@@ -9,7 +9,7 @@ import { t } from '../i18n'
 function dur(s: Step) {
   if (s.duration_type === 'distance') return fmtDistance(s.duration_value)
   if (s.duration_type === 'time') return fmtStepDuration(s.duration_value)
-  return t('until lap button')
+  return t('common.untilLapButton')
 }
 
 export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string | null; prefix?: string }) {
@@ -20,7 +20,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
         if (s.kind === 'repeat')
           return (
             <li key={i} className="rep">
-              <strong>{s.repeat}× {t('repeats')}</strong>
+              <strong>{s.repeat}× {t('workout.detail.repeats')}</strong>
               <Steps steps={s.steps ?? []} hl={hl} prefix={`${path}.`} />
             </li>
           )
@@ -43,7 +43,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
 export function WorkoutMeta({ w }: { w: Workout }) {
   return (
     <span className="num">
-      {w.sport === 'running' ? `${fmtDistance(w.distance_km * 1000)} · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)} · ${t('strength')}`}
+      {w.sport === 'running' ? `${fmtDistance(w.distance_km * 1000)} · ${fmtDur(w.duration_min)}` : `${fmtDur(w.duration_min || 45)} · ${t('workout.detail.strength')}`}
     </span>
   )
 }
@@ -53,7 +53,7 @@ type Notice = { tone: 'ok' | 'bad' | 'info'; text: string }
 type WorkoutUpdate = Workout & { watch?: { ok: number; failed: number }; warnings: string[] }
 
 function updateNotice(text: string, update: WorkoutUpdate, watchSuccess: string): Notice {
-  const watch = update.watch?.failed ? t('Could not update the watch (reconnect Garmin in Settings)') : update.watch?.ok ? watchSuccess : ''
+  const watch = update.watch?.failed ? t('common.couldNotUpdateWatch') : update.watch?.ok ? watchSuccess : ''
   return { tone: update.watch?.failed ? 'bad' : update.warnings.length ? 'info' : 'ok',
     text: [text, watch, ...update.warnings].filter(Boolean).join(' · ') }
 }
@@ -63,16 +63,16 @@ function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: 
   const alts = useApi<Alt[]>(`/api/workouts/${w.id}/alternatives`)
   if (alts.error) return <Banner tone="bad">{alts.error}</Banner>
   if (!alts.data) return <Skeleton h={120} />
-  if (!alts.data.length) return <p className="small muted">{t('There are no alternatives for this workout.')}</p>
+  if (!alts.data.length) return <p className="small muted">{t('workout.detail.thereNoAlternativesWorkout')}</p>
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <p className="small text-2" style={{ margin: 0 }}>{t('Pick another session for that day. The first ones train the same thing in a different format; the week\'s load stays about the same.')}</p>
+      <p className="small text-2" style={{ margin: 0 }}>{t('workout.detail.pickAnotherSessionDay')}</p>
       {alts.data.map((a) => (
         <button key={a.key} className="altcard" disabled={busy} style={{ ['--zc' as string]: zoneVar(workoutLevel({ ...a, sport: 'running' })) }} onClick={() => onPick(a)}>
           <span className="row spread" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
             <strong style={{ overflowWrap: 'anywhere' }}>{a.title}</strong>
             <span className={`chip ${a.same_stimulus ? 'chip-good' : a.intensity === 'low' ? '' : 'chip-outline'}`} style={{ flexShrink: 0 }}>
-              {a.same_stimulus ? t('Same goal') : a.intensity === 'low' ? t('Easier') : t('Similar')}
+              {a.same_stimulus ? t('workout.detail.sameGoal') : a.intensity === 'low' ? t('workout.detail.easier') : t('workout.detail.similar')}
             </span>
           </span>
           <span className="num small muted">{fmtDistance(a.distance_km * 1000)} · {fmtDur(a.duration_min)}</span>
@@ -118,7 +118,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
   const swap = async (a: Alt) => {
     await act(() => api.post<WorkoutUpdate>(`/api/workouts/${w.id}/swap`, { key: a.key }), (r) => {
       setSwapping(false)
-      return updateNotice(t('Changed to “{title}”', { title: r.title }), r, t('Watch updated'))
+      return updateNotice(t('workout.detail.changed', { title: r.title }), r, t('common.watchUpdated'))
     })
   }
 
@@ -129,21 +129,21 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
         <span className="chip"><WorkoutMeta w={w} /></span>
         {w.phase && <span className="chip">{PHASE_LABEL[w.phase] ?? w.phase}</span>}
         <span className={`chip ${w.status === 'done' ? 'chip-good' : w.status === 'skipped' ? 'chip-bad' : w.status === 'modified' ? 'chip-warn' : ''}`}>{STATUS_LABEL[w.status] ?? w.status}</span>
-        {w.extra && <span className="chip chip-outline">{t('Optional')}</span>}
-        {w.garmin_workout_id && <span className="chip chip-good"><Icon name="watch" size={14} />{t('On Garmin')}</span>}
+        {w.extra && <span className="chip chip-outline">{t('common.optional')}</span>}
+        {w.garmin_workout_id && <span className="chip chip-good"><Icon name="watch" size={14} />{t('common.garminLabel')}</span>}
       </div>
       {swapping ? (
         <>
           <SwapList w={w} busy={busy} onPick={swap} />
           <div className="actions" style={{ marginTop: 12 }}>
-            <button className="btn" onClick={() => setSwapping(false)}>{t('Keep this workout')}</button>
+            <button className="btn" onClick={() => setSwapping(false)}>{t('workout.detail.keepWorkout')}</button>
           </div>
         </>
       ) : (
         <>
           {w.sport === 'running' && <StepProfile steps={w.steps} onHover={setHl} />}
           <p style={{ marginTop: 12 }} className="text-2">{w.description}</p>
-          {w.swapped_from && <p className="small muted">{t('Replaces “{title}” from the original plan.', { title: w.swapped_from })}</p>}
+          {w.swapped_from && <p className="small muted">{t('workout.detail.replacesOriginalPlan', { title: w.swapped_from })}</p>}
           {w.note && <Banner>{w.note}</Banner>}
           {w.sport === 'running' && <Steps steps={w.steps} hl={hl} />}
           {w.sport === 'strength' && w.exercises && <ExerciseList items={w.exercises} storeKey={`ex-${w.id}`} />}
@@ -156,39 +156,39 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
               <button className="btn btn-primary" disabled={busy} onClick={() => act(() => api.post('/api/garmin/push', { ids: [w.id] }).then((r) => {
                 const res = (r as { ok: boolean; error?: string }[])[0]
                 if (!res.ok) throw new Error(res.error)
-              }), t('Sent to Garmin Connect. Sync your watch.'))}>
-                <Icon name="watch" />{w.garmin_workout_id ? t('Resend to watch') : t('Send to watch')}
+              }), t('workout.detail.sentGarminConnectSync'))}>
+                <Icon name="watch" />{w.garmin_workout_id ? t('workout.detail.resendWatch') : t('common.sendWatch')}
               </button>
             )}
             {w.sport === 'strength' && (
-              <button className={`btn ${w.status === 'done' ? '' : 'btn-primary'}`} disabled={busy} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/done`), (r) => ({ tone: 'ok', text: r.status === 'done' ? t('Session done!') : t('Unmarked') }))}>
-                <Icon name="check" />{w.status === 'done' ? t('Unmark') : t('Mark as done')}
+              <button className={`btn ${w.status === 'done' ? '' : 'btn-primary'}`} disabled={busy} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/done`), (r) => ({ tone: 'ok', text: r.status === 'done' ? t('workout.detail.sessionDone') : t('workout.detail.unmarked') }))}>
+                <Icon name="check" />{w.status === 'done' ? t('workout.detail.unmark') : t('workout.detail.markDone')}
               </button>
             )}
-            {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('Change workout')}</button>}
-            <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('Marked as skipped'))}>
-              <Icon name="skip" />{t('Skip')}
+            {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('workout.detail.changeWorkout')}</button>}
+            <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('workout.detail.markedSkipped'))}>
+              <Icon name="skip" />{t('common.skip')}
             </button>
           </div>
           {open && (
             <div className="moverow">
-              <label className="field">{t('Move to another day')}
+              <label className="field">{t('workout.detail.moveAnotherDay')}
                 <input type="date" value={newDate} min={iso(new Date())} disabled={busy} onChange={(e) => setNewDate(e.target.value)} />
               </label>
               <button className="btn" disabled={busy || !newDate || newDate === w.date}
                  onClick={() => act(() => api.post<WorkoutUpdate>(`/api/workouts/${w.id}/move`, { date: newDate }),
-                   (r) => updateNotice(t('Moved'), r, t('(and rescheduled on Garmin)')))}>
-                <Icon name="move" />{t('Move')}
+                   (r) => updateNotice(t('workout.detail.moved'), r, t('workout.detail.rescheduledGarmin')))}>
+                <Icon name="move" />{t('workout.detail.move')}
               </button>
             </div>
           )}
           <div className="actions" style={{ marginTop: 16 }}>
             {!confirmDel ? (
-              <button className="btn btn-danger" disabled={busy} onClick={() => setConfirmDel(true)}><Icon name="trash" />{t('Delete')}</button>
+              <button className="btn btn-danger" disabled={busy} onClick={() => setConfirmDel(true)}><Icon name="trash" />{t('workout.detail.delete')}</button>
             ) : (
               <>
-                <button className="btn btn-danger" disabled={busy} onClick={() => act(async () => { await api.del(`/api/workouts/${w.id}`) }, t('Deleted'), true)}>{t('Yes, delete')}</button>
-                <button className="btn" onClick={() => setConfirmDel(false)}>{t('Cancel')}</button>
+                <button className="btn btn-danger" disabled={busy} onClick={() => act(async () => { await api.del(`/api/workouts/${w.id}`) }, t('workout.detail.deleted'), true)}>{t('workout.detail.yesDelete')}</button>
+                <button className="btn" onClick={() => setConfirmDel(false)}>{t('common.cancel')}</button>
               </>
             )}
           </div>

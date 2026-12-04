@@ -1,13 +1,10 @@
+import { en, type Message, type MessageId } from './locales/en'
 import { es } from './locales/es'
-
-// UI strings are written in English in the code and looked up in a per-language dictionary
-// (gettext style): t('Easy run') renders "Rodaje suave" in Spanish. Missing entries fall back to
-// English, so an incomplete translation never breaks the UI. The language is fixed for the
-// page's lifetime; switching it reloads the app.
 
 export type Lang = 'en' | 'es'
 export const LANGS: [Lang, string][] = [['en', 'English'], ['es', 'Español']]
-const DICTS: Record<Lang, Record<string, string> | null> = { en: null, es }
+const DICTS: Record<Lang, Record<MessageId, Message>> = { en, es }
+const PLURAL_RULES: Record<Lang, Intl.PluralRules> = { en: new Intl.PluralRules('en'), es: new Intl.PluralRules('es') }
 const KEY = 'lang'
 
 const isLang = (x: unknown): x is Lang => x === 'en' || x === 'es'
@@ -36,14 +33,19 @@ export function setLang(l: Lang, reload = true) {
   try { localStorage.setItem(KEY, l) } catch { /* ignore */ }
   if (l === lang) return
   lang = l
+  document.documentElement.lang = lang
   if (reload) window.location.reload()
 }
 
 /** BCP 47 locale for dates and numbers. */
 export const locale = () => (lang === 'es' ? 'es-ES' : 'en-GB')
 
-/** Translate an English UI string; `{name}` placeholders are filled from `vars`. */
-export function t(text: string, vars?: Record<string, string | number>): string {
-  const s = DICTS[lang]?.[text] ?? text
-  return vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : s
+/** Look up a message by ID and interpolate its named placeholders. */
+export function t(id: MessageId, vars?: Record<string, string | number>): string {
+  const messages = DICTS[lang][id] ?? en[id]
+  const message = typeof messages === 'string' ? messages :
+    messages[PLURAL_RULES[lang].select(Number(vars?.n))] ?? messages.other
+  return vars ? message.replace(/\{(\w+)\}/g, (placeholder, key: string) => (
+    Object.prototype.hasOwnProperty.call(vars, key) ? String(vars[key]) : placeholder
+  )) : message
 }

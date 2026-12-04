@@ -7,7 +7,7 @@ readiness is normal, go easy when it is suppressed.
 
 from __future__ import annotations
 
-from ..i18n import _
+from ..i18n import N_, _
 from . import workouts as W
 from .plan import _fit_native
 from .vdot import training_paces
@@ -18,10 +18,10 @@ def adjust_for_readiness(workout: dict, status: str, paces_vdot: float) -> tuple
     w = W.Workout.from_dict(workout)
     paces = training_paces(paces_vdot, w.prescription_policy)
     if w.sport != "running" or w.intensity == "low" or status in ("green", "unknown"):
-        return workout, _("No changes: normal readiness or already an easy session.")
+        return workout, _("training.adapt.noChangesNormalReadiness")
     if status == "red":
         new = W.recovery_run(paces, min(6.0, max(3.0, w.distance_km * 0.5)))
-        msg = _("Low readiness (suppressed HRV): session replaced by a recovery run. Make up the quality on another day this week if you feel good.")
+        msg = _("training.adapt.lowReadinessSuppressedHrv")
     else:  # amber: keep the stimulus, reduce dose ~25-30% (fewer reps), or move tempo to easy+strides
         new = W.clone(w)
         reduced = False
@@ -33,12 +33,12 @@ def adjust_for_readiness(workout: dict, status: str, paces_vdot: float) -> tuple
             new = W.easy_with_strides(paces, w.distance_km * 0.8)
         if new.title_measurements:
             meta = new.title_measurements
-            new.title_measurements = {**meta, "suffix": _("(reduced)")}
+            new.title_measurements = {**meta, "suffix_id": N_("training.adapt.reduced")}
             W.refresh_repeat_title(new)
         else:
-            new.title += " " + _("(reduced)")
+            new.title += " " + _("training.adapt.reduced")
         W.recompute(new)
-        msg = _("Moderate readiness: quality volume reduced ~30%, keeping the intensity.")
+        msg = _("training.adapt.moderateReadinessQualityVolume")
     new = _fit_native(new, paces, w.distance_km)
     new.date, new.phase = w.date, w.phase
     return new.to_dict(), msg

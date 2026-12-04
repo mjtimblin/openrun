@@ -20,10 +20,10 @@ export type Strategy = {
   heat_pct: number; kms: Km[]; segments: Km[]; fuel: string[]; tips: string[]
 }
 
-const MODE_LABEL: Record<string, string> = { conservative: t('Safe'), realistic: t('Realistic'), ambitious: t('Ambitious'), custom: t('My time') }
+const MODE_LABEL: Record<string, string> = { conservative: t('race.strategy.safe'), realistic: t('race.strategy.realistic'), ambitious: t('race.strategy.ambitious'), custom: t('race.strategy.myTime') }
 const TERRAIN_COLOR: Record<string, string> = { subida: 'var(--z4)', bajada: 'var(--z1)', llano: 'var(--z2)' }
 // terrain ids come from the API in Spanish; labels are translated here
-const TERRAIN_LABEL: Record<string, string> = { subida: t('uphill'), bajada: t('downhill'), llano: t('flat') }
+const TERRAIN_LABEL: Record<string, string> = { subida: t('race.strategy.uphill'), bajada: t('race.strategy.downhill'), llano: t('race.strategy.flat') }
 
 function useTokens() {
   const read = () => {
@@ -59,15 +59,15 @@ function CourseCard({ st, onCourse, busy, disabled, setBusy }: {
   return (
     <section className="card strategy-card">
       <div className="row">
-        <h3 className="grow">{t('Course')}</h3>
-        {st.course.approx && <span className="chip chip-wrap chip-warn">{t('approximate')}</span>}
-        {st.course.flat && <span className="chip chip-wrap chip-warn">{t('no profile')}</span>}
+        <h3 className="grow">{t('common.course')}</h3>
+        {st.course.approx && <span className="chip chip-wrap chip-warn">{t('race.strategy.approximate')}</span>}
+        {st.course.flat && <span className="chip chip-wrap chip-warn">{t('race.strategy.noProfile')}</span>}
       </div>
       <div className="small text-2 strategy-course-copy">
         {!st.course.flat && <b>{st.course.name}</b>}
         <p>
-          {st.course.flat ? t('No profile: computed as if it were flat.') + ' ' : st.course.approx ? t('Profile rebuilt from the official km-by-km description.') + ' ' : ''}
-          {t('Upload the official GPX (or a TCX/KML, or the organiser’s .zip) for the exact profile. If the file has no elevation, it comes from a terrain model.')}
+          {st.course.flat ? t('race.strategy.flatProfileFallback') + ' ' : st.course.approx ? t('race.strategy.profileRebuiltOfficialKm') + ' ' : ''}
+          {t('race.strategy.uploadOfficialGpxTcx')}
         </p>
       </div>
       <div className="row">
@@ -79,8 +79,8 @@ function CourseCard({ st, onCourse, busy, disabled, setBusy }: {
           run(() => api.post<Strategy>(`/api/races/${st.race.id}/course`, fd))
           e.target.value = ''
         }} />
-        <button className="btn" disabled={busy || disabled} onClick={() => file.current?.click()}><Icon name="upload" size={16} />{t('Upload GPX')}</button>
-        {st.race.has_course && <button className="btn btn-danger" disabled={busy || disabled} onClick={() => run(() => api.del<Strategy>(`/api/races/${st.race.id}/course`))}>{t('Remove GPX')}</button>}
+        <button className="btn" disabled={busy || disabled} onClick={() => file.current?.click()}><Icon name="upload" size={16} />{t('race.strategy.uploadGpx')}</button>
+        {st.race.has_course && <button className="btn btn-danger" disabled={busy || disabled} onClick={() => run(() => api.del<Strategy>(`/api/races/${st.race.id}/course`))}>{t('race.strategy.removeGpx')}</button>}
       </div>
       <form className="field-action" onSubmit={(e) => {
         e.preventDefault()
@@ -91,10 +91,10 @@ function CourseCard({ st, onCourse, busy, disabled, setBusy }: {
           return next
         })
       }}>
-        <label className="field">{t('or paste the GPX link')}<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/course.gpx" disabled={busy || disabled} required /></label>
-        <button className="btn" disabled={busy || disabled || !url.trim().startsWith('https://')}>{t('Import')}</button>
+        <label className="field">{t('race.strategy.pasteGpxLink')}<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/course.gpx" disabled={busy || disabled} required /></label>
+        <button className="btn" disabled={busy || disabled || !url.trim().startsWith('https://')}>{t('race.strategy.import')}</button>
       </form>
-      {busy && <Banner tone="info">{t('Processing course…')}</Banner>}
+      {busy && <Banner tone="info">{t('race.strategy.processingCourse')}</Banner>}
       {err && <Banner tone="bad">{err}</Banner>}
     </section>
   )
@@ -131,12 +131,12 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
     if (!coords || !st) return []
     const n = coords.length - 1
     const total = st.course.distance_m
-    const ms: Mark[] = [{ at: coords[0], label: t('Start point'), kind: 'start' }, { at: coords[n], label: t('Finish'), kind: 'finish' }]
+    const ms: Mark[] = [{ at: coords[0], label: t('common.startPoint'), kind: 'start' }, { at: coords[n], label: t('common.finish'), kind: 'finish' }]
     for (let k = 5000; k < total; k += 5000) ms.push({ at: coords[Math.round((k / total) * n)], label: `${k / 1000}`, kind: 'km' })
     return ms
   }, [coords, st])
 
-  if (err && !st) return <div className="stack"><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('Races')}</button><Banner tone="bad">{err}</Banner></div>
+  if (err && !st) return <div className="stack"><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('navigation.races')}</button><Banner tone="bad">{err}</Banner></div>
   if (!st) return <div className="stack"><Skeleton h={120} /><Skeleton h={220} /><Skeleton h={300} /></div>
 
   const profile = st.course.profile.map(([d, e]) => ({ km: distanceValue(d), ele: e }))
@@ -155,21 +155,21 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
 
   return (
     <div className="stack">
-      <div><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('Races')}</button></div>
+      <div><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('navigation.races')}</button></div>
       <div className="card hero" style={{ ['--hero-zone' as string]: 'var(--accent)' }}>
-        <div className="micro">{t('Race strategy')} · {fmtDate(st.race.date, { weekday: 'long', day: 'numeric', month: 'long' })} · {st.start_time}</div>
+        <div className="micro">{t('race.strategy.raceStrategy')} · {fmtDate(st.race.date, { weekday: 'long', day: 'numeric', month: 'long' })} · {st.start_time}</div>
         <h2 style={{ marginTop: 6 }}>{st.race.name}</h2>
         <div className="mini-stats strategy-summary">
-          <div><span className="micro">{t('Goal')}</span><b>{fmtTime(st.target_s)}</b></div>
-          <div><span className="micro">{t('Average')}</span><b>{fmtPace(st.avg_pace_s)}{paceUnit()}</b></div>
-          <div><span className="micro">{t('Halfway')}</span><b>{fmtTime(st.half_s)}</b></div>
-          <div><span className="micro">{t('Elevation gain')}</span><b>+{fmtElevation(st.course.gain_m)}</b></div>
+          <div><span className="micro">{t('common.goal')}</span><b>{fmtTime(st.target_s)}</b></div>
+          <div><span className="micro">{t('race.strategy.average')}</span><b>{fmtPace(st.avg_pace_s)}{paceUnit()}</b></div>
+          <div><span className="micro">{t('race.strategy.halfway')}</span><b>{fmtTime(st.half_s)}</b></div>
+          <div><span className="micro">{t('common.elevationGain')}</span><b>+{fmtElevation(st.course.gain_m)}</b></div>
         </div>
         <div className="row small">
-          {st.prediction.flat_s && <span className="chip chip-wrap">{t('On the flat you would run {time}', { time: fmtTime(st.prediction.flat_s) })} (VDOT {st.prediction.vdot})</span>}
-          {st.course.factor > 1.005 && <span className="chip">{t('Course +{pct}% vs flat', { pct: ((st.course.factor - 1) * 100).toFixed(1) })}</span>}
-          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{fmtTemperature(w.temp)} · {t('dew point')} {fmtTemperature(w.dew)}{w.rain_pct != null ? ` · ${t('rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('wind')} ${fmtSpeed(w.wind_kmh)}` : ''}{st.heat_pct > 0 ? ` · ${t('+{pct}% for heat', { pct: st.heat_pct })}` : ''}</span>
-            : <span className="chip chip-wrap">{t('Weather forecast available 16 days before')}</span>}
+          {st.prediction.flat_s && <span className="chip chip-wrap">{t('race.strategy.flatWouldRun', { time: fmtTime(st.prediction.flat_s) })} (VDOT {st.prediction.vdot})</span>}
+          {st.course.factor > 1.005 && <span className="chip">{t('race.strategy.courseVsFlat', { pct: ((st.course.factor - 1) * 100).toFixed(1) })}</span>}
+          {w ? <span className={`chip chip-wrap ${st.heat_pct > 0 ? 'chip-warn' : ''}`}>{fmtTemperature(w.temp)} · {t('race.strategy.dewPoint')} {fmtTemperature(w.dew)}{w.rain_pct != null ? ` · ${t('race.strategy.rain')} ${w.rain_pct} %` : ''}{w.wind_kmh != null ? ` · ${t('race.strategy.wind')} ${fmtSpeed(w.wind_kmh)}` : ''}{st.heat_pct > 0 ? ` · ${t('race.strategy.heat', { pct: st.heat_pct })}` : ''}</span>
+            : <span className="chip chip-wrap">{t('race.strategy.weatherForecastAvailable16')}</span>}
         </div>
       </div>
 
@@ -182,33 +182,33 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             ...(start !== st.start_time ? { start_time: start } : {}),
           })
         }}>
-          <h3>{t('Goal time')}</h3>
+          <h3>{t('race.strategy.goalTime')}</h3>
           <div className="form-grid">
-            <label className="field">{t('Goal')}
+            <label className="field">{t('common.goal')}
               <select value={mode} disabled={busy} onChange={(e) => setDraftMode(e.target.value)}>
                 {modes.map(([key, time]) => <option key={key} value={key}>{MODE_LABEL[key]} · {fmtTime(time)}</option>)}
-                {st.mode === 'goal' && <option value="goal">{t('Goal')} · {fmtTime(st.target_s)}</option>}
+                {st.mode === 'goal' && <option value="goal">{t('common.goal')} · {fmtTime(st.target_s)}</option>}
                 <option value="custom">{MODE_LABEL.custom}</option>
               </select>
             </label>
-            {mode === 'custom' && <label className="field">{t('My time')}
+            {mode === 'custom' && <label className="field">{t('race.strategy.myTime')}
               <input placeholder={st.mode === 'custom' ? fmtTime(st.race.strategy_target_s) : 'h:mm:ss'}
                 value={custom} disabled={busy} required={st.mode !== 'custom'} onChange={(e) => setCustom(e.target.value)} />
             </label>}
-            <label className="field">{t('Start time')}<input type="time" value={start} disabled={busy} required onChange={(e) => setDraftStart(e.target.value)} /></label>
+            <label className="field">{t('race.strategy.startTime')}<input type="time" value={start} disabled={busy} required onChange={(e) => setDraftStart(e.target.value)} /></label>
           </div>
           <p className="small muted" style={{ marginBottom: 0 }}>
-            {modes.length > 0 && <>{t('Safe/Realistic/Ambitious come from your current VDOT, corrected for the course elevation')}{st.heat_pct > 0 ? ` ${t('and the forecast heat')}` : ''}. </>}
-            {t('My time: the goal you set.')}
+            {modes.length > 0 && <>{t('race.strategy.safeRealisticAmbitiousCome')}{st.heat_pct > 0 ? ` ${t('race.strategy.forecastHeat')}` : ''}. </>}
+            {t('race.strategy.myTimeGoalSet')}
           </p>
           {err && <Banner tone="bad">{err}</Banner>}
-          <div className="form-actions"><button className="btn btn-primary" disabled={!canSave}>{saving ? t('Saving…') : t('Save')}</button></div>
+          <div className="form-actions"><button className="btn btn-primary" disabled={!canSave}>{saving ? t('race.strategy.saving') : t('common.save')}</button></div>
         </form>
         <CourseCard st={st} busy={courseBusy} disabled={saving || pushing} setBusy={setCourseBusy} onCourse={(next) => { setSt(next); setPush(null) }} />
       </div>
 
       <div className="card">
-        <div className="card-head"><span className="micro">{t('Profile and pace per segment')}</span></div>
+        <div className="card-head"><span className="micro">{t('race.strategy.profilePacePerSegment')}</span></div>
         <ResponsiveContainer width="100%" height={150}>
           <AreaChart data={profile} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
             onMouseMove={(e) => { const i = (e as { activeTooltipIndex?: number }).activeTooltipIndex; setHover(i != null && coords ? Math.round((i / Math.max(1, profile.length - 1)) * (coords.length - 1)) : null) }}
@@ -217,7 +217,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickFormatter={(v) => fmtDistanceValue(Number(v))} tickCount={6} />
             <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => fmtElevation(v)}
               domain={[(min: number) => Math.max(0, Math.floor((min - 15) / 10) * 10), (max: number) => Math.ceil((max + 10) / 10) * 10]} />
-            <ChartTooltip formatter={(v) => [fmtElevation(Number(v)), t('Elevation')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
+            <ChartTooltip formatter={(v) => [fmtElevation(Number(v)), t('common.elevation')]} labelFormatter={(l) => `${distanceUnit()} ${fmtDistanceValue(Number(l))}`} />
             <Area dataKey="ele" stroke={c.accent} strokeWidth={2} fill="url(#eleFill)" isAnimationActive={false} />
           </AreaChart>
         </ResponsiveContainer>
@@ -226,9 +226,9 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             <XAxis dataKey="label" stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} minTickGap={12} />
             <YAxis hide domain={[0, Math.ceil(hi - lo + 14)]} />
             <ChartTooltip cursor={{ fill: c.border, opacity: 0.4 }}
-              formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}${paceUnit()}`, t('Pace')]} labelFormatter={(l, p) => {
+              formatter={(_v, _n, p) => [`${fmtPace((p?.payload as Km).pace_s)}${paceUnit()}`, t('common.pace')]} labelFormatter={(l, p) => {
                 const k = p?.[0]?.payload as Km | undefined
-                return k ? `${distanceUnit()} ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('split')} ${fmtTime(k.cum_s)}` : `${distanceUnit()} ${fmtDistanceValue(Number(l))}`
+                return k ? `${distanceUnit()} ${l} · ${TERRAIN_LABEL[k.terrain] ?? k.terrain}${k.grade_pct ? ` ${k.grade_pct > 0 ? '+' : ''}${k.grade_pct} %` : ''} · ${t('race.strategy.split')} ${fmtTime(k.cum_s)}` : `${distanceUnit()} ${fmtDistanceValue(Number(l))}`
               }} />
             <Bar dataKey="fast" radius={[4, 4, 0, 0]} isAnimationActive={false}>
               {paceData.map((k) => <Cell key={k.segment} fill={k.terrain === 'subida' ? c.up : k.terrain === 'bajada' ? c.down : c.flat} />)}
@@ -236,10 +236,10 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
           </BarChart>
         </ResponsiveContainer>
         <div className="row small muted" style={{ justifyContent: 'center', gap: 14 }}>
-          <span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: 'var(--z4)' }} />{t('uphill')}</span>
-          <span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: 'var(--z2)' }} />{t('flat')}</span>
-          <span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: 'var(--z1)' }} />{t('downhill')}</span>
-          <span>· {t('taller bar = faster')}</span>
+          <span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: 'var(--z4)' }} />{t('race.strategy.uphill')}</span>
+          <span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: 'var(--z2)' }} />{t('race.strategy.flat')}</span>
+          <span className="row" style={{ gap: 6 }}><span className="dot" style={{ background: 'var(--z1)' }} />{t('race.strategy.downhill')}</span>
+          <span>· {t('race.strategy.tallerBarFaster')}</span>
         </div>
       </div>
 
@@ -251,15 +251,15 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
 
       <div className="card">
         <div className="card-head row spread">
-          <span className="micro">{t('Segment-by-segment plan')}</span>
+          <span className="micro">{t('race.strategy.segmentSegmentPlan')}</span>
           <button className="btn btn-primary" disabled={busy} onClick={async () => {
-            setPush({ tone: 'info', text: t('Saving…') })
+            setPush({ tone: 'info', text: t('race.strategy.saving') })
             try {
               const r = await api.post<{ garmin: { ok: boolean; error?: string } | null }>(`/api/races/${race.id}/strategy/push`)
-              setPush(r.garmin ? (r.garmin.ok ? { tone: 'ok', text: t('On your watch: one step per segment with its pace target. Sync Garmin Connect.') } : { tone: 'bad', text: t('Saved in the plan, but Garmin failed: {err}', { err: r.garmin.error ?? '' }) })
-                : { tone: 'ok', text: t('Saved as the race-day workout. Connect Garmin to send it to the watch.') })
+              setPush(r.garmin ? (r.garmin.ok ? { tone: 'ok', text: t('race.strategy.watchOneStepPer') } : { tone: 'bad', text: t('race.strategy.savedPlanButGarmin', { err: r.garmin.error ?? '' }) })
+                : { tone: 'ok', text: t('race.strategy.savedRaceDayWorkout') })
             } catch (e) { setPush({ tone: 'bad', text: (e as Error).message }) }
-          }}><Icon name="watch" size={16} />{t('Send to watch')}</button>
+          }}><Icon name="watch" size={16} />{t('common.sendWatch')}</button>
         </div>
         {push && <div style={{ marginBottom: 10 }}><Banner tone={push.tone}>{push.text}</Banner></div>}
         <div className="splits">
@@ -281,15 +281,15 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
 
       <div className="pair-grid">
         <div className="card">
-          <div className="card-head"><span className="micro">{t('How to run it')}</span></div>
+          <div className="card-head"><span className="micro">{t('race.strategy.howRun')}</span></div>
           <ul className="tips">{st.tips.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
         <div className="card">
-          <div className="card-head"><span className="micro">{t('Food and drink')}</span></div>
+          <div className="card-head"><span className="micro">{t('race.strategy.foodDrink')}</span></div>
           <ul className="tips">{st.fuel.map((t) => <li key={t}>{t}</li>)}</ul>
         </div>
       </div>
-      <p className="small muted">{t('Even-effort pacing over the profile (energy cost by gradient, Minetti 2002), a cautious start and heat adjustment (Hadley\'s rule). GPS km markers can differ slightly from the official ones.')}</p>
+      <p className="small muted">{t('race.strategy.evenEffortPacingOver')}</p>
     </div>
   )
 }

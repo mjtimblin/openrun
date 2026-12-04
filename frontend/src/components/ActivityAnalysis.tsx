@@ -5,12 +5,12 @@ import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import ActivityDetail from './ActivityDetail'
 import { t } from '../i18n'
 
-const LAP_TYPE: Record<string, string> = { WARMUP: t('Warm-up'), ACTIVE: t('Work'), REST: t('Recov.'), RECOVERY: t('Recov.'), COOLDOWN: t('Cool-down'), INTERVAL: t('Work') }
+const LAP_TYPE: Record<string, string> = { WARMUP: t('common.warmUp'), ACTIVE: t('common.work'), REST: t('activity.analysis.recov'), RECOVERY: t('activity.analysis.recov'), COOLDOWN: t('common.coolDown'), INTERVAL: t('common.work') }
 
 function StatusChip({ r }: { r: LapRow }) {
   if (!r.status) return r.compliance != null ? <span className="small muted num">{r.compliance}%</span> : null
   const [label, cls] = r.status === 'ok' ? ['OK', 'chip-good'] : r.status === 'fast' ? [`+${r.dev_pct}%`, 'chip-accent'] : [`${r.dev_pct}%`, 'chip-warn']
-  return <span className={`chip ${cls}`} title={r.status === 'ok' ? t('In range') : r.status === 'fast' ? t('Faster than target') : t('Slower than target')}>{label}</span>
+  return <span className={`chip ${cls}`} title={r.status === 'ok' ? t('activity.analysis.range') : r.status === 'fast' ? t('activity.analysis.fasterThanTarget') : t('activity.analysis.slowerThanTarget')}>{label}</span>
 }
 
 export function AnalysisSummary({ a }: { a: Analysis }) {
@@ -19,9 +19,9 @@ export function AnalysisSummary({ a }: { a: Analysis }) {
     <div className="stack" style={{ gap: 8 }}>
       <div className="row">
         {v && <span className={`chip ${v[1]}`}>{v[0]}</span>}
-        {a.on_target_pct != null && <span className="chip num">{t('{pct}% of reps in range', { pct: a.on_target_pct })}</span>}
-        {a.avg_dev_pct != null && <span className="chip num">{t('{pct}% vs target', { pct: `${a.avg_dev_pct > 0 ? '+' : ''}${a.avg_dev_pct}` })}</span>}
-        {a.work_hr && <span className="chip num"><Icon name="heart" size={13} />{t('{bpm} bpm in reps', { bpm: a.work_hr })}</span>}
+        {a.on_target_pct != null && <span className="chip num">{t('activity.analysis.repsRange', { pct: a.on_target_pct })}</span>}
+        {a.avg_dev_pct != null && <span className="chip num">{t('activity.analysis.vsTarget', { pct: `${a.avg_dev_pct > 0 ? '+' : ''}${a.avg_dev_pct}` })}</span>}
+        {a.work_hr && <span className="chip num"><Icon name="heart" size={13} />{t('activity.analysis.bpmReps', { bpm: a.work_hr })}</span>}
       </div>
       {a.notes.map((n) => <div key={n} className="small text-2">{n}</div>)}
     </div>
@@ -32,7 +32,7 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th className="hide-sm">#</th><th>{t('Type')}</th><th className="n">{t('Dist.')}</th><th className="n">{t('Pace')} ({paceUnit()})</th><th className="n hide-sm">{t('Target')}</th><th className="n">{t('HR')}</th><th></th></tr></thead>
+        <thead><tr><th className="hide-sm">#</th><th>{t('common.type')}</th><th className="n">{t('activity.analysis.dist')}</th><th className="n">{t('common.pace')} ({paceUnit()})</th><th className="n hide-sm">{t('activity.analysis.target')}</th><th className="n">{t('common.hr')}</th><th></th></tr></thead>
         <tbody>
           {laps.filter((l) => l.distance_m >= 50).map((l) => (
             <tr key={l.i}>
@@ -59,7 +59,7 @@ export default function ActivityAnalysisSheet({ activityId, title, onClose, init
   const [view, setView] = useState<'route' | 'plan'>(laps ? initial : 'route')
   return (
     <Sheet title={title} onClose={onClose} labelledBy="an-title">
-      {laps && <div style={{ marginBottom: 12 }}><Segmented label={t('View')} value={view} onChange={setView} options={[['route', t('Map and charts')], ['plan', t('Actual vs plan')]]} /></div>}
+      {laps && <div style={{ marginBottom: 12 }}><Segmented label={t('activity.analysis.view')} value={view} onChange={setView} options={[['route', t('activity.analysis.mapCharts')], ['plan', t('common.actualVsPlan')]]} /></div>}
       {view === 'route' ? <ActivityDetail activityId={activityId} /> : <PlanCompare activityId={activityId} />}
     </Sheet>
   )
@@ -78,11 +78,11 @@ function PlanCompare({ activityId }: { activityId: number }) {
     <>
       {err ? <Banner tone="bad">{err}</Banner> : !a ? <><Skeleton h={28} /><Skeleton h={180} style={{ marginTop: 12 }} /></> : (
         <div className="stack">
-          {a.planned_title ? <div className="small muted">{t('Compared with')}: <b>{a.planned_title}</b></div>
-            : <Banner tone="info">{t('No linked OpenRun workout: showing the laps and Garmin\'s compliance score.')}</Banner>}
+          {a.planned_title ? <div className="small muted">{t('activity.analysis.compared')}: <b>{a.planned_title}</b></div>
+            : <Banner tone="info">{t('activity.analysis.noLinkedOpenrunWorkout')}</Banner>}
           <AnalysisSummary a={a} />
           <LapsTable laps={a.laps} />
-          <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => load(true)}><Icon name="refresh" size={16} />{t('Recalculate')}</button>
+          <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => load(true)}><Icon name="refresh" size={16} />{t('activity.analysis.recalculate')}</button>
         </div>
       )}
     </>

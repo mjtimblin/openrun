@@ -5,7 +5,7 @@ import { t } from '../i18n'
 import FloatingTip from './FloatingTip'
 
 export const KIND: Record<string, string> = {
-  warmup: t('Warm-up'), run: t('Work'), recovery: t('Recovery'), rest: t('Rest'), cooldown: t('Cool-down'),
+  warmup: t('common.warmUp'), run: t('common.work'), recovery: t('common.recovery'), rest: t('common.restLabel'), cooldown: t('common.coolDown'),
 }
 const HEIGHT = [0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1]
 
@@ -66,11 +66,11 @@ export default function StepProfile({ steps, height = 72, legend = true, onHover
   const totalMin = Math.round(total / 60)
   const minutesByZone = zoneMinutes(segs)
   const profileLabel = hasOpen
-    ? t('Workout profile: {n} estimated minutes. ', { n: totalMin })
-    : t('Workout profile: {n} minutes. ', { n: totalMin })
-  const label = total ? profileLabel + minutesByZone.map(([l, m]) => `${levelLabel(l)} ${Math.round(m)} min`).join(', ') : t('Workout profile')
+    ? t('workout.profile.workoutProfileEstimatedMinutes', { n: totalMin })
+    : t('workout.profile.workoutProfileMinutes', { n: totalMin })
+  const label = total ? profileLabel + minutesByZone.map(([l, m]) => `${levelLabel(l)} ${Math.round(m)} min`).join(', ') : t('workout.profile.workoutProfile')
   const describe = (s: Segment) => {
-    const duration = s.open ? t('until lap button') : `${Math.round(s.sec / 60) || '<1'}${minuteSymbol()}`
+    const duration = s.open ? t('common.untilLapButton') : `${Math.round(s.sec / 60) || '<1'}${minuteSymbol()}`
     return `${KIND[s.kind] ?? s.kind} ${duration}${s.pace ? ` · ${s.pace}` : ''}${s.zone ? ` · ${ZONE_LABEL[s.zone] ?? s.zone}` : ''}`
   }
   const select = (i: number | null) => {
@@ -112,7 +112,7 @@ export default function StepProfile({ steps, height = 72, legend = true, onHover
       </FloatingTip>}
       {legend && total > 0 && (
         <div className="profile-legend">
-          <span><b style={{ color: 'var(--text)' }}>{fmtDur(totalMin)}</b> {hasOpen ? t('estimated total') : t('total')}</span>
+          <span><b style={{ color: 'var(--text)' }}>{fmtDur(totalMin)}</b> {hasOpen ? t('workout.profile.estimatedTotal') : t('workout.profile.total')}</span>
           {minutesByZone.map(([l, m]) => (
             <span key={l}><i style={{ background: zoneVar(l) }} />{levelLabel(l)} {Math.round(m)}{minuteSymbol()}</span>
           ))}

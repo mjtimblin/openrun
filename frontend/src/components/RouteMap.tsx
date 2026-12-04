@@ -42,5 +42,5 @@ export default function RouteMap({ coords, marks = EMPTY_MARKS, highlight, heigh
   }, [highlight, coords])
 
   if (coords.length < 2) return null
-  return <div ref={el} className="routemap" style={{ height }} role="img" aria-label={t('Route map')} />
+  return <div ref={el} className="routemap" style={{ height }} role="img" aria-label={t('map.routeMap')} />
 }

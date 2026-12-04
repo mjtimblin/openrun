@@ -141,8 +141,8 @@ export const api = {
 export { fmtPace } from './units'
 
 export const ZONE_LABEL: Record<string, string> = {
-  recovery: t('Recovery'), easy: t('Easy'), long: t('Long'), marathon: t('Marathon'), half: t('Half'),
-  threshold: t('Threshold'), ten_k: '10K', five_k: '5K', interval: t('Intervals (I)'), repetition: t('Repetitions (R)'),
+  recovery: t('common.recovery'), easy: t('api.easy'), long: t('api.long'), marathon: t('race.distance.marathon'), half: t('common.half'),
+  threshold: t('api.threshold'), ten_k: '10K', five_k: '5K', interval: t('api.intervalsI'), repetition: t('api.repetitionsR'),
 }
 
 export const iso = (d: Date) => {
@@ -150,11 +150,11 @@ export const iso = (d: Date) => {
   return z.toISOString().slice(0, 10)
 }
 
-export const DAY_NAMES = [t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat'), t('Sun')]
+export const DAY_NAMES = [t('api.mon'), t('api.tue'), t('api.wed'), t('api.thu'), t('api.fri'), t('api.sat'), t('api.sun')]
 
-export const PHASE_LABEL: Record<string, string> = { base: t('Base'), build: t('Build'), peak: t('Peak'), taper: t('Taper'), race: t('Race') }
-export const STATUS_LABEL: Record<string, string> = { planned: t('Planned'), done: t('Done'), skipped: t('Skipped'), modified: t('Adjusted') }
-export const DIST_LABEL: Record<string, string> = { '1k': '1K', mile: t('Mile'), '5k': '5K', '10k': '10K', half: t('Half marathon'), marathon: t('Marathon') }
+export const PHASE_LABEL: Record<string, string> = { base: t('api.base'), build: t('api.build'), peak: t('api.peak'), taper: t('api.taper'), race: t('api.race') }
+export const STATUS_LABEL: Record<string, string> = { planned: t('common.planned'), done: t('common.done'), skipped: t('api.skipped'), modified: t('common.adjusted') }
+export const DIST_LABEL: Record<string, string> = { '1k': '1K', mile: t('race.distance.mile'), '5k': '5K', '10k': '10K', half: t('race.distance.halfMarathon'), marathon: t('race.distance.marathon') }
 
 // Intensity zone tokens (index 0..6) per pace zone / workout type
 const ZONE_LEVEL: Record<string, number> = {
@@ -163,7 +163,7 @@ const ZONE_LEVEL: Record<string, number> = {
 export const zoneLevel = (zone?: string | null) => (zone ? ZONE_LEVEL[zone] ?? 2 : 0)
 export const zoneVar = (lvl: number) => `var(--z${lvl})`
 // plain words for the intensity levels (instead of Z1…Z6)
-export const LEVEL_LABEL = [t('Strength'), t('Very easy'), t('Easy'), t('Steady'), t('Hard'), t('Very hard'), t('Sprint')]
+export const LEVEL_LABEL = [t('common.strength'), t('api.veryEasy'), t('api.easy'), t('api.steady'), t('api.hard'), t('api.veryHard'), t('api.sprint')]
 export const levelLabel = (lvl: number) => LEVEL_LABEL[lvl] ?? ''
 const TYPE_LEVEL: Record<string, number> = {
   recovery: 1, easy: 2, long: 2, strides: 2, shakeout: 1, progression: 3, hills: 5, fartlek: 4, tempo: 4, threshold: 4, cruise: 4,
@@ -220,6 +220,6 @@ export type Analysis = {
   on_target_pct?: number; avg_dev_pct?: number; work_hr?: number | null; planned_id: number | null; planned_title: string | null
 }
 export const VERDICT: Record<string, [string, string]> = {
-  too_easy: [t('Easier than planned'), 'chip-good'], on_target: [t('On target'), 'chip-accent'], too_hard: [t('Harder than planned'), 'chip-warn'],
+  too_easy: [t('api.easierThanPlanned'), 'chip-good'], on_target: [t('api.target'), 'chip-accent'], too_hard: [t('api.harderThanPlanned'), 'chip-warn'],
 }
 export type Weather = { available?: false; temp: number; dew: number; rh: number; hour: number; pct: number; sum_f: number; too_hot: boolean; date: string }

@@ -61,7 +61,7 @@ def subscribe(uid: int, sub: dict) -> None:
     endpoint = sub.get("endpoint", "")
     keys = sub.get("keys") or {}
     if not _allowed(endpoint) or not keys.get("p256dh") or not keys.get("auth"):
-        raise ValueError(_("Invalid subscription"))
+        raise ValueError(_("push.invalidSubscription"))
     with Session(engine) as s:
         row = s.exec(select(PushSubscription).where(PushSubscription.endpoint == endpoint)).first()
         row = row or PushSubscription(endpoint=endpoint, user_id=uid)

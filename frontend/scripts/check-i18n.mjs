@@ -1,21 +1,100 @@
-// Every t('…') string in src/ must have a Spanish entry in src/locales/es.ts (and no stale entries).
 // Run: npm run i18n:check
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 
-const SRC = new URL('../src/', import.meta.url).pathname
-const files = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : [join(d, f)]))
-const unquote = (q) => q.slice(1, -1).replace(/\\n/g, '\n').replace(/\\(['"\\])/g, '$1')
-const STR = String.raw`'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"`
+const src = fileURLToPath(new URL('../src/', import.meta.url))
+const errors = []
+const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+  const path = join(dir, entry.name)
+  return entry.isDirectory() ? files(path) : [path]
+})
+const parse = (path) => ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+const keyList = (keys) => [...new Set(keys)].sort().join(', ')
+const placeholders = (message) => keyList([...message.matchAll(/\{(\w+)\}/g)].map(([, name]) => name))
 
-const used = new Set()
-for (const f of files(SRC).filter((x) => /\.tsx?$/.test(x) && !x.includes('/locales/') && !x.endsWith('i18n.ts'))) {
-  for (const m of readFileSync(f, 'utf8').matchAll(new RegExp(String.raw`\bt\((${STR})`, 'g'))) used.add(unquote(m[1]))
+function messageSignature(value) {
+  if (ts.isStringLiteralLike(value)) return { kind: 'text', fields: placeholders(value.text) }
+  if (!ts.isObjectLiteralExpression(value)) return null
+
+  const forms = new Map()
+  for (const form of value.properties) {
+    if (!ts.isPropertyAssignment(form) || !ts.isIdentifier(form.name) || !ts.isStringLiteralLike(form.initializer)) return null
+    const category = form.name.text
+    if (!/^(zero|one|two|few|many|other)$/.test(category) || forms.has(category)) return null
+    forms.set(category, placeholders(form.initializer.text))
+  }
+  const fallback = forms.get('other')
+  if (!fallback || !forms.has('one') || !fallback.split(', ').includes('n') || [...forms.values()].some((fields) => fields !== fallback)) return null
+  return { kind: 'plural', fields: fallback }
 }
-const es = new Set([...readFileSync(join(SRC, 'locales/es.ts'), 'utf8').matchAll(new RegExp(String.raw`^\s*(${STR}):`, 'gm'))].map((m) => unquote(m[1])))
 
-const missing = [...used].filter((k) => !es.has(k))
-const stale = [...es].filter((k) => !used.has(k))
-if (missing.length) console.error(`Missing Spanish translations (${missing.length}):\n  ` + missing.join('\n  '))
-if (stale.length) console.error(`Unused entries in locales/es.ts (${stale.length}):\n  ` + stale.join('\n  '))
-process.exit(missing.length || stale.length ? 1 : 0)
+function catalog(language) {
+  const file = parse(join(src, 'locales', `${language}.ts`))
+  const declaration = file.statements.filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .find((variable) => variable.name.getText(file) === language)
+  const initializer = declaration.initializer
+  const messages = ts.isSatisfiesExpression(initializer) ? initializer.expression : initializer
+  const entries = new Map()
+  for (const property of messages.properties) {
+    if (!ts.isPropertyAssignment(property) || !ts.isStringLiteral(property.name)) {
+      errors.push(`${language}: use a literal message ID`)
+      continue
+    }
+    const id = property.name.text
+    if (!/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/.test(id)) errors.push(`${language}: invalid message ID ${id}`)
+    if (entries.has(id)) errors.push(`${language}: duplicate message ID ${id}`)
+    const signature = messageSignature(property.initializer)
+    if (!signature) errors.push(`${language}: invalid message for ${id}`)
+    entries.set(id, signature)
+  }
+  return entries
+}
+
+const en = catalog('en')
+const es = catalog('es')
+const used = new Set()
+for (const path of files(src).filter((file) => /\.tsx?$/.test(file))) {
+  const file = parse(path)
+  function visit(node) {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 't') {
+      const [id, vars] = node.arguments
+      const location = `${path}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`
+      if (!id || !ts.isStringLiteralLike(id)) {
+        errors.push(`${location}: t() must use a literal message ID`)
+      } else {
+        used.add(id.text)
+        const expected = en.get(id.text)?.fields
+        const fields = vars && ts.isObjectLiteralExpression(vars) ? vars.properties.map((property) => {
+          const name = property.name
+          return name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : null
+        }) : []
+        if (vars && (!ts.isObjectLiteralExpression(vars) || fields.includes(null))) {
+          errors.push(`${location}: use named object properties for ${id.text}`)
+        } else if (expected !== undefined && keyList(fields) !== expected) {
+          errors.push(`${location}: ${id.text} expects placeholders [${expected}], got [${keyList(fields)}]`)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+}
+
+for (const [language, entries] of [['en', en], ['es', es]]) {
+  for (const id of used) if (!entries.has(id)) errors.push(`${language}: missing ${id}`)
+  for (const id of entries.keys()) if (!used.has(id)) errors.push(`${language}: unused ${id}`)
+}
+for (const [id, signature] of en) {
+  const translated = es.get(id)
+  if (signature && translated && (signature.kind !== translated.kind || signature.fields !== translated.fields)) {
+    errors.push(`${id}: message type or placeholders differ between en and es`)
+  }
+}
+
+if (errors.length) {
+  console.error(errors.join('\n'))
+  process.exitCode = 1
+}

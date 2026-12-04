@@ -10,7 +10,7 @@ import { tabHash } from '../routes'
 // First run for a new user: about you → where your runs come from → goal and plan → done.
 export type OnbState = { done: boolean; needed: boolean; activities: number; garmin: boolean; profile: boolean; weekly_km: number | null; longest_km: number | null; vdot: number | null }
 
-const STEPS = [t('About you'), t('Your data'), t('Your goal'), t('Ready')]
+const STEPS = [t('onboarding.about'), t('common.data'), t('onboarding.goal'), t('onboarding.ready')]
 
 function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
   const [a, setA] = useState({ name, sex: 'male', age: '', weight_kg: '', max_hr: '', rest_hr: '' })
@@ -34,16 +34,16 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
         onNext()
       } catch (e) { setErr((e as Error).message) }
     }}>
-      <p className="text-2" style={{ margin: 0 }}>{t('This sets your heart-rate zones and the load of each workout. If you don\'t know your heart rates, leave them empty: they are estimated from your activities.')}</p>
+      <p className="text-2" style={{ margin: 0 }}>{t('onboarding.setsHeartRateZones')}</p>
       <div className="form-grid">
-        <label className="field">{t('Name')}<input value={a.name} onChange={(e) => set('name', e.target.value)} /></label>
-        <label className="field">{t('Sex')}<select value={a.sex} onChange={(e) => set('sex', e.target.value)}><option value="male">{t('Male')}</option><option value="female">{t('Female')}</option></select></label>
-        <label className="field">{t('Age')}<input type="number" inputMode="numeric" min={10} max={100} required value={a.age} onChange={(e) => set('age', e.target.value)} /></label>
-        <label className="field">{t('Weight ({unit})', { unit: weightUnit() })}<input type="number" inputMode="decimal" min={weightValue(30)} max={weightValue(200)} step="any" value={a.weight_kg} onChange={(e) => { setWeightEdited(true); set('weight_kg', e.target.value) }} /></label>
-        <label className="field">{t('Max HR (optional)')}<input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></label>
-        <label className="field">{t('Resting HR (optional)')}<input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></label>
+        <label className="field">{t('common.name')}<input value={a.name} onChange={(e) => set('name', e.target.value)} /></label>
+        <label className="field">{t('common.sex')}<select value={a.sex} onChange={(e) => set('sex', e.target.value)}><option value="male">{t('common.male')}</option><option value="female">{t('common.female')}</option></select></label>
+        <label className="field">{t('common.age')}<input type="number" inputMode="numeric" min={10} max={100} required value={a.age} onChange={(e) => set('age', e.target.value)} /></label>
+        <label className="field">{t('onboarding.weight', { unit: weightUnit() })}<input type="number" inputMode="decimal" min={weightValue(30)} max={weightValue(200)} step="any" value={a.weight_kg} onChange={(e) => { setWeightEdited(true); set('weight_kg', e.target.value) }} /></label>
+        <label className="field">{t('onboarding.maxHrOptional')}<input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></label>
+        <label className="field">{t('onboarding.restingHrOptional')}<input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></label>
       </div>
-      <div className="row"><button className="btn btn-primary">{t('Continue')}<Icon name="chevronRight" size={16} /></button>{err && <span className="err small">{err}</span>}</div>
+      <div className="row"><button className="btn btn-primary">{t('onboarding.continue')}<Icon name="chevronRight" size={16} /></button>{err && <span className="err small">{err}</span>}</div>
     </form>
   )
 }
@@ -51,12 +51,12 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
 function YourData({ st, refresh, onNext }: { st: OnbState; refresh: () => Promise<void>; onNext: () => void }) {
   const [pick, setPick] = useState<'garmin' | 'files' | null>(st.garmin ? 'garmin' : null)
   const opts: [typeof pick, string, string][] = [
-    ['garmin', t('I have a Garmin watch'), t('Syncs activities, sleep and HRV, and sends every workout to your watch.')],
-    ['files', t('Another watch or Strava'), t('Upload your Strava export (.zip) or FIT/GPX/TCX files. Afterwards you can upload each run.')],
+    ['garmin', t('onboarding.iHaveGarminWatch'), t('onboarding.syncsActivitiesSleepHrv')],
+    ['files', t('onboarding.anotherWatchStrava'), t('onboarding.uploadStravaExportZip')],
   ]
   return (
     <div className="stack">
-      <p className="text-2" style={{ margin: 0 }}>{t('With your history the plan starts from your real level and paces adjust themselves. You can do it now or later in Settings.')}</p>
+      <p className="text-2" style={{ margin: 0 }}>{t('onboarding.historyPlanStartsReal')}</p>
       <div className="choice-grid">
         {opts.map(([k, title, d]) => (
           <button key={k} type="button" className={`choice${pick === k ? ' on' : ''}`} aria-pressed={pick === k} onClick={() => setPick(k)}>
@@ -66,9 +66,9 @@ function YourData({ st, refresh, onNext }: { st: OnbState; refresh: () => Promis
       </div>
       {pick === 'garmin' && <GarminCard onChange={refresh} />}
       {pick === 'files' && <HistoryImportCard />}
-      {st.activities > 0 && <Banner tone="ok">{t('{n} activities loaded', { n: st.activities })}{st.weekly_km != null ? ` · ${t('recent average {distance}/week', { distance: fmtDistance(st.weekly_km * 1000, 1) })}` : ''}.</Banner>}
+      {st.activities > 0 && <Banner tone="ok">{t('onboarding.activitiesLoaded', { n: st.activities })}{st.weekly_km != null ? ` · ${t('onboarding.recentAverageWeek', { distance: fmtDistance(st.weekly_km * 1000, 1) })}` : ''}.</Banner>}
       <div className="row">
-        <button className="btn btn-primary" onClick={() => refresh().then(onNext)}>{st.activities ? t('Continue') : t('Continue without data')}<Icon name="chevronRight" size={16} /></button>
+        <button className="btn btn-primary" onClick={() => refresh().then(onNext)}>{st.activities ? t('onboarding.continue') : t('onboarding.continueWithoutData')}<Icon name="chevronRight" size={16} /></button>
       </div>
     </div>
   )
@@ -93,24 +93,24 @@ export default function Onboarding({ name, onFinish }: { name: string; onFinish:
     <div className="stack" style={{ maxWidth: 820 }}>
       <div className="card stack">
         <div className="row spread">
-          <h2 style={{ margin: 0 }}>{step === 0 ? `${t('Hi')}${name ? `, ${name}` : ''} 👋` : STEPS[step]}</h2>
-          {step < 3 && <button className="btn btn-ghost btn-sm" onClick={finish}>{t('Skip for now')}</button>}
+          <h2 style={{ margin: 0 }}>{step === 0 ? `${t('onboarding.hi')}${name ? `, ${name}` : ''} 👋` : STEPS[step]}</h2>
+          {step < 3 && <button className="btn btn-ghost btn-sm" onClick={finish}>{t('onboarding.skipNow')}</button>}
         </div>
-        <ol className="onb-steps" aria-label={t('Steps')}>
+        <ol className="onb-steps" aria-label={t('common.steps')}>
           {STEPS.map((s, i) => <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>{i < step ? <Icon name="check" size={14} /> : i + 1} {s}</li>)}
         </ol>
         {step === 0 && <AboutYou name={name} onNext={() => setStep(1)} />}
         {step === 1 && <YourData st={st} refresh={refresh} onNext={() => setStep(2)} />}
         {step === 3 && (
           <div className="stack">
-            <p style={{ margin: 0 }}>{t('Your plan is ready. Every morning the app checks how you are (sleep, heart rate, how you feel) and adjusts the workout if needed.')}</p>
+            <p style={{ margin: 0 }}>{t('onboarding.planReadyEveryMorning')}</p>
             <ul className="small text-2" style={{ margin: 0, paddingLeft: 18 }}>
-              <li>{t('Today shows the workout of the day and a two-tap check-in.')}</li>
-              <li>{t('If you miss a key session, I\'ll suggest where to reschedule it.')}</li>
-              <li>{t('Turn on alerts in')} <a href={tabHash('settings')}>{t('Settings › Notifications')}</a> {t('(on iPhone, first add the app to the home screen).')}</li>
-              <li>{t('The AI coach answers questions and can change your plan.')}</li>
+              <li>{t('onboarding.todayShowsWorkoutDay')}</li>
+              <li>{t('onboarding.ifMissKeySession')}</li>
+              <li>{t('onboarding.turnAlerts')} <a href={tabHash('settings')}>{t('onboarding.settingsNotifications')}</a> {t('onboarding.iphoneFirstAddApp')}</li>
+              <li>{t('onboarding.aiCoachAnswersQuestions')}</li>
             </ul>
-            <div className="row"><button className="btn btn-primary" onClick={finish}>{t('Start')}<Icon name="chevronRight" size={16} /></button></div>
+            <div className="row"><button className="btn btn-primary" onClick={finish}>{t('onboarding.start')}<Icon name="chevronRight" size={16} /></button></div>
           </div>
         )}
       </div>

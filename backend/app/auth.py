@@ -32,7 +32,7 @@ MIN_PUBLIC_PASSWORD = 12
 
 
 def too_many_attempts() -> str:
-    return _("Too many attempts. Wait 10 minutes.")
+    return _("auth.tooManyAttemptsWait")
 
 
 def _env(name: str, default: str = "") -> str:
@@ -94,7 +94,7 @@ def verify_password(pw: str, stored: str) -> bool:
 
 def password_problem(pw: str) -> str | None:
     if len(pw) < MIN_USER_PASSWORD:
-        return _("The password must be at least {n} characters", n=MIN_USER_PASSWORD)
+        return _("auth.passwordMustLeastCharacters", n=MIN_USER_PASSWORD)
     return None
 
 
@@ -276,7 +276,7 @@ def login(request: Request, username: str, password: str):
     user = find_user(username or ADMIN_USERNAME)
     if not user or not user.password_hash or not verify_password(password.strip(), user.password_hash):
         _fail(ip, recent)
-        return None, _("Wrong username or password")
+        return None, _("auth.wrongUsernamePassword")
     _fails.pop(ip, None)
     return user, None
 
@@ -294,7 +294,7 @@ def check_invite(request: Request, code: str, kind: str = "invite"):
                or (inv.reset_user is not None) != (kind == "reset"))
         if bad:
             _fail(ip, recent)
-            return None, (_("Invalid or expired link") if kind == "reset" else _("Invalid or expired invitation"))
+            return None, (_("common.invalidExpiredLink") if kind == "reset" else _("auth.invalidExpiredInvitation"))
         return inv, None
 
 

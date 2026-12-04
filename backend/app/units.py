@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
+from .i18n import _
+
 MILE_M = 1609.344
 LB_KG = 0.45359237
 FOOT_M = 0.3048
@@ -15,7 +17,7 @@ IMPERIAL_POLICY = "imperial-v1"
 
 def validate_unit_system(value: str) -> str:
     if value not in ("metric", "imperial"):
-        raise ValueError("unit_system must be metric or imperial")
+        raise ValueError(_("settings.invalidUnitSystem"))
     return value
 
 

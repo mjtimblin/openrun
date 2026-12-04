@@ -59,11 +59,11 @@ async def access_control(request: Request, call_next):
     uid = auth.request_user(request) if path.startswith("/api/") else None
     ltok = i18n.set_request_lang(i18n.parse_accept_language(request.headers.get("accept-language")))
     if path.startswith("/api/") and not public and uid is None:
-        resp = JSONResponse({"detail": _("Please sign in")}, status_code=401, headers=SECURITY_HEADERS)
+        resp = JSONResponse({"detail": _("auth.signInRequired")}, status_code=401, headers=SECURITY_HEADERS)
         i18n.reset_request_lang(ltok)
         return resp
     if uid is not None and demo.blocked(request.method, path) and demo.is_demo(uid):
-        resp = JSONResponse({"detail": _("Not available in the demo")}, status_code=403, headers=SECURITY_HEADERS)
+        resp = JSONResponse({"detail": _("api.notAvailableDemo")}, status_code=403, headers=SECURITY_HEADERS)
         i18n.reset_request_lang(ltok)
         return resp
     if uid is not None:
@@ -81,13 +81,14 @@ async def access_control(request: Request, call_next):
     return resp
 
 
+@app.get("/manifest.webmanifest", include_in_schema=False)
 @app.get("/api/manifest.webmanifest", include_in_schema=False)
 def manifest_webmanifest():
     """PWA install metadata in the reader's language (Chrome fetches this without a session)."""
     return JSONResponse({
         "name": "OpenRun",
         "short_name": "OpenRun",
-        "description": _("Open-source running coach: plan, Garmin, HRV and AI coach"),
+        "description": _("api.openSourceRunningCoach"),
         "lang": i18n.lang(),
         "start_url": i18n.route("today"),
         "scope": "/",
@@ -101,10 +102,10 @@ def manifest_webmanifest():
             {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"},
         ],
         "shortcuts": [
-            {"name": _("Today"), "url": i18n.route("today")},
-            {"name": _("Coach"), "url": i18n.route("coach")},
+            {"name": _("navigation.today"), "url": i18n.route("today")},
+            {"name": _("navigation.coach"), "url": i18n.route("coach")},
         ],
-    }, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+    }, media_type="application/manifest+json", headers={"Cache-Control": "private, no-cache", "Vary": "Accept-Language"})
 
 
 @app.get("/api/health")
@@ -216,18 +217,18 @@ def auth_register(body: RegisterIn, request: Request):
 
     inv = None
     if not body.privacy:
-        raise HTTPException(400, _("Please accept the privacy notice"))
+        raise HTTPException(400, _("api.pleaseAcceptPrivacyNotice"))
     if not auth.OPEN_SIGNUP or body.code:
         inv, err = auth.check_invite(request, body.code)
         if not inv:
             raise HTTPException(403, err)
     username = body.username.strip().lower()
     if not USERNAME_RE.match(username):
-        raise HTTPException(400, _("Username: 3-30 characters (lowercase letters, digits, dot, hyphen)"))
+        raise HTTPException(400, _("api.usernameThreeThirtyCharacters"))
     if problem := auth.password_problem(body.password):
         raise HTTPException(400, problem)
     if auth.find_user(username):
-        raise HTTPException(409, _("That username already exists"))
+        raise HTTPException(409, _("api.usernameAlreadyExists"))
     with _S(engine) as s:
         user = User(username=username, name=body.name.strip() or username, password_hash=auth.hash_password(body.password),
                     created_at=dt.datetime.now().isoformat(timespec="seconds"), lang=i18n.request_lang(),
@@ -251,7 +252,7 @@ def reset_check(code: str, request: Request):
         raise HTTPException(404, err)
     u = auth.get_user(inv.reset_user)
     if not u:
-        raise HTTPException(404, _("Invalid or expired link"))
+        raise HTTPException(404, _("common.invalidExpiredLink"))
     return {"ok": True, "username": u.username, "name": u.name}
 
 
@@ -270,7 +271,7 @@ def reset_password(body: ResetIn, request: Request):
     with _S(engine) as s:
         u = s.get(User, inv.reset_user)
         if not u:
-            raise HTTPException(404, _("Invalid or expired link"))
+            raise HTTPException(404, _("common.invalidExpiredLink"))
         u.password_hash = auth.hash_password(body.password)
         s.add(u)
         row = s.get(Invite, inv.code)
@@ -287,7 +288,7 @@ def reset_password(body: ResetIn, request: Request):
 def _require_admin() -> None:
     u = auth.get_user(tenancy.current_user_id())
     if not u or not u.is_admin:
-        raise HTTPException(403, _("Administrators only"))
+        raise HTTPException(403, _("api.administratorsOnly"))
 
 
 class AccountIn(BaseModel):
@@ -326,17 +327,17 @@ def account_put(body: AccountIn, request: Request):
     with _S(engine) as s:
         u = s.get(User, uid)
         if u.is_demo and (body.name is not None or body.new_password):
-            raise HTTPException(403, _("Not available in the demo"))
+            raise HTTPException(403, _("api.notAvailableDemo"))
         if body.name is not None:
             u.name = body.name.strip()[:60] or u.username
         if body.lang is not None:
             if body.lang not in i18n.LANGS:
-                raise HTTPException(400, _("Unsupported language"))
+                raise HTTPException(400, _("api.unsupportedLanguage"))
             u.lang = body.lang
             i18n.forget_user(uid)
         if body.new_password:
             if u.password_hash and not auth.verify_password(body.current_password or "", u.password_hash):
-                raise HTTPException(400, _("The current password is not correct"))
+                raise HTTPException(400, _("api.currentPasswordNotCorrect"))
             if problem := auth.password_problem(body.new_password):
                 raise HTTPException(400, problem)
             u.password_hash = auth.hash_password(body.new_password)
@@ -369,9 +370,9 @@ def account_delete(body: DeleteAccountIn):
     uid = tenancy.current_user_id()
     u = auth.get_user(uid)
     if u.is_admin or u.is_demo:
-        raise HTTPException(403, _("This account can't be deleted from here"))
+        raise HTTPException(403, _("api.accountTDeletedHere"))
     if not auth.verify_password(body.password, u.password_hash):
-        raise HTTPException(400, _("The current password is not correct"))
+        raise HTTPException(400, _("api.currentPasswordNotCorrect"))
     S.delete_user(uid)
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(auth.COOKIE)
@@ -423,7 +424,7 @@ def user_limits(uid: int, body: UserLimitIn):
     with _S(engine) as s:
         u = s.get(User, uid)
         if not u:
-            raise HTTPException(404, _("User does not exist"))
+            raise HTTPException(404, _("api.userDoesNotExist"))
         u.ai_daily_limit = None if body.ai_daily_limit is None else max(0, min(body.ai_daily_limit, 1000))
         s.add(u)
         s.commit()
@@ -470,7 +471,7 @@ def user_reset_link(uid: int):
     with _S(engine) as s:
         u = s.get(User, uid)
         if not u or u.is_demo:
-            raise HTTPException(404, _("User does not exist"))
+            raise HTTPException(404, _("api.userDoesNotExist"))
         for old in s.exec(select(Invite).where(Invite.reset_user == uid, Invite.used_by.is_(None))).all():
             s.delete(old)
         inv = Invite(code=secrets.token_urlsafe(16), created_by=tenancy.current_user_id(), reset_user=uid,
@@ -501,7 +502,7 @@ def invite_delete(code: str):
 def user_delete(uid: int):
     _require_admin()
     if uid == tenancy.current_user_id():
-        raise HTTPException(400, _("You can't delete your own account"))
+        raise HTTPException(400, _("api.tDeleteOwnAccount"))
     S.delete_user(uid)
     return {"ok": True}
 
@@ -555,9 +556,9 @@ def settings_get(s: Session = DB):
 def settings_put(body: SettingsIn, s: Session = DB):
     d = body.model_dump(exclude_unset=True)
     if "sync_time" in d and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", d["sync_time"] or ""):
-        raise HTTPException(400, _("Invalid time (HH:MM)"))
+        raise HTTPException(400, _("api.invalidTimeHhMm"))
     if "run_hour" in d and not 0 <= (d["run_hour"] or 0) <= 23:
-        raise HTTPException(400, _("Invalid time"))
+        raise HTTPException(400, _("api.invalidTime"))
     return S.update_settings(s, **d)
 
 
@@ -580,7 +581,7 @@ def push_info():
     try:
         key = push.public_key()
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(500, _("Notifications unavailable: {e}", e=e)) from e
+        raise HTTPException(500, _("api.notificationsUnavailable", e=e)) from e
     return {"public_key": key, "devices": push.count(tenancy.current_user_id())}
 
 
@@ -608,10 +609,10 @@ def push_unsubscribe(body: PushSubIn):
 
 @app.post("/api/push/test")
 def push_test(s: Session = DB):
-    msg = S.today_message(s) or ("OpenRun", _("Notifications work. I'll let you know about your workout, your analyses and the weekly summary."))
+    msg = S.today_message(s) or ("OpenRun", _("api.notificationsWorkILl"))
     n = S.notify(s, None, msg[0], msg[1], i18n.route("today"), "test")
     if not n:
-        raise HTTPException(400, _("No device is subscribed or the notification service rejected it"))
+        raise HTTPException(400, _("api.noDeviceSubscribedNotification"))
     return {"sent": n}
 
 
@@ -643,7 +644,7 @@ def activity_detail(aid: int, refresh: bool = False, s: Session = DB):
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
     except Exception as e:  # noqa: BLE001 - Garmin down / not connected: say so
-        raise HTTPException(502, _("Could not download the Garmin data: {e}", e=e)) from e
+        raise HTTPException(502, _("api.couldNotDownloadGarmin", e=e)) from e
 
 
 @app.get("/api/activities/{aid}/analysis")
@@ -653,9 +654,9 @@ def activity_analysis(aid: int, refresh: bool = False, s: Session = DB):
     except S.ActivityNotFound as e:
         raise HTTPException(404) from e
     except S.ActivityAnalysisUnavailable as e:
-        raise HTTPException(400, _("Lap analysis is only available for Garmin activities")) from e
+        raise HTTPException(400, _("api.lapAnalysisOnlyAvailable")) from e
     except S.ActivityLapProviderError as e:
-        raise HTTPException(502, _("Could not read the Garmin laps: {e}", e=e.__cause__)) from e
+        raise HTTPException(502, _("api.couldNotReadGarmin", e=e.__cause__)) from e
 
 
 @app.get("/api/pace-insights")
@@ -709,7 +710,7 @@ class RaceIn(BaseModel):
 @app.post("/api/athlete/race-result")
 def race_result(body: RaceIn, s: Session = DB):
     if body.distance not in RACE_DISTANCES_M:
-        raise HTTPException(400, _("invalid distance"))
+        raise HTTPException(400, _("api.invalidDistance"))
     v = vdot_from_race(RACE_DISTANCES_M[body.distance], parse_time(body.time))
     if body.recalibrate:
         return S.recalibrate_paces(s, v, f"race {body.distance} {body.time}")
@@ -754,7 +755,7 @@ class PlanIn(BaseModel):
     @classmethod
     def _weekdays(cls, v: list[int] | None) -> list[int] | None:
         if v is not None and any(d < 0 or d > 6 for d in v):
-            raise ValueError("weekdays are 0 (Monday) .. 6 (Sunday)")
+            raise ValueError(_("api.weekdayOutOfRange"))
         return sorted(set(v)) if v is not None else None
 
 
@@ -990,7 +991,7 @@ def garmin_sync(days: int = 14, full: bool = False, s: Session = DB):
     try:
         return S.sync_garmin(s, days, full)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(400, _("Sync failed: {e}", e=e)) from e
+        raise HTTPException(400, _("api.syncFailed", e=e)) from e
 
 
 class PushIn(BaseModel):
@@ -1025,7 +1026,7 @@ def hrv_reading(body: HrvReading, s: Session = DB):
     """Morning HRV check from the Helio Strap's RR intervals (Web Bluetooth)."""
     value = load.rmssd(body.rr_ms)
     if value is None:
-        raise HTTPException(400, _("Reading too short or noisy: repeat for 2-3 min lying still."))
+        raise HTTPException(400, _("api.readingTooShortNoisy"))
     row: dict[str, Any] = {"date": body.date or dt.date.today().isoformat(), "source": "ble", "hrv_rmssd": round(value, 1)}
     if body.avg_hr:
         row["rest_hr"] = round(body.avg_hr)
@@ -1127,7 +1128,7 @@ class ToolIn(BaseModel):
 def run_tool(name: str, body: ToolIn, s: Session = DB):
     """Coach tools over HTTP (used by the local MCP server when OpenRun runs on a server)."""
     if name not in {t["name"] for t in coach.TOOLS}:
-        raise HTTPException(404, "unknown tool")
+        raise HTTPException(404, _("api.unknownTool"))
     try:
         return {"ok": True, "result": coach.run_tool(s, name, body.args)}
     except Exception as e:  # noqa: BLE001 - report to the model like the in-app coach does
@@ -1142,7 +1143,7 @@ class RecalIn(BaseModel):
 @app.post("/api/athlete/recalibrate")
 def recalibrate(body: RecalIn, s: Session = DB):
     if not 20 <= body.vdot <= 85:
-        raise HTTPException(400, _("VDOT out of range"))
+        raise HTTPException(400, _("api.vdotOutRange"))
     return S.recalibrate_paces(s, body.vdot, body.source)
 
 
@@ -1157,7 +1158,7 @@ async def import_history(files: list[UploadFile] = File(...)):
     for f in files:
         name = f.filename or "upload"
         if not re.search(r"\.(zip|fit|gpx|tcx)(\.gz)?$", name, re.I):
-            raise HTTPException(400, _("Unsupported format: {name}", name=name))
+            raise HTTPException(400, _("api.unsupportedFormat", name=name))
         fd, path = tempfile.mkstemp(prefix="openrun-import-", suffix="-" + Path(name).name)
         with open(fd, "wb") as out:
             shutil.copyfileobj(f.file, out, 1024 * 1024)
@@ -1169,7 +1170,7 @@ async def import_history(files: list[UploadFile] = File(...)):
 def import_status(job_id: str):
     job = S.IMPORT_JOBS.get(job_id)
     if not job or job.get("user_id") != tenancy.current_user_id():
-        raise HTTPException(404, _("import not found"))
+        raise HTTPException(404, _("api.importNotFound"))
     return job
 
 
@@ -1207,7 +1208,7 @@ def _race_fields(body: RaceEntryIn) -> dict:
             if not math.isfinite(seconds) or seconds <= 0:
                 raise ValueError
         except ValueError as e:
-            raise HTTPException(400, _("Enter a valid race time (MM:SS or HH:MM:SS).")) from e
+            raise HTTPException(400, _("api.enterValidRaceTime")) from e
         d[field + "_s"] = seconds
     return d
 
@@ -1221,7 +1222,7 @@ def races(s: Session = DB):
 def race_add(body: RaceEntryIn, s: Session = DB):
     d = _race_fields(body)
     if not d.get("name") or not d.get("date"):
-        raise HTTPException(400, _("name and date are required"))
+        raise HTTPException(400, _("api.nameDateRequired"))
     try:
         return S.add_race(s, d.pop("name"), d.pop("date"), d.pop("distance_m", None), d.pop("priority", "B"), **d)
     except ValueError as e:
@@ -1263,7 +1264,7 @@ def race_strategy(rid: int, mode: str | None = None, s: Session = DB):
 @app.put("/api/races/{rid}/strategy")
 def race_strategy_save(rid: int, body: StrategyIn, s: Session = DB):
     if body.start_time and not re.match(r"^\d{1,2}:\d{2}$", body.start_time):
-        raise HTTPException(400, _("Start time: HH:MM format"))
+        raise HTTPException(400, _("api.startTimeHhMm"))
     return _val(lambda: S.save_race_strategy(s, rid, body.mode, parse_time(body.target) if body.target else None,
                                              body.start_time.zfill(5) if body.start_time else None))
 
@@ -1272,7 +1273,7 @@ def race_strategy_save(rid: int, body: StrategyIn, s: Session = DB):
 async def race_course_upload(rid: int, file: UploadFile = File(...), s: Session = DB):
     content = await file.read(8_000_001)
     if len(content) > 8_000_000:
-        raise HTTPException(413, _("File too large (max. 8 MB)"))
+        raise HTTPException(413, _("api.fileTooLargeMax"))
     return _val(lambda: S.set_race_course(s, rid, file.filename or "recorrido.gpx", _unzip_track(content)))
 
 
@@ -1287,7 +1288,7 @@ def _unzip_track(content: bytes) -> bytes:
         with zipfile.ZipFile(io.BytesIO(content)) as z:
             name = next((n for n in z.namelist() if n.lower().endswith((".gpx", ".tcx", ".kml"))), None)
             if not name:
-                raise HTTPException(400, _("The zip has no GPX, TCX or KML file"))
+                raise HTTPException(400, _("api.zipHasNoGpx"))
             return z.read(name)
     return content
 
@@ -1300,13 +1301,13 @@ def _public_https(url: str) -> None:
 
     u = urlparse(url)
     if u.scheme != "https" or not u.hostname:
-        raise HTTPException(400, _("The URL must start with https://"))
+        raise HTTPException(400, _("api.urlMustStartHttps"))
     try:
         addrs = {ai[4][0] for ai in socket.getaddrinfo(u.hostname, 443)}
     except OSError as e:
-        raise HTTPException(400, _("Cannot find {host}", host=u.hostname)) from e
+        raise HTTPException(400, _("api.cannotFind", host=u.hostname)) from e
     if any(not ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs):
-        raise HTTPException(400, _("Address not allowed"))
+        raise HTTPException(400, _("api.addressNotAllowed"))
 
 
 @app.post("/api/races/{rid}/course/url")
@@ -1321,9 +1322,9 @@ def race_course_url(rid: int, body: CourseUrlIn, s: Session = DB):
             for chunk in resp.iter_bytes():
                 content += chunk
                 if len(content) > 8_000_000:
-                    raise HTTPException(413, _("File too large (max. 8 MB)"))
+                    raise HTTPException(413, _("api.fileTooLargeMax"))
     except httpx.HTTPError as e:
-        raise HTTPException(400, _("Could not download: {e}", e=e)) from e
+        raise HTTPException(400, _("api.couldNotDownload", e=e)) from e
     name = body.url.rsplit("/", 1)[-1].split("?")[0] or "recorrido.gpx"
     return _val(lambda: S.set_race_course(s, rid, name, _unzip_track(content)))
 
@@ -1343,7 +1344,7 @@ def race_calendar(q: str = "", all: bool = False):
     try:
         items = orycron.upcoming(include_non_running=all)
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, _("Could not read the race calendar: {e}", e=e)) from e
+        raise HTTPException(502, _("api.couldNotReadRace", e=e)) from e
     ql = q.lower().strip()
     return [i for i in items if not ql or ql in i["name"].lower()]
 
@@ -1355,7 +1356,7 @@ def race_calendar_event(eid: str):
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, _("Could not read the race: {e}", e=e)) from e
+        raise HTTPException(502, _("api.couldNotReadRaceLabel", e=e)) from e
 
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"

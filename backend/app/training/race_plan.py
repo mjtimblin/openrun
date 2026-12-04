@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import xml.etree.ElementTree as ET
 
-from ..i18n import N_, _
+from ..i18n import N_, _, translate_saved_message
 from ..units import MILE_M
 
 # ---------------------------------------------------------------- course profiles
@@ -59,7 +59,7 @@ def parse_track(filename: str, content: bytes) -> list[tuple[float, float, float
                 if len(parts) >= 2:
                     pts.append((float(parts[1]), float(parts[0]), float(parts[2]) if len(parts) > 2 and float(parts[2]) != 0 else None))
     if len(pts) < 2:
-        raise ValueError(_("{file}: no course found (trk/rte/LineString)", file=filename))
+        raise ValueError(_("race.strategy.noCourseFoundTrk", file=filename))
     return pts
 
 
@@ -133,18 +133,18 @@ _BEHOBIA = [(0, 5), (1000, 8), (2000, 25), (3000, 45), (3400, 55), (4000, 45), (
             (13600, 30), (14000, 18), (15000, 12), (16000, 15), (17000, 55), (18000, 24), (18800, 8), (19200, 12),
             (20000, 6)]
 _BEHOBIA_NOTES = {
-    2: N_("Irun: gentle climb through the crowd. Don't get carried away."),
-    3: N_("Steep climb out of Irun (Ventas / Arretxe). Run by effort, not by pace."),
-    5: N_("Downhill: recover and loosen up, without braking."),
-    7: N_("Gaintxurizketa (~2 km at 3%). High cadence, short stride, steady effort."),
-    8: N_("Top of Gaintxurizketa: 200 m after the summit, back to your pace."),
-    9: N_("Long descent to Errenteria: use it relaxed, let it carry you."),
-    12: N_("Flat through Errenteria: a good stretch to settle the pace. Watch the speed bumps."),
-    13: N_("Capuchinos: 450 m at 5%, the hardest part. Active arms, short and quick."),
-    16: N_("Trintxerpe / Herrera: get ready for Miracruz."),
-    17: N_("Alto de Miracruz (~1.5 km at 3%). Whatever you saved, spend it here."),
-    18: N_("Downhill through Ategorrieta: now you can push."),
-    20: N_("Zurriola and Boulevard: empty the tank."),
+    2: N_("race.strategy.irunGentleClimbThrough"),
+    3: N_("race.strategy.steepClimbOutIrun"),
+    5: N_("race.strategy.downhillRecoverLoosenUp"),
+    7: N_("race.strategy.gaintxurizketaTwoKmThree"),
+    8: N_("race.strategy.topGaintxurizketa200M"),
+    9: N_("race.strategy.longDescentErrenteriaUse"),
+    12: N_("race.strategy.flatThroughErrenteriaGood"),
+    13: N_("race.strategy.capuchinos450MFive"),
+    16: N_("race.strategy.trintxerpeHerreraGetReady"),
+    17: N_("race.strategy.altoDeMiracruzOne"),
+    18: N_("race.strategy.downhillThroughAtegorrietaNow"),
+    20: N_("race.strategy.zurriolaBoulevardEmptyTank"),
 }
 
 
@@ -270,43 +270,43 @@ def pace_plan(profile: list[list[float]], target_s: float, notes: dict | None = 
             "half_s": half_s, "course_factor": round(course_factor(profile), 4)}
 
 
-TERRAIN = {"subida": N_("uphill"), "bajada": N_("downhill"), "llano": N_("flat")}  # ids stay Spanish (API data)
+TERRAIN = {"subida": N_("race.strategy.uphill"), "bajada": N_("race.strategy.downhill"), "llano": N_("race.strategy.flat")}  # ids stay Spanish (API data)
 
 
 def _n(note: str | None) -> str | None:
-    return _(note) if note else note
+    return translate_saved_message(note) if note else note
 
 
 def fuelling(total_s: float, weight_kg: float | None, distance_m: float) -> list[str]:
     h = total_s / 3600
     tips = []
     if h >= 1.5:
-        tips.append(_("Carb loading: 7-10 g/kg the day before{grams}: rice, pasta, bread, fruit; little fibre and fat.",
+        tips.append(_("race.strategy.carbLoadingSevenTen",
                       grams=f" (≈{round(weight_kg * 8)} g)" if weight_kg else ""))
     else:
-        tips.append(_("Normal carb-rich dinner the night before; no specific loading needed under 90 min."))
-    tips.append(_("Breakfast 2.5-3 h before: 1-2 g/kg of easy carbs (white bread with honey or jam, banana). Nothing new on race day."))
+        tips.append(_("race.strategy.normalCarbRichDinner"))
+    tips.append(_("race.strategy.breakfastTwoFiveThree"))
     if h >= 1.0:
         n = 2 if h >= 1.4 else 1
         at = [round(distance_m / 1000 * f) for f in ((0.33, 0.66) if n == 2 else (0.45,))]
-        tips.append(_("During: {n} gel(s) (≈{g} g of carbs, 30-60 g/h) around km {kms}, always with water. Try them first in a long run.",
-                      n=n, g=25 * n, kms=f" {_('and')} ".join(map(str, at))))
+        tips.append(_("race.strategy.duringGelSG",
+                      n=n, g=25 * n, kms=f" {_("race.strategy.and")} ".join(map(str, at))))
     else:
-        tips.append(_("During: under an hour, rinsing your mouth with a sports drink is enough; water if it's hot."))
-    tips.append(_("Sip at the aid stations according to thirst; no need to drink at every one."))
+        tips.append(_("race.strategy.duringUnderHourRinsing"))
+    tips.append(_("race.strategy.sipAidStationsAccording"))
     return tips
 
 
 def strategy_tips(total_s: float, cf: float, heat_pct: float) -> list[str]:
     tips = [
-        _("Run the hills by effort: your pace goes up, your effort doesn't. Make up lost time on the next descent, not on the climb."),
-        _("First km a bit slower than your body wants: starts are narrow and crowded; going out fast costs you at the end."),
-        _("Watch the average per section, not the instant pace: GPS fails in tunnels and narrow streets. Use the official km markers."),
+        _("race.strategy.runHillsEffortPace"),
+        _("race.strategy.firstKmBitSlower"),
+        _("race.strategy.watchAveragePerSection"),
     ]
     if cf > 1.01:
-        tips.append(_("This course costs ≈{pct}% more than a flat one: your average pace will be slower than on the flat at the same fitness. That's normal.", pct=f"{(cf - 1) * 100:.1f}"))
+        tips.append(_("race.strategy.courseCostsMoreThan", pct=f"{(cf - 1) * 100:.1f}"))
     if heat_pct > 0:
-        tips.append(_("Heat forecast: target slowed by {pct}%. Wet your neck and forearms at the aid stations.", pct=f"{heat_pct:.1f}"))
+        tips.append(_("race.strategy.heatForecastTargetSlowed", pct=f"{heat_pct:.1f}"))
     return tips
 
 

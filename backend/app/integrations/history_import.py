@@ -291,7 +291,7 @@ def parse_file(name: str, data: bytes) -> dict | None:
         data = gzip.decompress(data)
         low = low[:-3]
     if len(data) > MAX_FILE_BYTES:
-        raise ValueError(_("file too large"))
+        raise ValueError(_("activity.import.fileTooLarge"))
     if low.endswith(".fit"):
         return parse_fit(data)
     if low.endswith(".gpx"):

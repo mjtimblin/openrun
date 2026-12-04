@@ -195,7 +195,7 @@ def save_custom_workout(s: Session, date: str, title: str, type: str, steps: lis
     if replace_id:
         pw = s.get(PlannedWorkout, replace_id)
         if not pw:
-            raise ValueError(f"workout {replace_id} does not exist")
+            raise ValueError(_("workout.notFound", id=replace_id))
         w.prescription_policy = pw.data.get("prescription_policy", METRIC_POLICY)
         pw.data = {**w.to_dict(), "phase": pw.data.get("phase", "")}
         pw.date, pw.status = date, "modified"
@@ -230,9 +230,9 @@ def add_extra_run(s: Session, date: str, km: float | None = None) -> dict:
     if explicit:
         w.steps[0].duration_value = km * 1000
         W.recompute(w)
-    title = W.measurement_title("Extra run {km}", {"km": w.distance_km * 1000})
+    title = W.measurement_title("service.extraRun", {"km": w.distance_km * 1000})
     w.title, w.title_measurements = str(title), title.measurements
-    w.description += " " + _("Optional: added by you outside the base plan.")
+    w.description += " " + _("service.optionalAddedOutsideBase")
     plan = active_plan(s)
     pw = PlannedWorkout(plan_id=plan.id if plan else None, date=date, data={**w.to_dict(), "extra": True},
                         week=_week_of(s, plan, date))
@@ -242,14 +242,13 @@ def add_extra_run(s: Session, date: str, km: float | None = None) -> dict:
     warnings = []
     same_day = [x for x in list_workouts(s, date, date) if x["id"] != pw.id]
     if same_day:
-        warnings.append(_("You already have a workout that day: double session."))
+        warnings.append(_("service.alreadyHaveWorkoutDay"))
     new_km = week_km + w.distance_km
     if prev_km and new_km > prev_km * 1.1:
-        warnings.append(_("The week goes up to {distance} (+{pct}% vs the previous one). More than +10% raises the injury "
-                          "risk; shorten or drop it in recovery weeks.", distance=units_distance(new_km * 1000, get_settings(s)["unit_system"]), pct=f"{(new_km / prev_km - 1) * 100:.0f}"))
+        warnings.append(_("service.weekGoesUpVs", distance=units_distance(new_km * 1000, get_settings(s)["unit_system"]), pct=f"{(new_km / prev_km - 1) * 100:.0f}"))
     nxt = list_workouts(s, (d + dt.timedelta(days=1)).isoformat(), (d + dt.timedelta(days=1)).isoformat())
     if any(x.get("intensity") in ("moderate", "high") or x.get("type") == "long" for x in nxt):
-        warnings.append(_("Tomorrow is a key session: keep it very easy."))
+        warnings.append(_("service.tomorrowKeySessionKeep"))
     return {**workout_dict(pw, get_settings(s)["unit_system"]), "week_km": round(new_km, 1), "warnings": warnings}
 
 
@@ -286,12 +285,12 @@ def move_workout(s: Session, workout_id: int, new_date: str, swap: bool = False)
     with garmin.workout_lock:
         pw = s.get(PlannedWorkout, workout_id, populate_existing=True)
         if not pw:
-            raise ValueError(_("workout does not exist"))
+            raise ValueError(_("service.workoutDoesNotExist"))
         if pw.status == "done":
-            raise ValueError(_("That workout is already done"))
+            raise ValueError(_("service.workoutAlreadyDone"))
         dt.date.fromisoformat(new_date)
         if new_date < dt.date.today().isoformat():
-            raise ValueError(_("Can't move it to a past day"))
+            raise ValueError(_("service.tMovePastDay"))
         old_date = pw.date
         if old_date == new_date:
             return {**workout_dict(pw, get_settings(s)["unit_system"]), "moved": [], "warnings": []}
@@ -324,7 +323,7 @@ def _swap_context(s: Session, pw: PlannedWorkout) -> dict:
 def workout_alternatives(s: Session, workout_id: int) -> list[dict]:
     pw = s.get(PlannedWorkout, workout_id)
     if not pw:
-        raise ValueError(_("workout does not exist"))
+        raise ValueError(_("service.workoutDoesNotExist"))
     if pw.status == "done":
         return []
     own = pw.data.get("family") or TYPE_FAMILY.get(pw.data.get("type", ""))
@@ -337,12 +336,12 @@ def swap_workout(s: Session, workout_id: int, key: str) -> dict:
     """Replace a planned session with one of its alternatives (same day)."""
     pw = s.get(PlannedWorkout, workout_id)
     if not pw:
-        raise ValueError(_("workout does not exist"))
+        raise ValueError(_("service.workoutDoesNotExist"))
     if pw.status == "done":
-        raise ValueError(_("That workout is already done"))
+        raise ValueError(_("service.workoutAlreadyDone"))
     w = next((x for x in alternatives(pw.data, **_swap_context(s, pw)) if f"{x.family}:{x.variant}" == key), None)
     if not w:
-        raise ValueError(_("That alternative is not available for this workout"))
+        raise ValueError(_("service.alternativeNotAvailableWorkout"))
     w.date, w.phase = pw.date, pw.data.get("phase", "")
     original = pw.data
     pw.data = {**w.to_dict(), "swapped_from": original.get("swapped_from") or original.get("title"),
@@ -369,7 +368,7 @@ def _hard_day_warnings(s: Session, dates: set[str]) -> list[str]:
         hard = {r.date for r in rows if _is_hard(r.data)}
         for a in sorted(hard):
             b = (dt.date.fromisoformat(a) + dt.timedelta(days=1)).isoformat()
-            msg = _("Two hard days in a row ({a} and {b}): leave at least one easy day between quality sessions.", a=f"{a[8:]}/{a[5:7]}", b=f"{b[8:]}/{b[5:7]}")
+            msg = _("service.twoHardDaysRow", a=f"{a[8:]}/{a[5:7]}", b=f"{b[8:]}/{b[5:7]}")
             if b in hard and msg not in out:
                 out.append(msg)
     return out
@@ -458,7 +457,7 @@ def _cleanup_garmin_workouts(s: Session, today: dt.date) -> dict:
                     scheduled = dt.date.fromisoformat(upload.scheduled_date)
                 except ValueError:
                     result["failed"] += 1
-                    result["failures"].append({"garmin_workout_id": remote_id, "error": _("Invalid Garmin workout scheduled date")})
+                    result["failures"].append({"garmin_workout_id": remote_id, "error": _("service.invalidGarminWorkoutScheduled")})
                     continue
                 if (today - scheduled).days < retention:
                     continue
@@ -489,7 +488,7 @@ def push_to_garmin(s: Session, workout_ids: list[int]) -> list[dict]:
         for wid in workout_ids:
             pw = s.get(PlannedWorkout, wid, populate_existing=True)
             if not pw or pw.data.get("sport") != "running" or pw.status == "done" or pw.date < dt.date.today().isoformat():
-                res.append({"id": wid, "ok": False, "error": _("not a running workout")})
+                res.append({"id": wid, "ok": False, "error": _("service.notRunningWorkout")})
                 continue
             try:
                 account_id = garmin.workout_account_id()
@@ -689,11 +688,11 @@ def _readiness_fallback(r: dict, proposal: dict | None, pw: PlannedWorkout | Non
     comps = sorted(r.get("components") or [], key=lambda c: c["score"])
     weak = ", ".join(f"{c['label'].lower()} {c['value']}" for c in comps[:2] if c["score"] < 60)
     if proposal:
-        return _("Today you come in with {weak}. Better “{to}” than “{frm}”: you keep the stimulus without digging a deeper hole, and make up the quality another day.",
-                 weak=weak or _("some fatigue"), to=proposal["to"], frm=proposal["from"])
+        return _("service.todayComeBetterThan",
+                 weak=weak or _("service.someFatigue"), to=proposal["to"], frm=proposal["from"])
     if pw and r["status"] == "green":
-        return _("All in range (score {score}/100): go ahead with “{title}”.", score=r.get("score"), title=W.present_workout(pw.data, units).get("title"))
-    return _("Listen to your body: if your legs don't respond in the warm-up, keep it easy.")
+        return _("service.allRangeScore100", score=r.get("score"), title=W.present_workout(pw.data, units).get("title"))
+    return _("service.listenBodyIfLegs")
 
 
 def apply_readiness(s: Session, accept: bool) -> dict:
@@ -806,7 +805,7 @@ def not_feeling_well(s: Session, days: int, mode: str = "reduce") -> list[dict]:
     new = adapt.deload_workouts([p.data for p in pws], a.vdot or 40, mode)
     for pw, nd in zip(pws, new):
         pw.data, pw.status = {**pw.data, **nd}, "modified"
-        pw.note = _("Adjusted: 'not feeling 100%'")
+        pw.note = _("service.adjustedNotFeeling100")
         s.add(pw)
     s.commit()
     on_watch = [p.id for p in pws if p.garmin_workout_id and p.data.get("sport") == "running"]
@@ -853,23 +852,23 @@ def replan_apply(s: Session, workout_id: int, accept: bool) -> dict:
     otherwise mark it as not done."""
     pw = s.get(PlannedWorkout, workout_id)
     if not pw or pw.status not in ("planned", "modified"):
-        raise ValueError(_("That workout is no longer pending"))
+        raise ValueError(_("service.workoutNoLongerPending"))
     item = next((m for m in replan_check(s)["missed"] if m["id"] == workout_id), None)
     touched = [pw]
     if accept and item and item["slot"]:
         sl = item["slot"]
         old = pw.date
         pw.date, pw.data = sl["date"], {**pw.data, "date": sl["date"]}
-        pw.status, pw.note = "modified", _("Moved from {date}", date=f"{old[8:]}/{old[5:7]}")
+        pw.status, pw.note = "modified", _("service.moved", date=f"{old[8:]}/{old[5:7]}")
         if sl["replaces_id"]:
             rep = s.get(PlannedWorkout, sl["replaces_id"])
-            rep.status, rep.note = "skipped", _("Replaced by “{title}” (rescheduled)", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"))
+            rep.status, rep.note = "skipped", _("service.replacedRescheduled", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"))
             s.add(rep)
             touched.append(rep)
-        result = _("“{title}” moves to {date}.", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"), date=f"{sl['date'][8:]}/{sl['date'][5:7]}")
+        result = _("service.moves", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"), date=f"{sl['date'][8:]}/{sl['date'][5:7]}")
     else:
-        pw.status, pw.note = "skipped", _("Skipped")
-        result = _("“{title}” marked as skipped.", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"))
+        pw.status, pw.note = "skipped", _("common.skipped")
+        result = _("service.markedSkipped", title=W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title"))
     s.add(pw)
     s.commit()
     _resync_garmin(s, touched)
@@ -887,7 +886,7 @@ def auto_skip_missed(s: Session) -> list[str]:
         old = (today - dt.date.fromisoformat(m["date"])).days
         if (not m["key"] and old >= 2) or (m["key"] and not m["slot"] and old >= 2):
             pw = s.get(PlannedWorkout, m["id"])
-            pw.status, pw.note = "skipped", _("Skipped")
+            pw.status, pw.note = "skipped", _("common.skipped")
             s.add(pw)
         elif m["key"] and m["slot"]:
             pending.append(m)
@@ -928,19 +927,19 @@ def report_break(s: Session, days_off: int, reason: str = "other") -> dict:
     days_off = max(1, min(int(days_off), 120))
     today = dt.date.today()
     p = RPL.break_protocol(days_off, reason)
-    label = {"illness": _("illness"), "injury": _("injury"), "travel": _("travel")}.get(reason) or _("break")
+    label = {"illness": _("service.illness"), "injury": _("service.injury"), "travel": _("service.travel")}.get(reason) or _("service.break")
     for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= (today - dt.timedelta(days=days_off)).isoformat(),
                                                   PlannedWorkout.date < today.isoformat(),
                                                   PlannedWorkout.status.in_(["planned", "modified"]))).all():
-        pw.status, pw.note = "skipped", f"{_('Skipped')} ({label})"
+        pw.status, pw.note = "skipped", f"{_("common.skipped")} ({label})"
         s.add(pw)
     s.commit()
     a = get_athlete(s)
     vdot = a.vdot or 40.0
     if p["vdot_factor"] < 1 and a.vdot:
         vdot = round(a.vdot * p["vdot_factor"], 1)
-        recalibrate_paces(s, vdot, _("return after {n} days of {label}", n=days_off, label=label))
-    note = _("Return after {label} ({n} d)", label=label, n=days_off)
+        recalibrate_paces(s, vdot, _("service.returnAfterDays", n=days_off, label=label))
+    note = _("service.returnAfterD", label=label, n=days_off)
     touched = _soften_range(s, today, p["easy_days"], "easy", 30 if days_off > 7 else 20, note, vdot)
     if p["reduce_days"] > p["easy_days"]:
         touched += _soften_range(s, today + dt.timedelta(days=p["easy_days"]), p["reduce_days"] - p["easy_days"],
@@ -1029,7 +1028,7 @@ def apply_race(s: Session, r: Race) -> dict:
     plan = active_plan(s)
     suggestion = None
     if r.priority == "A" and (not plan or plan.summary.get("race_date") != r.date):
-        suggestion = _("It's your goal race: generate a plan with this race date to periodise and taper towards it.")
+        suggestion = _("service.sGoalRaceGenerate")
     week = _week_of(s, plan, r.date)
     if plan is None or not any(w["index"] == week for w in plan.summary.get("weeks", [])):
         return {"changes": [], "suggestion": suggestion}
@@ -1038,24 +1037,24 @@ def apply_race(s: Session, r: Race) -> dict:
     vdot = a.vdot or 40.0
     changes: list[str] = []
     touched: list[PlannedWorkout] = []
-    note = _("Adjusted for race: {name}", name=r.name)
+    note = _("race.adjustment.adjustedForRace", name=r.name)
     d = dt.date.fromisoformat(r.date)
     dist = r.distance_m or 10000
 
     for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date == r.date)).all():
         if pw.data.get("sport") == "running" and pw.data.get("race_id") != r.id:
             pw.data = {**pw.data, "_orig": pw.data.get("_orig") or dict(pw.data)}
-            pw.status, pw.note = "skipped", _("Replaced by {name}", name=r.name)
+            pw.status, pw.note = "skipped", _("race.adjustment.replacedByRace", name=r.name)
             s.add(pw)
             touched.append(pw)
             title = W.present_workout(pw.data, get_settings(s)["unit_system"]).get("title")
-            changes.append(f"{pw.date}: {title} → " + _("replaced by the race"))
+            changes.append(f"{pw.date}: {title} → " + _("service.replacedRace"))
 
     w = W.race(training_paces(vdot), "", dist, _zone_for(dist))
-    w.title = f"🏁 {r.name}" + (" " + _("(C · at training pace)") if r.priority == "C" else "")
+    w.title = f"🏁 {r.name}" + (" " + _("service.cTrainingPace") if r.priority == "C" else "")
     if r.priority == "C":
         w.intensity = "moderate"
-        w.description = _("Training race: controlled effort (threshold to 10K pace), without emptying the tank. It counts as a quality session.")
+        w.description = _("service.trainingRaceControlledEffort")
     pw = PlannedWorkout(plan_id=plan.id, date=r.date, week=week,
                         data={**w.to_dict(), "race_id": r.id, "phase": "race"})
     s.add(pw)
@@ -1067,11 +1066,11 @@ def apply_race(s: Session, r: Race) -> dict:
                 if i == 1 and x.data.get("sport") == "running":
                     _soften(x, vdot, note, "shakeout")
                     touched.append(x)
-                    changes.append(f"{day}: " + _("pre-race shakeout"))
+                    changes.append(f"{day}: " + _("service.preRaceShakeout"))
                 elif x.data.get("intensity") in ("moderate", "high") or x.data.get("type") == "long":
                     _soften(x, vdot, note, "easy")
                     touched.append(x)
-                    changes.append(f"{day}: " + _("quality → easy + strides"))
+                    changes.append(f"{day}: " + _("service.qualityEasyStrides"))
     rec_days = 1 if r.priority == "C" else min(7, max(2, round(dist / 3000)))
     for i in range(1, rec_days + 1):
         day = (d + dt.timedelta(days=i)).isoformat()
@@ -1079,14 +1078,14 @@ def apply_race(s: Session, r: Race) -> dict:
             if x.data.get("sport") == "running" and (i == 1 or x.data.get("intensity") in ("moderate", "high") or x.data.get("type") == "long"):
                 _soften(x, vdot, note, "recovery" if i == 1 else "easy")
                 touched.append(x)
-                changes.append(f"{day}: " + (_("recovery run") if i == 1 else _("quality → easy")) + " " + _("(post-race recovery)"))
+                changes.append(f"{day}: " + (_("service.recoveryRun") if i == 1 else _("service.qualityEasy")) + " " + _("service.postRaceRecovery"))
     s.commit()
     _resync_garmin(s, touched)
     return {"changes": changes, "recovery_days": rec_days, "suggestion": suggestion}
 
 
 def _restore_race_changes(s: Session, r: Race) -> None:
-    notes = i18n.all_langs("Adjusted for race: {name}", name=r.name) | i18n.all_langs("Replaced by {name}", name=r.name)
+    notes = i18n.all_langs("race.adjustment.adjustedForRace", name=r.name) | i18n.all_langs("race.adjustment.replacedByRace", name=r.name)
     restored: list[PlannedWorkout] = []
     with garmin.workout_lock:
         uploads = []
@@ -1111,7 +1110,7 @@ def list_races(s: Session) -> list[dict]:
 
 def add_race(s: Session, name: str, date: str, distance_m: float | None = None, priority: str = "B", **extra) -> dict:
     if priority not in ("A", "B", "C"):
-        raise ValueError(_("priority A, B or C"))
+        raise ValueError(_("service.priorityBC"))
     r = Race(name=name, date=date, distance_m=distance_m, priority=priority,
              **{k: v for k, v in extra.items() if k in Race.model_fields and v is not None})
     s.add(r)
@@ -1124,7 +1123,7 @@ def add_race(s: Session, name: str, date: str, distance_m: float | None = None, 
 def update_race(s: Session, race_id: int, **fields) -> dict:
     r = s.get(Race, race_id)
     if not r:
-        raise ValueError(_("race does not exist"))
+        raise ValueError(_("service.raceDoesNotExist"))
     _restore_race_changes(s, r)
     for k, v in fields.items():
         if k in Race.model_fields and k != "id" and v is not None:
@@ -1295,7 +1294,7 @@ def ai_allowed(s: Session, kind: str = "chat") -> bool:
 
 
 def ai_limit_message(s: Session) -> str:
-    return _("You have reached the limit of {n} daily AI coach requests. It resets tomorrow; meanwhile the plan and the automatic adjustments keep working.", n=ai_usage(s)["limit"])
+    return _("service.haveReachedLimitDaily", n=ai_usage(s)["limit"])
 
 
 # ---------------------------------------------------------------- settings
@@ -1665,36 +1664,36 @@ def today_message(s: Session) -> tuple[str, str] | None:
     run = next((w for w in ws if w.get("sport") == "running"), None)
     other = [w["title"] for w in ws if w is not run]
     if run:
-        title = _("Today: {title}", title=run["title"])
+        title = _("service.today", title=run["title"])
         bits = [units_distance(run["distance_km"] * 1000, get_settings(s)["unit_system"]) if run.get("distance_km") else None]
         if run["status"] == "modified":
-            bits.append(_("adjusted to how you are today"))
+            bits.append(_("service.adjustedHowToday"))
         if other:
             bits.append(" + ".join(other))
         body = " · ".join(b for b in bits if b) or run.get("description", "")[:120]
     else:
-        title, body = _("Today: {title}", title=other[0]), _("Strength session. Open it to see the exercises.")
+        title, body = _("service.today", title=other[0]), _("service.strengthSessionOpenSee")
     return title, body
 
 
 def morning_notifications(s: Session, log: dict, connected: bool) -> None:
     sync = next((x for x in log["steps"] if x["step"] == "sync"), None)
     if sync and not sync["ok"] and any(k in (sync.get("error") or "").lower() for k in ("auth", "401", "login", "token", "not connected", "no conectado")):
-        notify(s, None, _("Garmin disconnected"), _("Reconnect Garmin in Settings to sync and send workouts to the watch."), i18n.route("settings"), "garmin")
+        notify(s, None, _("service.garminDisconnected"), _("service.reconnectGarminSettingsSync"), i18n.route("settings"), "garmin")
     msg = today_message(s)
     if msg:
         notify(s, "morning", msg[0], msg[1], i18n.route("today"), "today")
     lost = next((x for x in log["steps"] if x["step"] == "missed" and x["ok"]), None)
     pend = (lost or {}).get("result", {}).get("pending") or []
     if pend:
-        notify(s, "morning", _("Shall we make up the session?"), _("I didn't see “{title}”. There's a slot to reschedule it this week: check Today.", title=pend[0]), i18n.route("today"), "replan")
+        notify(s, "morning", _("service.shallWeMakeUp"), _("service.iDidnTSee", title=pend[0]), i18n.route("today"), "replan")
     if dt.date.today().weekday() == 0:
         rev = meta_get(s, "weekly_reviews").get((_monday(dt.date.today()) - dt.timedelta(days=7)).isoformat())
         if rev:
-            notify(s, "weekly", _("Your weekly summary"), rev["comment"][:200], i18n.route("today"), "weekly")
+            notify(s, "weekly", _("service.weeklySummary"), rev["comment"][:200], i18n.route("today"), "weekly")
 
 
-VERDICT_TEXT = {"on_target": N_("on target ✅"), "too_easy": N_("easier than planned"), "too_hard": N_("harder than planned")}
+VERDICT_TEXT = {"on_target": N_("service.target"), "too_easy": N_("service.easierThanPlanned"), "too_hard": N_("service.harderThanPlanned")}
 
 
 def intraday_sync(s: Session) -> dict:
@@ -1715,13 +1714,14 @@ def intraday_sync(s: Session) -> dict:
         except Exception:  # noqa: BLE001
             res = None
         km = (act.data.get("distance_m") or 0) / 1000
-        title = f"{act.data.get('name') or _('Run')} · {units_distance(km * 1000, get_settings(s)['unit_system'])}"
+        title = f"{act.data.get('name') or _("service.run")} · {units_distance(km * 1000, get_settings(s)['unit_system'])}"
         if res and res.get("planned_title"):
-            body = f"{res['planned_title']}: {_(VERDICT_TEXT.get(res.get('verdict'), 'analysed'))}."
+            verdict_id = VERDICT_TEXT.get(res.get("verdict"), N_("notification.activityAnalyzed"))
+            body = f"{res['planned_title']}: {_(verdict_id)}."
             if res.get("notes"):
                 body += " " + res["notes"][0]
         else:
-            body = _("Synced. Check the map and your splits.")
+            body = _("service.syncedCheckMapSplits")
         notify(s, "analysis", title, body, i18n.route("progress"), f"act-{act.id}")
     return {"new": len(new), "workout_cleanup": cleanup}
 
@@ -1799,7 +1799,7 @@ def _race_course(r: Race) -> dict:
     if b and (not r.distance_m or abs(r.distance_m - b["distance_m"]) < 1500):
         return {**b, "builtin": True}
     dist = r.distance_m or 10000
-    return {"name": _("Flat course (upload the GPX for the real profile)"), "profile": RP.flat_profile(dist), "flat": True, "builtin": False}
+    return {"name": _("service.flatCourseUploadGpx"), "profile": RP.flat_profile(dist), "flat": True, "builtin": False}
 
 
 def race_weather(lat: float, lon: float, date: str, hour: int) -> dict | None:
@@ -1829,7 +1829,7 @@ def race_strategy(s: Session, race_id: int, mode: str | None = None, target_s: f
                   start_time: str | None = None) -> dict:
     r = s.get(Race, race_id)
     if not r:
-        raise ValueError(_("race does not exist"))
+        raise ValueError(_("service.raceDoesNotExist"))
     saved = r.strategy or {}
     mode = mode or saved.get("mode") or "realistic"
     course = _race_course(r)
@@ -1857,7 +1857,7 @@ def race_strategy(s: Session, race_id: int, mode: str | None = None, target_s: f
     elif r.goal_time_s:
         mode, base = "goal", r.goal_time_s
     else:
-        raise ValueError(_("I need your VDOT (Settings › Profile) or a goal time to compute the strategy"))
+        raise ValueError(_("service.iNeedVdotSettings"))
     target = base * (1 + heat_pct / 100)
     units = get_settings(s)["unit_system"]
     plan = RP.pace_plan(profile, target, course.get("notes"), segment_m=MILE_M if units == "imperial" else 1000)
@@ -1881,7 +1881,7 @@ def race_strategy(s: Session, race_id: int, mode: str | None = None, target_s: f
 def save_race_strategy(s: Session, race_id: int, mode: str | None, target_s: float | None, start_time: str | None) -> dict:
     r = s.get(Race, race_id)
     if not r:
-        raise ValueError(_("race does not exist"))
+        raise ValueError(_("service.raceDoesNotExist"))
     cur = dict(r.strategy or {})
     if mode:
         cur["mode"] = mode
@@ -1898,7 +1898,7 @@ def save_race_strategy(s: Session, race_id: int, mode: str | None, target_s: flo
 def set_race_course(s: Session, race_id: int, filename: str, content: bytes) -> dict:
     r = s.get(Race, race_id)
     if not r:
-        raise ValueError(_("race does not exist"))
+        raise ValueError(_("service.raceDoesNotExist"))
     pts = RP.fill_elevation(RP.parse_track(filename, content))
     profile = RP.profile_from_track(pts)
     builtin = RP.builtin_for(r.name)
@@ -1928,13 +1928,14 @@ def push_race_strategy(s: Session, race_id: int) -> dict:
     existing = next((pw for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date == r.date)).all()
                      if pw.data.get("race_id") == r.id or pw.data.get("type") == "race"), None)
     units = get_settings(s)["unit_system"]
-    desc = _("{name} strategy: goal {goal} ({pace} average, {gain} elevation gain). Pace per section adjusted for elevation: run the climbs by effort.",
+    description_id = N_("race.strategy.workoutDescription")
+    desc = _(description_id,
              name=r.name, goal=fmt_time(st["target_s"]), pace=pace(st["avg_pace_s"], units), gain=elevation(st["course"]["gain_m"], units))
     w = save_custom_workout(s, r.date, f"🏁 {r.name}"[:50], "race", RP.watch_steps(st["segments"], unit_system=get_settings(s)["unit_system"]), desc, "high",
                             existing.id if existing else None)
     pw = s.get(PlannedWorkout, w["id"])
     pw.data = {**pw.data, "race_id": r.id, "description_measurements": {
-        "template": "{name} strategy: goal {goal} ({pace} average, {gain} elevation gain). Pace per section adjusted for elevation: run the climbs by effort.",
+        "message_id": description_id,
         "values": {"name": r.name, "goal": fmt_time(st["target_s"])},
         "paces": {"pace": st["avg_pace_s"]}, "elevations": {"gain": st["course"]["gain_m"]}}}
     s.add(pw)
@@ -2013,7 +2014,7 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict
 
     act = s.get(Activity, activity_id)
     if not act:
-        raise ValueError(_("activity does not exist"))
+        raise ValueError(_("service.activityDoesNotExist"))
     row = s.get(ActivityStream, activity_id)
     if (row is None or refresh) and act.external_id.startswith("garmin:"):
         streams = garmin.fetch_streams(act.external_id)
@@ -2107,16 +2108,16 @@ def weekly_facts(s: Session, week_start: dt.date) -> dict:
 def _fallback_comment(f: dict, units: str = "metric") -> str:
     parts = []
     if f["cumplimiento_pct"] is not None:
-        parts.append(_("You completed {done} of {total} sessions ({pct}%) and ran {distance} of {planned} planned.",
-                       done=f["hechas"], total=f["sesiones_plan"], pct=f["cumplimiento_pct"], distance=units_distance(f["km"] * 1000, units), planned=units_distance(f["km_plan"] * 1000, units)))
+        parts.append(_("service.completedSessionsRanPlanned",
+                       done=f["hechas"], n=f["sesiones_plan"], pct=f["cumplimiento_pct"], distance=units_distance(f["km"] * 1000, units), planned=units_distance(f["km_plan"] * 1000, units)))
     else:
-        parts.append(_("You ran {distance} in {n} runs.", distance=units_distance(f["km"] * 1000, units), n=f["carreras"]))
+        parts.append(_("service.ranRuns", distance=units_distance(f["km"] * 1000, units), n=f["carreras"]))
     c = f["carga"]
     if c.get("acwr"):
-        parts.append(_("You trained a lot more than usual this week: prioritise sleep and don't add extras.") if c["acwr"] > 1.3
-                     else _("Stable load.") if c["acwr"] >= 0.8 else _("Easy week: a good time to absorb the training."))
+        parts.append(_("service.trainedLotMoreThan") if c["acwr"] > 1.3
+                     else _("service.stableLoad") if c["acwr"] >= 0.8 else _("service.easyWeekGoodTime"))
     if f["proxima_semana"]["clave"]:
-        parts.append(_("Next week, what matters: ") + ", ".join(f["proxima_semana"]["clave"]) + ".")
+        parts.append(_("service.nextWeekWhatMatters") + ", ".join(f["proxima_semana"]["clave"]) + ".")
     return " ".join(parts)
 
 

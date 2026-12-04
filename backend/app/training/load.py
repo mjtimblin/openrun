@@ -102,25 +102,25 @@ def readiness(wellness: list[dict], today: dt.date | None = None, load_today: di
         out.swc_low, out.swc_high = round(math.exp(lo), 1), round(math.exp(hi), 1)
         if r7 < lo:
             status = "amber"
-            reasons.append(_("7-day HRV average below your normal range: possible accumulated fatigue."))
+            reasons.append(_("training.load.sevenDayHrvAverage"))
             if recent[-1] < mu - 1.0 * sd:
                 status = "red"
-                reasons.append(_("Today's HRV is very low (< -1 SD)."))
+                reasons.append(_("training.load.todaySHrvVery"))
         else:
             status = "green"
-            reasons.append(_("HRV within/above your normal range."))
+            reasons.append(_("training.load.hrvWithinAboveNormal"))
     else:
-        reasons.append(_("Not enough HRV data (min. 14 days of baseline) to assess readiness."))
+        reasons.append(_("training.load.notEnoughHrvData"))
 
     rhr = [(w["date"], w["rest_hr"]) for w in rows if w.get("rest_hr")]
     base_rhr = [v for d, v in rhr if d >= cutoff60]
     if len(base_rhr) >= 14 and rhr[-1][0] >= cutoff7:
         if rhr[-1][1] >= statistics.mean(base_rhr) + 5:
-            reasons.append(_("Resting HR +5 bpm above your average: watch for fatigue/illness."))
+            reasons.append(_("training.load.restingHrFiveBpm"))
             status = "amber" if status in ("green", "unknown") else status
     sleep = [w for w in rows if w.get("sleep_score") and w["date"] >= cutoff7]
     if sleep and sleep[-1]["sleep_score"] < 50:
-        reasons.append(_("Poor sleep last night."))
+        reasons.append(_("training.load.poorSleepLastNight"))
         status = "amber" if status in ("green", "unknown") else status
     out.status = status
     _score(out, rows, today, load_today, base, recent)
@@ -138,37 +138,37 @@ def _score(out: Readiness, rows: list[dict], today: dt.date, load_today: dict | 
     if len(base) >= 14 and recent:
         mu, sd = statistics.mean(base), max(statistics.pstdev(base), 0.03)
         z = 0.5 * (statistics.mean(recent) - mu) / sd + 0.5 * (recent[-1] - mu) / sd
-        where = _("below your normal") if z < -0.5 else _("above your normal") if z > 0.5 else _("normal")
+        where = _("training.load.belowNormal") if z < -0.5 else _("training.load.aboveNormal") if z > 0.5 else _("training.load.normal")
         comps.append({"key": "hrv", "label": "HRV", "score": _clip(70 + 20 * z), "value": f"{math.exp(recent[-1]):.0f} ms · {where}"})
     elif last("hrv_status") in GARMIN_HRV:
         comps.append({"key": "hrv", "label": "HRV", "score": GARMIN_HRV[last("hrv_status")], "value": str(last("hrv_status")).lower()})
     if last("sleep_score") is not None:
-        comps.append({"key": "sleep", "label": _("Sleep"), "score": _clip(last("sleep_score")), "value": f"{last('sleep_score'):.0f}/100"})
+        comps.append({"key": "sleep", "label": _("training.load.sleep"), "score": _clip(last("sleep_score")), "value": f"{last('sleep_score'):.0f}/100"})
     elif last("sleep_hours"):
         h = last("sleep_hours")
-        comps.append({"key": "sleep", "label": _("Sleep"), "score": _clip(25 * (h - 4)), "value": f"{h:.1f} h"})
+        comps.append({"key": "sleep", "label": _("training.load.sleep"), "score": _clip(25 * (h - 4)), "value": f"{h:.1f} h"})
     rhr_base = [w["rest_hr"] for w in rows if w.get("rest_hr") and w["date"] >= (today - dt.timedelta(days=60)).isoformat()]
     if last("rest_hr") and len(rhr_base) >= 7:
         delta = last("rest_hr") - statistics.mean(rhr_base)
-        comps.append({"key": "rhr", "label": _("Resting HR"), "score": _clip(75 - 8 * delta), "value": f"{last('rest_hr'):.0f} " + _("bpm") + (" · " + _("{n} above your usual", n=round(delta)) if round(delta) > 0
-                                                                     else " · " + _("{n} below your usual", n=-round(delta)) if round(delta) < 0 else " · " + _("normal"))})
+        comps.append({"key": "rhr", "label": _("training.load.restingHr"), "score": _clip(75 - 8 * delta), "value": f"{last('rest_hr'):.0f} " + _("training.load.bpm") + (" · " + _("training.load.aboveUsual", n=round(delta)) if round(delta) > 0
+                                                                     else " · " + _("training.load.belowUsual", n=-round(delta)) if round(delta) < 0 else " · " + _("training.load.normal"))})
     if load_today and load_today.get("tsb") is not None:
         tsb, acwr = load_today["tsb"], load_today.get("acwr")
         sc = 80 if tsb >= -5 else 75 + 2 * (tsb + 5)
         if acwr and acwr > 1.5:
             sc -= 15
         # plain words instead of TSB/ACWR: how hard the last days were compared with what you're used to
-        word = (_("rising fast") if acwr and acwr > 1.5 else _("fresh") if tsb >= -5 else _("normal") if tsb >= -20 else _("heavy"))
-        comps.append({"key": "load", "label": _("Recent training"), "score": _clip(sc), "value": word})
+        word = (_("training.load.risingFast") if acwr and acwr > 1.5 else _("training.load.fresh") if tsb >= -5 else _("training.load.normal") if tsb >= -20 else _("training.load.heavy"))
+        comps.append({"key": "load", "label": _("training.load.recentTraining"), "score": _clip(sc), "value": word})
     feel = [w for w in rows if w["date"] == d0 and (w.get("feel") or w.get("legs"))]
     if feel:
         f = feel[-1]
         scale = {1: 15, 2: 35, 3: 60, 4: 80, 5: 95}
         vals = [scale[int(f[k])] for k in ("feel", "legs") if f.get(k) and int(f[k]) in scale]
         if vals:
-            comps.append({"key": "feel", "label": _("Feel"), "score": _clip(sum(vals) / len(vals)), "value": _("today's check-in")})
+            comps.append({"key": "feel", "label": _("training.load.feel"), "score": _clip(sum(vals) / len(vals)), "value": _("training.load.todaySCheck")})
         if f.get("sick"):
-            out.reasons.append(_("You marked that you're ill: rest or very easy today (neck check rule)."))
+            out.reasons.append(_("training.load.markedReIllRest"))
             out.status = "red"
     out.components = comps
     if not comps or (len(comps) == 1 and comps[0]["key"] == "load"):
@@ -179,7 +179,7 @@ def _score(out: Readiness, rows: list[dict], today: dt.date, load_today: dict | 
     if RANK[st] > RANK[out.status] or out.status == "unknown":
         if out.status != "unknown" and st != out.status:
             weak = min(comps, key=lambda c: c["score"])
-            out.reasons.append(_("Overall score {score}/100: the lowest part is {what} ({value}).", score=out.score, what=weak["label"].lower(), value=weak["value"]))
+            out.reasons.append(_("training.load.overallScore100Lowest", score=out.score, what=weak["label"].lower(), value=weak["value"]))
         out.status = st
 
 

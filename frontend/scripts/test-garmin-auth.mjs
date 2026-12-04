@@ -7,6 +7,9 @@ import vm from 'node:vm'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
+import { loadI18n } from './load-i18n.mjs'
+
+const { t } = loadI18n()
 
 const source = await readFile(new URL('../src/pages/SettingsPage.tsx', import.meta.url), 'utf8')
 const file = ts.createSourceFile('SettingsPage.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -23,7 +26,7 @@ function harness(api, component = 'GarminCard', props = {}) {
   const effects = []
   let index = 0
   const context = vm.createContext({
-    React, api, t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (key, name) => vars[name] ?? key), exports: {},
+    React, api, t, exports: {},
     useState(initial) {
       const slot = index++
       if (!(slot in states)) states[slot] = initial

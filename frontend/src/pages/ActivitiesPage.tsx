@@ -29,19 +29,19 @@ function UploadActivity({ onDone }: { onDone: (notice: UploadNotice | null) => v
         const j = await api.get<{ state: string; stats: { imported?: number; duplicates?: number } }>(`/api/import/history/${job}`)
         if (j.state === 'error') throw new Error()
         if (j.state === 'done') {
-          const text = j.stats.imported ? (j.stats.imported > 1 ? t('{n} activities uploaded.', { n: j.stats.imported }) : t('1 activity uploaded.')) : j.stats.duplicates ? t('That activity was already there.') : t('No runs found in the file.')
+          const text = j.stats.imported ? (j.stats.imported > 1 ? t('activities.activitiesUploaded', { n: j.stats.imported }) : t('activities.oneActivityUploaded')) : j.stats.duplicates ? t('activities.activityWasAlreadyThere') : t('activities.noRunsFoundFile')
           onDone({ text, tone: j.stats.imported ? 'ok' : 'info' })
           return
         }
       }
-      onDone({ text: t('The upload is still processing. Check your activities again in a few minutes.'), tone: 'info' })
+      onDone({ text: t('activities.uploadPending'), tone: 'info' })
     } catch {
-      onDone({ text: t('Could not upload the activity. Check the file format and try uploading it again.'), tone: 'bad' })
+      onDone({ text: t('activities.uploadFailed'), tone: 'bad' })
     } finally { setBusy(false) }
   }
   return (
-    <label className={`btn file-btn${busy ? ' disabled' : ''}`} title={t('.fit, .gpx or .tcx files from any watch or app')}>
-      <Icon name="upload" size={16} />{busy ? t('Uploading…') : t('Upload activity')}
+    <label className={`btn file-btn${busy ? ' disabled' : ''}`} title={t('activities.fitGpxTcxFiles')}>
+      <Icon name="upload" size={16} />{busy ? t('common.uploading') : t('activities.uploadActivity')}
       <input className="sr-only" type="file" multiple accept=".fit,.gpx,.tcx,.gz,.zip" disabled={busy} onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = '' }} />
     </label>
   )
@@ -54,8 +54,8 @@ export function ActFacts({ a }: { a: Act }) {
   if (a.distance_m) parts.push(<span key="d"><b>{fmtDistance(a.distance_m, 2)}</b></span>)
   parts.push(<span key="t">{fmtTime(a.duration_s)}</span>)
   if (run && a.pace_s_km) parts.push(<span key="p">{fmtPace(a.pace_s_km)} {paceUnit()}</span>)
-  if (run && a.elevation_gain) parts.push(<span key="e" title={t('Elevation gain')}>↑ {fmtElevation(a.elevation_gain)}</span>)
-  if (a.avg_hr) parts.push(<span key="h" title={t('Average heart rate')}><Icon name="heart" size={12} /> {Math.round(a.avg_hr)}</span>)
+  if (run && a.elevation_gain) parts.push(<span key="e" title={t('common.elevationGain')}>↑ {fmtElevation(a.elevation_gain)}</span>)
+  if (a.avg_hr) parts.push(<span key="h" title={t('activities.averageHeartRate')}><Icon name="heart" size={12} /> {Math.round(a.avg_hr)}</span>)
   return <div className="meta num act-facts">{parts}</div>
 }
 
@@ -74,8 +74,8 @@ export default function ActivitiesPage() {
     <div className="stack">
       <div className="toolbar spread">
         <div className="toolbar">
-          <Segmented label={t('Type')} value={f} onChange={setF} options={[['running', t('Running')], ['strength_training', t('Strength')], ['all', t('All')]]} />
-          <Segmented label={t('Period')} value={days} onChange={setDays} options={[['90', t('3 months')], ['365', t('12 months')]]} />
+          <Segmented label={t('common.type')} value={f} onChange={setF} options={[['running', t('activities.running')], ['strength_training', t('common.strength')], ['all', t('activities.all')]]} />
+          <Segmented label={t('common.period')} value={days} onChange={setDays} options={[['90', t('activities.threeMonths')], ['365', t('common.twelveMonths')]]} />
         </div>
         <UploadActivity onDone={(notice) => { setUpMsg(notice); if (notice?.tone === 'ok') reload() }} />
       </div>
@@ -84,14 +84,14 @@ export default function ActivitiesPage() {
         <>
           {list.length > 0 && (
             <div className="mini-stats">
-              <div><span className="micro">{t('Activities')}</span><b>{list.length}</b></div>
-              {runs.length > 0 && <div><span className="micro">{t('Distance')}</span><b>{fmtDistance(km * 1000, 1)}</b></div>}
-              <div><span className="micro">{t('Time')}</span><b>{Math.round(secs / 3600)} <small>h</small></b></div>
-              {climb > 0 && <div><span className="micro">{t('Elevation gain')}</span><b>{fmtElevation(climb)}</b></div>}
+              <div><span className="micro">{t('navigation.activities')}</span><b>{list.length}</b></div>
+              {runs.length > 0 && <div><span className="micro">{t('common.distance')}</span><b>{fmtDistance(km * 1000, 1)}</b></div>}
+              <div><span className="micro">{t('common.time')}</span><b>{Math.round(secs / 3600)} <small>h</small></b></div>
+              {climb > 0 && <div><span className="micro">{t('common.elevationGain')}</span><b>{fmtElevation(climb)}</b></div>}
             </div>
           )}
           <div className="card">
-            {list.length === 0 ? <Empty icon="activity" title={t('Nothing yet')}>{t('Connect Garmin in Settings or upload a .fit/.gpx file.')}</Empty> : (
+            {list.length === 0 ? <Empty icon="activity" title={t('activities.nothingYet')}>{t('activities.connectGarminSettingsUpload')}</Empty> : (
               <div className="list">
                 {list.map((a) => {
                   const url = garminActivityUrl(a.external_id)
@@ -109,7 +109,7 @@ export default function ActivitiesPage() {
                         <div className="small muted">{fmtDate(a.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</div>
                         <ActFacts a={a} />
                       </div>
-                      {url && <a className="btn btn-ghost btn-icon" href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={t('View on Garmin Connect')}><Icon name="external" size={18} /></a>}
+                      {url && <a className="btn btn-ghost btn-icon" href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={t('activities.viewGarminConnect')}><Icon name="external" size={18} /></a>}
                       {run && <Icon name="chevronRight" size={18} className="muted" />}
                     </div>
                   )

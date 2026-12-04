@@ -58,7 +58,7 @@ export function Icon({ name, size = 20, className, label }: { name: IconName; si
 
 export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string }) {
   const titleId = useId()
-  const heading = title ?? (labelledBy ? undefined : t('Dialog'))
+  const heading = title ?? (labelledBy ? undefined : t('common.dialog'))
   const labelId = labelledBy ?? titleId
   const ref = useRef<HTMLDivElement>(null)
   const opener = useRef(document.activeElement as HTMLElement | null)  // read on first render, before any autoFocus
@@ -93,7 +93,7 @@ export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactN
         <div className="sheet-handle" />
         <div className="sheet-header card-head">
           {heading !== undefined && <h2 id={labelId}>{heading}</h2>}
-          <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label={t('Close')}><Icon name="x" /></button>
+          <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label={t('common.close')}><Icon name="x" /></button>
         </div>
         <div className="sheet-body">{children}</div>
       </div>

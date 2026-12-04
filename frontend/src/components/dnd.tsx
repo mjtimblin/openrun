@@ -82,7 +82,7 @@ export function DragGhost({ drag }: { drag: DragState }) {
   return (
     <div className="drag-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden>
       <b>{drag.w.title}</b>
-      <span>{drag.over ? `→ ${new Date(drag.over + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' })}` : t('Drop on a day')}</span>
+      <span>{drag.over ? `→ ${new Date(drag.over + 'T12:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' })}` : t('plan.move.dropDay')}</span>
     </div>
   )
 }

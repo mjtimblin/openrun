@@ -8,20 +8,20 @@ type Msg = { role: 'user' | 'assistant' | 'tool'; text: string; tools?: string[]
 type Info = { provider: string; model: string; configured: boolean; demo?: boolean }
 
 const SUGGESTIONS = [
-  t('Review my last week and tell me how I am doing'),
-  t('What time could I run in a 10K right now?'),
-  t('Find races next month that fit my plan'),
-  t('My HRV is low, what should I do today?'),
+  t('coach.reviewMyLastWeek'),
+  t('coach.whatTimeCouldI'),
+  t('coach.findRacesNextMonth'),
+  t('coach.myHrvLowWhat'),
 ]
 const TOOL_LABEL: Record<string, string> = {
-  get_athlete_profile: t('Read your profile'), update_athlete_profile: t('Updated your profile'), get_plan_overview: t('Checked the plan'),
-  get_workouts: t('Looked up workouts'), get_recent_activities: t('Checked activities'), get_readiness: t('Checked your readiness'),
-  get_training_load: t('Analysed training load'), calculate_vdot: t('Calculated VDOT'), create_workout: t('Created/changed a workout'),
-  delete_workout: t('Deleted a workout'), move_workout: t('Moved a workout'), add_extra_run: t('Added a run'),
-  generate_plan: t('Generated a plan'), adapt_today_to_readiness: t('Adjusted today'), not_feeling_100: t('Reduced the load'),
-  push_to_garmin: t('Sent to Garmin'), get_personal_records: t('Looked up records'), get_race_predictions: t('Calculated predictions'),
-  list_races: t('Checked your races'), search_race_calendar: t('Searched the race calendar'), add_race: t('Added a race'), delete_race: t('Removed a race'),
-  get_missed_sessions: t('Checked missed sessions'), reschedule_missed: t('Rescheduled a session'), report_break: t('Planned your return'),
+  get_athlete_profile: t('coach.readProfile'), update_athlete_profile: t('coach.updatedProfile'), get_plan_overview: t('coach.checkedPlan'),
+  get_workouts: t('coach.lookedUpWorkouts'), get_recent_activities: t('coach.checkedActivities'), get_readiness: t('coach.checkedReadiness'),
+  get_training_load: t('coach.analysedTrainingLoad'), calculate_vdot: t('coach.calculatedVdot'), create_workout: t('coach.createdChangedWorkout'),
+  delete_workout: t('coach.deletedWorkout'), move_workout: t('coach.movedWorkout'), add_extra_run: t('coach.addedRun'),
+  generate_plan: t('coach.generatedPlan'), adapt_today_to_readiness: t('coach.adjustedToday'), not_feeling_100: t('coach.reducedLoad'),
+  push_to_garmin: t('coach.sentGarmin'), get_personal_records: t('coach.lookedUpRecords'), get_race_predictions: t('coach.calculatedPredictions'),
+  list_races: t('coach.checkedRaces'), search_race_calendar: t('coach.searchedRaceCalendar'), add_race: t('coach.addedRace'), delete_race: t('coach.removedRace'),
+  get_missed_sessions: t('coach.checkedMissedSessions'), reschedule_missed: t('coach.rescheduledSession'), report_break: t('coach.plannedReturn'),
 }
 const CHANGES = /workout|plan|garmin|feeling|adapt|calculate|race|extra/
 const PROVIDER_NAME: Record<string, string> = { anthropic: 'Claude (API)', gemini: 'Gemini', nvidia: 'NVIDIA', ollama: 'Ollama (local)', groq: 'Groq', openrouter: 'OpenRouter', openai: 'OpenAI' }
@@ -72,7 +72,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
     try {
       const r = await fetch('/api/chat/stream', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': getLang() }, body: JSON.stringify({ message: q }) })
       restoreDraft = [401, 403, 422].includes(r.status)
-      if (r.status === 401) { window.dispatchEvent(new Event('openrun:auth')); throw new Error(t('Session expired')) }
+      if (r.status === 401) { window.dispatchEvent(new Event('openrun:auth')); throw new Error(t('coach.sessionExpired')) }
       if (!r.ok || !r.body) throw new Error(`Error ${r.status}`)
       const reader = r.body.getReader()
       const dec = new TextDecoder()
@@ -121,8 +121,8 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
         setText((draft) => draft || q)
       } else render()
       setFailure(quotaMessage || (rejected
-        ? t('The coach could not finish its reply. Check your connection and your AI provider in Settings before trying again.')
-        : t('The coach could not finish its reply. Check your connection and your AI provider in Settings before sending a follow-up.')))
+        ? t('coach.replyInterruptedRetry')
+        : t('coach.replyInterruptedFollowUp')))
     } finally {
       setBusy(false)
       setStatus(null)
@@ -137,18 +137,18 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
             <Icon name="sparkles" size={14} />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}
           </span>
         )}
-        {msgs.length > 0 && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => api.del('/api/chat').then(() => { setMsgs([]); setFailure(null) })}><Icon name="plus" size={16} />{t('New conversation')}</button>}
+        {msgs.length > 0 && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => api.del('/api/chat').then(() => { setMsgs([]); setFailure(null) })}><Icon name="plus" size={16} />{t('coach.newConversation')}</button>}
       </div>
-      {info.data?.demo && <Banner tone="info">{t('The AI coach is off in the demo. In your own install it reads your data and changes your plan; it can run on a free provider, locally with Ollama, or from Claude Desktop via MCP.')}</Banner>}
+      {info.data?.demo && <Banner tone="info">{t('coach.aiCoachOffDemo')}</Banner>}
       {info.data && !info.data.configured && !info.data.demo && (
         <Banner>
-          {t('The coach has no AI provider configured. Options with no extra subscription are in')} <a href={tabHash('settings')}>{t('Settings › AI coach')}</a> {t('(free Gemini or NVIDIA, local Ollama, or your Claude via MCP).')}
+          {t('coach.coachHasNoAi')} <a href={tabHash('settings')}>{t('coach.settingsAiCoach')}</a> {t('coach.freeGeminiNvidiaLocal')}
         </Banner>
       )}
       <div className="msgs" ref={messages} aria-live="polite">
         {msgs.length === 0 && !info.data?.demo && (
           <div className="card">
-            <p className="text-2">{t('Ask anything. The coach reads your plan, activities, HRV, load, records and races, and creates workouts with paces computed from your VDOT (never made up).')}</p>
+            <p className="text-2">{t('coach.askAnythingCoachReads')}</p>
             <div className="row">{SUGGESTIONS.map((s) => <button key={s} className="btn btn-sm btn-wrap" onClick={() => send(s)}>{s}</button>)}</div>
           </div>
         )}
@@ -159,14 +159,14 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
         ) : (
           <div key={i} className={`msg ${m.role}`}>{m.role === 'assistant' ? <Markdown text={m.text} /> : m.text}</div>
         ))}
-        {busy && <div className="toolcard"><span className="chip"><Icon name="refresh" size={13} className="spin" />{status ? `${status}…` : t('Thinking…')}</span></div>}
-        {failure && <Banner tone="bad">{failure} <a href={tabHash('settings')}>{t('Settings › AI coach')}</a></Banner>}
+        {busy && <div className="toolcard"><span className="chip"><Icon name="refresh" size={13} className="spin" />{status ? `${status}…` : t('coach.thinking')}</span></div>}
+        {failure && <Banner tone="bad">{failure} <a href={tabHash('settings')}>{t('coach.settingsAiCoach')}</a></Banner>}
       </div>
       {!info.data?.demo && <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
-        <label className="sr-only" htmlFor="coach-input">{t('Message to the coach')}</label>
-        <textarea id="coach-input" ref={ta} rows={1} value={text} placeholder={t('Write to the coach…')} onChange={(e) => setText(e.target.value)}
+        <label className="sr-only" htmlFor="coach-input">{t('coach.messageCoach')}</label>
+        <textarea id="coach-input" ref={ta} rows={1} value={text} placeholder={t('coach.writeCoach')} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} />
-        <button className="btn btn-primary btn-icon" disabled={busy || !text.trim()} aria-label={t('Send')}><Icon name="send" /></button>
+        <button className="btn btn-primary btn-icon" disabled={busy || !text.trim()} aria-label={t('common.send')}><Icon name="send" /></button>
       </form>}
     </div>
   )

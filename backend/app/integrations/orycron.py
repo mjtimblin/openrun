@@ -97,5 +97,5 @@ def upcoming(include_non_running: bool = False) -> list[dict]:
 def event(eid: str) -> dict:
     eid = eid.split(":")[-1]
     if not eid.isdigit():
-        raise ValueError(_("invalid race id"))
+        raise ValueError(_("orycron.invalidRaceId"))
     return {"external_id": f"orycron:{eid}", "url": f"{BASE}/competiciones/{eid}", **parse_event(_get(f"/competiciones/{eid}"))}

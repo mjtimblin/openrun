@@ -7,6 +7,7 @@ import vm from 'node:vm'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
+import { loadI18n } from './load-i18n.mjs'
 
 const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
 const compile = (source) => ts.transpileModule(source, {
@@ -15,9 +16,29 @@ const compile = (source) => ts.transpileModule(source, {
 const ast = (path) => ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
 const declaration = (file, name) => file.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === name).getText(file)
 const noop = () => null
-const t = (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, key) => String(vars[key] ?? `{${key}}`))
+const { t } = loadI18n()
 const unitJs = ts.transpileModule(read('units.ts'), { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText
 const units = await import(`data:text/javascript;base64,${Buffer.from(unitJs).toString('base64')}`)
+
+test('shared message IDs render the correct plural form in English and Spanish', () => {
+  const { t: spanish } = loadI18n('es-ES')
+  const id = 'race.countdown.daysToGo'
+  assert.equal(t(id, { n: 1 }), '1 day to go')
+  assert.equal(t(id, { n: 2 }), '2 days to go')
+  assert.equal(spanish(id, { n: 1 }), 'Falta 1 día')
+  assert.equal(spanish(id, { n: 2 }), 'Faltan 2 días')
+  assert.equal(t('settings.changes', { n: 1 }), '1 change')
+  assert.equal(spanish('settings.changes', { n: 1 }), '1 cambio')
+  assert.equal(t('readiness.workoutsChangedRecoveryRuns', { n: 1 }), '1 workout changed to a recovery run.')
+})
+
+test('HRV readings translate the whole result and format its numbers for the selected language', () => {
+  const i18n = loadI18n('es-ES')
+  const context = vm.createContext({ exports: {}, require: () => i18n })
+  vm.runInContext(compile(read('readiness.ts')), context)
+  assert.equal(context.exports.formatHrvMeasurement({ rmssd: 35.6, ln_rmssd: 3.57, readiness: { status: 'green' } }),
+    'RMSSD 35,6 ms (lnRMSSD 3,57) · Estado de recuperación: Listo para entrenar')
+})
 
 function appHarness(api) {
   const states = [], effects = []

@@ -85,10 +85,10 @@ def break_protocol(days_off: int, reason: str = "other") -> dict:
         easy, pct = easy + 2, pct + 10
     notes = []
     if ill:
-        notes.append(_("If you had a fever or chest symptoms, wait 24-48 h without symptoms before running again."))
+        notes.append(_("training.replan.ifHadFeverChest"))
     if injury:
-        notes.append(_("No pain while running or the next day; if it comes back, stop and see a physio."))
+        notes.append(_("training.replan.noPainWhileRunning"))
     if days_off > 5:
-        notes.append(_("Paces adjusted to your current fitness (≈ −{pct}% VDOT after {n} days).", pct=round((1 - vdot_factor(days_off)) * 100), n=days_off))
+        notes.append(_("training.replan.pacesAdjustedCurrentFitness", pct=round((1 - vdot_factor(days_off)) * 100), n=days_off))
     return {"days_off": days_off, "easy_days": easy, "reduce_days": reduce, "reduce_pct": pct,
             "vdot_factor": vdot_factor(days_off), "rebuild": days_off > 28, "notes": notes}
