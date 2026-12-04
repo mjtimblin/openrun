@@ -82,7 +82,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
     <Sheet title={t('Add race')} onClose={onClose} labelledBy="addrace-title">
       {!sel && <Segmented label={t('Source')} value={mode} onChange={setMode} options={[['search', t('Search the calendar')], ['manual', t('Manual')]]} />}
       {mode === 'search' && !sel && (
-        <div style={{ marginTop: 14 }}>
+        <div className="stack" style={{ marginTop: 14 }}>
           <label className="field">{t('Search')}
             <input type="search" placeholder={t('Race name…')} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
@@ -102,19 +102,22 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
         </div>
       )}
       {showForm && (
-        <div style={{ marginTop: 14 }}>
+        <form className="stack" style={{ marginTop: 14 }} onSubmit={(e) => {
+          e.preventDefault()
+          if (!busy && form.name.trim() && form.date) return save()
+        }}>
           {sel && (
             <div className="row spread" style={{ marginBottom: 12 }}>
-              <button className="btn btn-ghost btn-sm" onClick={() => { setSel(null); setEv(null) }}>← {t('Back')}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSel(null); setEv(null) }}>← {t('Back')}</button>
               <a className="small" href={sel.url} target="_blank" rel="noreferrer">{t('View on Orycron')} <Icon name="external" size={13} /></a>
             </div>
           )}
           {sel && !ev && <Skeleton h={18} w="60%" />}
           {ev && <div className="small text-2" style={{ marginBottom: 12 }}>{[ev.location, ev.time, ev.route && `${t('Course')}: ${ev.route}`, ev.price].filter(Boolean).join(' · ')}</div>}
           <div className="form-grid">
-            <label className="field">{t('Name')}<input value={form.name} onChange={(e) => set('name', e.target.value)} /></label>
-            <label className="field">{t('Date')}<input type="date" value={form.date} min={iso(new Date())} onChange={(e) => set('date', e.target.value)} /></label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 'var(--s2)' }}>
+            <label className="field">{t('Name')}<input value={form.name} required onChange={(e) => set('name', e.target.value)} /></label>
+            <label className="field">{t('Date')}<input type="date" value={form.date} min={iso(new Date())} required onChange={(e) => set('date', e.target.value)} /></label>
+            <div className="field-action">
               <label className="field">{t('Distance')}
                 <input type="number" step="any" inputMode="decimal" value={shownDistance()} onChange={(e) => setDistance(e.target.value ? { value: e.target.value, unit } : null)} />
               </label>
@@ -132,23 +135,23 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
             <div className="row" style={{ marginTop: 10 }}>
               <span className="small muted">{t('Distances')}:</span>
               {ev.distances_km.map((k) => (
-                <button key={k} className={`btn btn-sm ${distance?.preset && +distance.value === k ? 'btn-primary' : ''}`} onClick={() => selectDistance(k)}>
+                <button type="button" key={k} className={`btn btn-sm ${distance?.preset && +distance.value === k ? 'btn-primary' : ''}`} onClick={() => selectDistance(k)}>
                   {fmtDistanceValue(distanceValue(distanceMeters(k, 'km'), unit))} {unit}
                 </button>
               ))}
             </div>
           )}
-          <div style={{ marginTop: 14 }}>
+          <div>
             <div className="field" style={{ marginBottom: 6 }}>{t('Priority')}</div>
             <Segmented label={t('Priority')} value={form.priority} onChange={(v) => set('priority', v)} options={[['A', t('A · Goal')], ['B', t('B · Tune-up')], ['C', t('C · Training')]]} />
-            <p className="small muted" style={{ marginTop: 6 }}>{prioHelp()[form.priority]}</p>
+            <p className="small muted" style={{ margin: '6px 0 0' }}>{prioHelp()[form.priority]}</p>
           </div>
           {err && <Banner tone="bad">{err}</Banner>}
-          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
-            <button className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button>
-            <button className="btn btn-primary" disabled={busy || !form.name || !form.date} onClick={save}><Icon name="flag" />{t('Add race')}</button>
+          <div className="form-actions">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>{t('Cancel')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy || !form.name.trim() || !form.date}><Icon name="flag" />{t('Add race')}</button>
           </div>
-        </div>
+        </form>
       )}
     </Sheet>
   )
@@ -197,10 +200,10 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
         </>
       )}
       {past && (
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="field grow" style={{ maxWidth: 200 }}>{t('Your time')}<input placeholder="h:mm:ss" value={result} disabled={busy} onChange={(e) => setResult(e.target.value)} /></label>
-          <button className="btn btn-primary" disabled={busy || !result} onClick={() => update({ result_time: result })}>{t('Save result')}</button>
-        </div>
+        <form className="field-action" onSubmit={(e) => { e.preventDefault(); if (!busy && result.trim()) update({ result_time: result }) }}>
+          <label className="field">{t('Your time')}<input placeholder="h:mm:ss" value={result} required disabled={busy} onChange={(e) => setResult(e.target.value)} /></label>
+          <button className="btn btn-primary" disabled={busy || !result.trim()}>{t('Save result')}</button>
+        </form>
       )}
       {r.url && <p className="small" style={{ marginTop: 12 }}><a href={r.url} target="_blank" rel="noreferrer">{t('Info and registration')} <Icon name="external" size={13} /></a></p>}
       {msg && <div style={{ marginTop: 12, whiteSpace: 'pre-wrap' }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
@@ -238,10 +241,10 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
   const past = (data ?? []).filter((r) => r.days_to_go < 0).reverse()
   const planWeek = (d: string) => plan?.weeks.find((w) => w.start <= d && d <= w.end)?.index
 
-  if (strategyId) return <RaceStrategy race={{ id: strategyId } as Race} onBack={() => { window.location.hash = tabSlug('races') }} />
+  if (strategyId) return <RaceStrategy key={strategyId} race={{ id: strategyId } as Race} onBack={() => { window.location.hash = tabSlug('races') }} />
   return (
     <div className="stack">
-      <div className="row spread">
+      <div className="toolbar spread">
         <p className="text-2" style={{ margin: 0, maxWidth: 560 }}>{t('Save upcoming races here, even for next season. Only races within your active plan’s dates adjust your workouts.')}</p>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="search" />{t('Find a race')}</button>
       </div>
@@ -252,44 +255,46 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
           {last.suggestion && <div style={{ marginTop: 6 }}>{last.suggestion}</div>}
         </Banner>
       )}
-      <div className="card">
-        <div className="card-head"><span className="micro">{t('Upcoming')}</span></div>
-        {loading && !data ? <Skeleton h={56} /> : upcoming.length === 0 ? (
-          <Empty icon="flag" title={t('No races yet')}>{t('Search the race calendar or add one by hand.')}</Empty>
-        ) : (
-          <div className="list">
-            {upcoming.map((r) => (
-              <button key={r.id} className="list-row" onClick={() => setOpen(r.id)}>
-                <DateBox d={r.date} />
-                <div className="grow">
-                  <div className="title">{r.name}</div>
-                  <div className="meta">
-                    {[fmtKm(r.distance_m), r.location, planWeek(r.date) ? t('plan week {n}', { n: planWeek(r.date) ?? '' }) : null].filter(Boolean).join(' · ')}
+      <div className={past.length > 0 ? 'pair-grid' : undefined}>
+        <div className="card">
+          <div className="card-head"><span className="micro">{t('Upcoming')}</span></div>
+          {loading && !data ? <Skeleton h={56} /> : upcoming.length === 0 ? (
+            <Empty icon="flag" title={t('No races yet')}>{t('Search the race calendar or add one by hand.')}</Empty>
+          ) : (
+            <div className="list">
+              {upcoming.map((r) => (
+                <button key={r.id} className="list-row" onClick={() => setOpen(r.id)}>
+                  <DateBox d={r.date} />
+                  <div className="grow">
+                    <div className="title">{r.name}</div>
+                    <div className="meta">
+                      {[fmtKm(r.distance_m), r.location, planWeek(r.date) ? t('plan week {n}', { n: planWeek(r.date) ?? '' }) : null].filter(Boolean).join(' · ')}
+                    </div>
                   </div>
-                </div>
-                <div className="right">
-                  <span className={`prio prio-${r.priority}`} aria-label={`${t('Priority')} ${r.priority}`}>{r.priority}</span>
-                  <div className="small muted num" style={{ marginTop: 4 }}>{r.days_to_go} d</div>
-                </div>
-              </button>
-            ))}
+                  <div className="right">
+                    <span className={`prio prio-${r.priority}`} aria-label={`${t('Priority')} ${r.priority}`}>{r.priority}</span>
+                    <div className="small muted num" style={{ marginTop: 4 }}>{r.days_to_go} d</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {past.length > 0 && (
+          <div className="card">
+            <div className="card-head"><span className="micro">{t('Past')}</span></div>
+            <div className="list">
+              {past.map((r) => (
+                <button key={r.id} className="list-row" onClick={() => setOpen(r.id)}>
+                  <DateBox d={r.date} />
+                  <div className="grow"><div className="title">{r.name}</div><div className="meta">{fmtKm(r.distance_m)}</div></div>
+                  <div className="right big-time">{fmtTime(r.result_time_s)}</div>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
-      {past.length > 0 && (
-        <div className="card">
-          <div className="card-head"><span className="micro">{t('Past')}</span></div>
-          <div className="list">
-            {past.map((r) => (
-              <button key={r.id} className="list-row" onClick={() => setOpen(r.id)}>
-                <DateBox d={r.date} />
-                <div className="grow"><div className="title">{r.name}</div><div className="meta">{fmtKm(r.distance_m)}</div></div>
-                <div className="right big-time">{fmtTime(r.result_time_s)}</div>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       {adding && <AddRaceSheet onClose={() => setAdding(false)} onAdded={(r) => { setAdding(false); setLast(r); changed() }} />}
       {open && <RaceDetail r={open} onClose={() => setOpen(null)} onChange={changed} onPlan={(r) => { setOpen(null); setPlanFor(r) }} onStrategy={(r) => { setOpen(null); setStrategyId(r.id); window.location.hash = raceStrategyHash(r.id); window.scrollTo(0, 0) }} />}
       {planFor && (

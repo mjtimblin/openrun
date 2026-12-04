@@ -299,7 +299,7 @@ test('the race form converts manual entries and calendar presets without changin
   }
   const unit = () => control((node) => node.type === 'select')
   const distance = () => control((node) => node.type === 'input' && node.props.type === 'number')
-  const save = () => control((node) => node.type === 'button' && node.props.children?.includes?.('Add race')).onClick()
+  const save = () => control((node) => node.type === 'form').onSubmit({ preventDefault: noop })
 
   units.setUnitSystem('imperial')
   await control((node) => node.type === 'button' && node.props.className === 'list-row').onClick()

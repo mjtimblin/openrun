@@ -40,9 +40,9 @@ function UploadActivity({ onDone }: { onDone: (notice: UploadNotice | null) => v
     } finally { setBusy(false) }
   }
   return (
-    <label className={`btn btn-sm${busy ? ' disabled' : ''}`} title={t('.fit, .gpx or .tcx files from any watch or app')}>
+    <label className={`btn file-btn${busy ? ' disabled' : ''}`} title={t('.fit, .gpx or .tcx files from any watch or app')}>
       <Icon name="upload" size={16} />{busy ? t('Uploading…') : t('Upload activity')}
-      <input type="file" multiple accept=".fit,.gpx,.tcx,.gz,.zip" hidden disabled={busy} onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = '' }} />
+      <input className="sr-only" type="file" multiple accept=".fit,.gpx,.tcx,.gz,.zip" disabled={busy} onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = '' }} />
     </label>
   )
 }
@@ -72,8 +72,8 @@ export default function ActivitiesPage() {
   const secs = list.reduce((s, a) => s + (a.duration_s || 0), 0)
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <div className="row">
+      <div className="toolbar spread">
+        <div className="toolbar">
           <Segmented label={t('Type')} value={f} onChange={setF} options={[['running', t('Running')], ['strength_training', t('Strength')], ['all', t('All')]]} />
           <Segmented label={t('Period')} value={days} onChange={setDays} options={[['90', t('3 months')], ['365', t('12 months')]]} />
         </div>

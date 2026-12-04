@@ -113,7 +113,7 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
 
   return (
     <form className="card" onSubmit={submit}>
-      <div className="card-head"><h2>{t('New plan')}</h2>{onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('Cancel')}</button>}</div>
+      <div className="card-head"><h2>{t('New plan')}</h2></div>
       <p className="muted small">{t('Periodisation base → build → peak → taper, ~80/20 intensity, VDOT paces (Daniels) and ≤10%/week progression with recovery weeks.')}</p>
       <div className="form-grid">
         <label className="field">{t('Goal')}
@@ -201,9 +201,10 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
           )}
         </div>
       </div>
-      <div className="row" style={{ marginTop: 14 }}>
+      {err && <p className="err" role="alert" style={{ marginTop: 16 }}>{err}</p>}
+      <div className="form-actions" style={{ marginTop: 16 }}>
+        {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('Cancel')}</button>}
         <button className="btn btn-primary" disabled={busy || !runDays.length}>{busy ? t('Generating…') : t('Generate plan')}</button>
-        {err && <span className="err" role="alert">{err}</span>}
       </div>
     </form>
   )

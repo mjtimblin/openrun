@@ -72,7 +72,7 @@ function GarminWorkoutRetention() {
         setMsg({ tone: 'bad', text: (error as Error).message })
       } finally { setBusy(false) }
     }}>
-      <div className="row" style={{ alignItems: 'flex-end' }}>
+      <div className="field-action">
         <label className="field">{t('Keep scheduled workouts for (days)')}
           <input type="number" min={1} step={1} required value={value} disabled={busy || saved === undefined}
             aria-describedby="garmin-workout-retention-help" onChange={(e) => { setDraft(e.target.value); setMsg(null) }} />
@@ -157,12 +157,14 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetent
             </div>
           </>
         ) : st?.needs_mfa ? (
-          <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/mfa', { code })) }}>
-            <p className="small text-2" style={{ width: '100%', margin: 0 }}>{t('Garmin has sent a code to your email (check spam). Type it here:')}</p>
-            <label className="field" style={{ maxWidth: 200 }}>{t('Verification code')}
-              <input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
-            </label>
-            <button className="btn btn-primary" disabled={busy}>{t('Verify')}</button>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/mfa', { code })) }}>
+            <p className="small text-2" style={{ margin: 0 }}>{t('Garmin has sent a code to your email (check spam). Type it here:')}</p>
+            <div className="field-action">
+              <label className="field">{t('Verification code')}
+                <input inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} />
+              </label>
+              <button className="btn btn-primary" disabled={busy || !code.trim()}>{t('Verify')}</button>
+            </div>
           </form>
         ) : (!recovery || reconnecting) && (
           <form onSubmit={(e) => { e.preventDefault(); go(() => api.post('/api/garmin/login', { email, password: pw })) }}>
@@ -998,18 +1000,21 @@ function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
   }
 
   return (
-    <div className="card" id="appearance">
+    <div className="card stack" id="appearance">
       <ConnHead icon={theme === 'dark' ? 'moon' : 'sun'} title={t('Appearance and language')} status={null} />
-      <div style={{ marginTop: 12 }}>
+      <div className="settings-options">
+        <div className="field">{t('Theme')}</div>
         <Segmented label={t('Theme')} value={theme} onChange={setTheme} options={[['system', t('System')], ['light', t('Light')], ['dark', t('Dark')]]} />
       </div>
-      <div style={{ marginTop: 12 }}>
+      <div className="settings-options">
+        <div className="field">{t('Units')}</div>
         <Segmented label={t('Units')} value={unitSystem()} options={[["metric", t('Metric')], ["imperial", t('Imperial')]]}
           onChange={(value: UnitSystem) => { api.put('/api/settings', { unit_system: value }).then(() => onUnits(value)).catch((e) => setUnitError(e.message)) }} />
         <p className="small muted">{t('Changing units updates presentation. Existing plans keep their prescribed distances; new plans use the selected units.')}</p>
         {unitError && <Banner tone="bad">{unitError}</Banner>}
       </div>
-      <div ref={language} style={{ marginTop: 12 }}>
+      <div ref={language} className="settings-options">
+        <div className="field">{t('Language')}</div>
         <Segmented label={t('Language')} value={getLang()} options={LANGS} disabled={languageBusy} onChange={changeLanguage} />
         {languageNotice === 'ok' && <Banner tone="ok">{t('Language updated.')}</Banner>}
         {languageNotice === 'bad' && <Banner tone="bad">{t('Could not change the language. Try again.')}</Banner>}
@@ -1032,7 +1037,7 @@ function SupportCard() {
 }
 
 function Section({ title }: { title: string }) {
-  return <h2 className="micro" style={{ margin: '12px 0 -4px', letterSpacing: '.06em' }}>{title}</h2>
+  return <h2 className="micro">{title}</h2>
 }
 
 export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; onUnits: (value: UnitSystem) => void; me: Me | null; onMe: (me: Me) => void }) {
@@ -1040,23 +1045,37 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
   return (
-    <div className="stack" style={{ maxWidth: 820 }}>
+    <div className="stack">
       {me && <AccountCard me={me} onMe={onMe} />}
-      <Section title={t('Your data')} />
-      <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} showRetention />
-      <HistoryImportCard />
-      <ImportCard />
-      {'bluetooth' in navigator && <HelioCard />}
-      <Section title={t('Training')} />
-      <ProfileCard />
-      <AutomationCard selfHost={selfHost} />
-      <CoachCard admin={admin} />
-      <Section title={t('App')} />
-      <MobileCard data={net.data ?? null} selfHost={selfHost} />
-      <NotificationsCard />
-      <ThemeCard onUnits={onUnits} />
-      <SupportCard />
-      {me?.is_admin && <><Section title={t('Administration')} /><UsersCard me={me} /></>}
+      <section className="settings-section">
+        <Section title={t('Your data')} />
+        <div className="pair-grid">
+          <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} showRetention />
+          <HistoryImportCard />
+          <ImportCard />
+          {'bluetooth' in navigator && <HelioCard />}
+        </div>
+      </section>
+      <section className="settings-section">
+        <Section title={t('Training')} />
+        <div className="stack">
+          <ProfileCard />
+          <div className="pair-grid">
+            <AutomationCard selfHost={selfHost} />
+            <CoachCard admin={admin} />
+          </div>
+        </div>
+      </section>
+      <section className="settings-section">
+        <Section title={t('App')} />
+        <div className="pair-grid">
+          <MobileCard data={net.data ?? null} selfHost={selfHost} />
+          <NotificationsCard />
+          <ThemeCard onUnits={onUnits} />
+          <SupportCard />
+        </div>
+      </section>
+      {me?.is_admin && <section className="settings-section"><Section title={t('Administration')} /><UsersCard me={me} /></section>}
       <p className="small muted">OpenRun · {t('only you can see your data')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
     </div>
   )

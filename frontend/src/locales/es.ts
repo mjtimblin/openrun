@@ -633,7 +633,6 @@ export const es: Record<string, string> = {
   'Processing course…': 'Procesando recorrido…',
   'Weather forecast available 16 days before': 'Previsión del tiempo disponible 16 días antes',
   'Goal time': 'Tiempo objetivo',
-  'Use': 'Usar',
   'How to run it': 'Cómo correrla',
   'Food and drink': 'Comida y bebida',
   'Even-effort pacing over the profile (energy cost by gradient, Minetti 2002), a cautious start and heat adjustment (Hadley\'s rule). GPS km markers can differ slightly from the official ones.': 'Ritmo a esfuerzo constante sobre el perfil (coste energético según la pendiente, Minetti 2002), salida prudente y ajuste por calor (regla de Hadley). Las marcas de km del GPS pueden desviarse un poco de las oficiales.',
