@@ -6,6 +6,8 @@ garminconnect==0.3.20
 httpx==0.28.1
 mcp==2.3.0
 openai==3.40.0
+# fastapi 0.162 telemetry uses the pre-1.46 get_logger() signature; 1.46 breaks TestClient
+opentelemetry-api==1.45.3
 python-multipart==0.0.32
 pywebpush==2.5.0
 sqlmodel==0.0.48
