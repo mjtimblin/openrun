@@ -74,6 +74,8 @@ run.example.com {
 
 The image already sets `OPENRUN_TRUST_LOCAL=0` (behind a proxy nothing counts as local) and `OPENRUN_TRUST_PROXY=1` (real client IP and HTTPS from the proxy headers). It runs as a non-root user (uid 1000) with a healthcheck on `/api/health`.
 
+The same proxy serves [direct MCP connections](mcp.md#direct-http-connection) at `/api/mcp`. Preserve the path, `Host`, `Authorization`, and MCP headers; do not cache MCP responses. Keep the backend port private and let the proxy control forwarded headers. Allow enough time for tools that call Garmin or other upstream services. If a mutating call loses its response, check whether it took effect before retrying.
+
 ### Changing the domain
 
 Add the new domain to the proxy, update `OPENRUN_PUBLIC_URL`, redeploy, and on each phone open the new address, sign in, add it to the Home Screen again and re-enable notifications (they are tied to the domain).

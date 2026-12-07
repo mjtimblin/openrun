@@ -3,11 +3,11 @@
 One Python process serves the API and the built web app. A background thread runs the daily routine. Data is in SQLite (or any SQLAlchemy database).
 
 ```
-browser / PWA ──HTTP──► FastAPI (backend/app/main.py) ──► services.py ──► training/ (pure rules)
-                              │                              │
-MCP client ──stdio──► mcp_server.py ──(local DB or HTTPS)────┘          integrations/ (Garmin, files, weather…)
-                                                                         ai/coach.py (LLM providers + tools)
-scheduler.py (thread): daily routine, intraday sync, backups ─► services.py
+browser / PWA ──HTTP──► FastAPI (backend/app/main.py) ──► services.py
+MCP client ──Streamable HTTP──► FastAPI /api/mcp ──► mcp_http.py ──► ai/coach.py
+MCP client ──stdio──► mcp_server.py ──► ai/coach.py (local DB) or FastAPI /api/tools/* (HTTPS)
+ai/coach.py ──► services.py ──► training/ (pure rules), integrations/ (Garmin, files, weather…)
+scheduler.py (thread): daily routine, intraday sync, backups ──► services.py
 ```
 
 ## Backend (`backend/app/`)
@@ -20,6 +20,7 @@ scheduler.py (thread): daily routine, intraday sync, backups ─► services.py
 | `integrations/` | `garmin.py` (python-garminconnect, one session per user), `history_import.py` (FIT/GPX/TCX/Strava), `zepp.py`, `orycron.py` (race calendar) |
 | `ai/coach.py` | System prompt, tool definitions and the tool loop for Anthropic and OpenAI-compatible providers; `run_tool()` is shared with the MCP server |
 | `mcp_server.py` | MCP stdio server: same tools, run against the local database or a remote server's `/api/tools/*` |
+| `mcp_http.py` | Stateless Streamable HTTP adapter for `/api/mcp`; FastAPI authenticates each request with a personal bearer token and tools run with a fresh session scoped to that account |
 | `db.py` | SQLModel tables and lightweight migrations (new nullable columns are added on start) |
 | `tenancy.py` | Per-user data isolation (below) |
 | `auth.py` | Passwords (scrypt), signed sessions, personal API tokens, rate limiting |

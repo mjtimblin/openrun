@@ -33,7 +33,7 @@ El contenedor corre sin root (uid 1000), con `TZ=Europe/Madrid` y healthcheck en
 | `OPENRUN_OPEN_SIGNUP` | No | `1` permite registrarse sin invitación. Por defecto `0`: solo con enlace de invitación |
 | `OPENRUN_VAPID_SUB` | No | Contacto para los servicios de notificaciones push (`mailto:…`). Las claves VAPID se generan solas en `/data/vapid.pem` |
 | `OPENRUN_API_TOKEN` | No | Token de todo el servidor que actúa como administrador (≥ 32 caracteres). Cada usuario puede crear su token personal para el MCP en *Ajustes › Coach* |
-| `OPENRUN_PUBLIC_URL` | Recomendada | `https://run.tudominio.com` (se muestra en *Ajustes* y en la config del MCP) |
+| `OPENRUN_PUBLIC_URL` | Recomendada | URL base absoluta, como `https://run.tudominio.com`, sin credenciales, consulta ni fragmento. Se valida al arrancar y se usa para la URL directa de MCP y el puente stdio. |
 | `ANTHROPIC_API_KEY` / `OPENRUN_PROVIDER` / `GEMINI_API_KEY` / `NVIDIA_API_KEY` / `OPENRUN_MODEL` | No | Coach IA dentro de la app (`OPENRUN_PROVIDER=nvidia` para el plan gratuito de NVIDIA) |
 | `OPENRUN_MODEL_FALLBACKS` / `OPENRUN_REASONING_EFFORT` | No | Modelos de respaldo (separados por comas) y nivel de razonamiento; con NVIDIA por defecto `openai/gpt-oss-20b` y `low` (primera palabra en ~5 s en vez de 15–70 s) |
 | `OPENRUN_AI_DAILY_LIMIT` | No | Peticiones diarias al coach IA por usuario (por defecto 40; los administradores sin límite). Se cambia por usuario en *Ajustes › Usuarios* |
@@ -133,9 +133,11 @@ SQLite en el volumen es suficiente para un solo atleta: cero mantenimiento, sin 
 
 **Solo una instancia**: si OpenRun sigue arrancando en el Mac, las dos harían la rutina y enviarían entrenos al reloj por duplicado. Desinstala el arranque automático del Mac tras migrar.
 
-## Coach en Claude Desktop (MCP) contra el servidor
+## Conectar un cliente MCP al servidor
 
-El MCP se ejecuta en tu ordenador y llama a la API del servidor con tu token personal (*Ajustes › Coach › Fuera de la app (MCP)* › *Generar token*; esa pantalla te da la configuración lista para copiar). Con Docker no hace falta instalar nada más:
+En *Ajustes › Coach › Fuera de la app (MCP)*, genera un token personal y copia la URL MCP. Los clientes compatibles con Streamable HTTP pueden conectarse directamente a `https://run.tudominio.com/api/mcp`, sin barra final, con la cabecera `Authorization: Bearer <token-personal>`. No necesitas ejecutar nada en tu ordenador.
+
+Si tu cliente usa stdio, puedes ejecutar un puente local que llama a la API del servidor con el mismo token. Por ejemplo, en Claude Desktop con Docker:
 
 ```json
 { "mcpServers": { "openrun": {
@@ -145,7 +147,7 @@ El MCP se ejecuta en tu ordenador y llama a la API del servidor con tu token per
   "env": { "OPENRUN_URL": "https://run.tudominio.com", "OPENRUN_API_TOKEN": "or_…" } } } }
 ```
 
-Otras opciones (desde un clon del repo, Gemini CLI, herramientas disponibles): [docs/mcp.md](../mcp.md).
+Configuración para Claude, Gemini CLI y Codex, opciones de stdio y herramientas disponibles: [guía de MCP](../mcp.md).
 
 ## Coolify
 

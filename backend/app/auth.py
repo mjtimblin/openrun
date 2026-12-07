@@ -226,8 +226,16 @@ def revoke_personal_token(uid: int) -> None:
 
 
 def token_user(token: str) -> int | None:
-    if API_TOKEN and hmac.compare_digest(token, API_TOKEN):
+    if _is_server_token(token):
         return 1  # server-wide token from the environment acts as the admin
+    return _personal_token_user(token)
+
+
+def _is_server_token(token: str) -> bool:
+    return bool(API_TOKEN) and hmac.compare_digest(token.encode(), API_TOKEN.encode())
+
+
+def _personal_token_user(token: str) -> int | None:
     if not token.startswith(TOKEN_PREFIX):
         return None
     from sqlmodel import select
@@ -236,6 +244,15 @@ def token_user(token: str) -> int | None:
     with _session() as s:
         u = s.exec(select(User).where(User.api_token_hash == token_hash(token))).first()
     return u.id if u else None
+
+
+def request_personal_token_user(request: Request) -> int | None:
+    """Authenticate only a personal bearer token, even if the server token starts with or_."""
+    headers = request.headers.getlist("authorization")
+    if len(headers) != 1 or not headers[0].lower().startswith("bearer "):
+        return None
+    token = headers[0][7:].strip()
+    return None if _is_server_token(token) else _personal_token_user(token)
 
 
 def request_user(request: Request) -> int | None:

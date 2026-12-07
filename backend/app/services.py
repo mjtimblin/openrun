@@ -52,9 +52,11 @@ def athlete_profile(s: Session) -> dict:
 
 
 def update_athlete(s: Session, **fields) -> dict:
+    if fields.keys() & {"id", "user_id"}:
+        raise ValueError("Athlete identity fields cannot be updated")
     a = get_athlete(s)
     for k, v in fields.items():
-        if v is not None and hasattr(a, k):
+        if v is not None and k in Athlete.model_fields:
             setattr(a, k, v)
     s.add(a)
     s.commit()

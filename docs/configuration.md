@@ -13,7 +13,7 @@ OpenRun is configured with environment variables. Copy [`.env.example`](../.env.
 | `OPENRUN_BACKUP_B2_BUCKET` | — | B2 bucket name. |
 | `OPENRUN_BACKUP_PASSPHRASE` | — | Passphrase that encrypts the off-site copies. Keep a copy elsewhere. |
 | `OPENRUN_BACKUP_B2_KEEP` | `30` | Off-site copies to keep. |
-| `OPENRUN_PUBLIC_URL` | – | Public address on a server (`https://run.example.com`). Shown in Settings and used for the MCP configuration. |
+| `OPENRUN_PUBLIC_URL` | – | Public base address (`https://run.example.com`). Use an absolute HTTP(S) URL with no credentials, query, or fragment. OpenRun validates it at startup. It is shown in Settings and used for the stdio bridge, direct `/api/mcp` URL, and MCP Host/Origin checks. |
 | `OPENRUN_API_TOKEN` | – | Server-wide bearer token (32+ characters) that acts as the admin. Optional: every user can create a personal token in *Settings › Coach*. |
 | `OPENRUN_TRUST_LOCAL` | `1` (`0` in the image) | Trust requests from the same machine without a password. Must be `0` behind a reverse proxy. |
 | `OPENRUN_TRUST_PROXY` | `0` (`1` in the image) | Read the client IP and scheme from `X-Forwarded-*` headers. Only behind a proxy you control. |

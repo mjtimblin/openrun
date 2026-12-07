@@ -12,12 +12,15 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
+from starlette.routing import Match, Route
+from starlette.types import Receive, Scope, Send
 
-from . import auth, demo, i18n, offsite, scheduler, tenancy
+from . import auth, demo, i18n, mcp_http, offsite, scheduler, tenancy
 from . import services as S
 from .ai import coach
 from .db import get_session, init_db
@@ -30,19 +33,38 @@ from .training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, train
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     auth.check_config()
+    security = mcp_http.transport_settings(os.getenv("OPENRUN_PUBLIC_URL", ""))
     init_db()
     auth.ensure_admin()
+    app.state.mcp_security = security
+    app.state.mcp_manager = mcp_http.create_manager(security)
     stop = threading.Event()
-    if os.getenv("OPENRUN_SCHEDULER", "1") == "1":
-        scheduler.start(stop)
-    yield
-    stop.set()
+    try:
+        async with app.state.mcp_manager.run():
+            if os.getenv("OPENRUN_SCHEDULER", "1") == "1":
+                scheduler.start(stop)
+            yield
+    finally:
+        stop.set()
 
 
 app = FastAPI(title="OpenRun", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+mcp_route = Route(mcp_http.PATH, mcp_http.Endpoint(), name="mcp", include_in_schema=False)
+app.router.routes.append(mcp_route)
+
+
+class WebCORSMiddleware(CORSMiddleware):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # Keep dev frontend preflight handling out of the exact MCP route.
+        if mcp_route.matches(scope)[0] is Match.FULL:
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
+
+
+app.add_middleware(WebCORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 DB = Depends(get_session)
 
@@ -55,25 +77,41 @@ SECURITY_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "str
 @app.middleware("http")
 async def access_control(request: Request, call_next):
     path = request.url.path
+    is_mcp = mcp_route.matches(request.scope)[0] is Match.FULL
     public = path in ("/api/health", "/api/manifest.webmanifest") or path.startswith("/api/auth")
-    uid = auth.request_user(request) if path.startswith("/api/") else None
-    ltok = i18n.set_request_lang(i18n.parse_accept_language(request.headers.get("accept-language")))
-    if path.startswith("/api/") and not public and uid is None:
-        resp = JSONResponse({"detail": _("auth.signInRequired")}, status_code=401, headers=SECURITY_HEADERS)
-        i18n.reset_request_lang(ltok)
-        return resp
-    if uid is not None and demo.blocked(request.method, path) and demo.is_demo(uid):
-        resp = JSONResponse({"detail": _("api.notAvailableDemo")}, status_code=403, headers=SECURITY_HEADERS)
-        i18n.reset_request_lang(ltok)
-        return resp
-    if uid is not None:
-        auth.touch(uid)
-    tok = tenancy.set_user(uid)
+    lang = i18n.parse_accept_language(request.headers.get("accept-language"))
+    ltok = i18n.set_request_lang(lang)
     try:
-        resp = await call_next(request)
+        if is_mcp:
+            uid = await run_in_threadpool(auth.request_personal_token_user, request)
+            origins = request.headers.getlist("origin")
+            invalid_origin = origins and (len(origins) != 1 or origins[0] not in request.app.state.mcp_security.allowed_origins)
+        else:
+            uid = auth.request_user(request) if path.startswith("/api/") else None
+            invalid_origin = False
+
+        if invalid_origin:
+            resp = PlainTextResponse("Invalid Origin header", status_code=403)
+        elif (is_mcp or (path.startswith("/api/") and not public)) and uid is None:
+            headers = {"WWW-Authenticate": "Bearer"} if is_mcp else None
+            resp = JSONResponse({"detail": _("auth.signInRequired")}, status_code=401, headers=headers)
+        elif uid is not None and (is_mcp or demo.blocked(request.method, path)) and demo.is_demo(uid):
+            resp = JSONResponse({"detail": _("api.notAvailableDemo")}, status_code=403)
+        else:
+            if uid is not None:
+                auth.touch(uid)
+            if is_mcp:
+                request.state.mcp_user_id = uid
+                request.state.mcp_lang = lang
+            tok = tenancy.set_user(uid)
+            try:
+                resp = await call_next(request)
+            finally:
+                tenancy.reset_user(tok)
     finally:
-        tenancy.reset_user(tok)
         i18n.reset_request_lang(ltok)
+    if is_mcp:
+        resp.headers["Cache-Control"] = "no-store"
     for k, v in SECURITY_HEADERS.items():
         resp.headers.setdefault(k, v)
     if auth.is_https(request):
@@ -1112,11 +1150,11 @@ def coach_info():
     import sys
     backend = Path(__file__).resolve().parents[1]
     public_url = os.getenv("OPENRUN_PUBLIC_URL", "")
-    # Ready-to-paste MCP config for Claude Desktop / Gemini CLI. On a server, the MCP process runs on
-    # the user's computer (the published Docker image or a local clone) and talks to this server
-    # with the user's personal API token.
+    # Keep the bridge's base URL separate from the exact direct MCP endpoint.
     mcp = ({"remote": True, "url": public_url, "image": os.getenv("OPENRUN_IMAGE", "ghcr.io/mandel2000/openrun:latest")} if public_url
            else {"remote": False, "command": sys.executable, "args": ["-m", "app.mcp_server"], "cwd": str(backend)})
+    if public_url:
+        mcp["http_url"] = public_url.rstrip("/") + mcp_http.PATH
     return {**coach.provider_info(), "mcp": mcp, "demo": demo.is_demo(tenancy.current_user_id())}
 
 

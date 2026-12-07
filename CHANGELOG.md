@@ -5,6 +5,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 ## [Unreleased]
 
 ### Added
+- Direct Streamable HTTP MCP at `/api/mcp` with personal bearer tokens. Settings shows the hosted endpoint URL; existing stdio connections still work.
 - `get_activity` for the AI coach and local/remote MCP: recorded laps, website-equivalent linked-workout comparisons, current configured-unit display strings, and safe pagination without GPS or streams.
 
 ### Changed

@@ -25,7 +25,7 @@
 
 </details>
 
-[Leer en español](README.es.md) · [Self-hosting](docs/self-hosting.md) · [MCP (Claude Desktop, Gemini CLI)](docs/mcp.md) · [The science](docs/science.md) · [Contributing](CONTRIBUTING.md)
+[Leer en español](README.es.md) · [Self-hosting](docs/self-hosting.md) · [MCP clients](docs/mcp.md) · [The science](docs/science.md) · [Contributing](CONTRIBUTING.md)
 
 > Available in English and Spanish (each user picks it in *Settings*). More languages are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md#translations).
 
@@ -101,7 +101,7 @@ Consumer subscriptions (Claude, ChatGPT, Gemini) do not include API access for t
 |---|---|
 | [Self-hosting](docs/self-hosting.md) | Local, Docker, server, phone, domain, notifications, monitoring, upgrades |
 | [Configuration](docs/configuration.md) | Every environment variable |
-| [MCP](docs/mcp.md) | Use the coach from Claude Desktop or Gemini CLI |
+| [MCP](docs/mcp.md) | Use the coach from Claude, Gemini CLI, Codex, or another compatible client over Streamable HTTP or stdio |
 | [Integrations](docs/integrations.md) | Garmin, files and Strava, heart-rate straps, weather, race calendar |
 | [Architecture](docs/architecture.md) | How the code is organised |
 | [The science](docs/science.md) | What the plans are based on |

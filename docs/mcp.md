@@ -1,14 +1,67 @@
-# Using the coach from Claude Desktop or Gemini CLI (MCP)
+# Using the coach from an MCP client
 
-OpenRun ships a [Model Context Protocol](https://modelcontextprotocol.io) server. Connect it to an MCP client and chat with your coach there, with your own subscription (Claude Free/Pro/Max) or for free (Gemini CLI with a Google account): no API key for OpenRun needed.
+OpenRun ships a [Model Context Protocol](https://modelcontextprotocol.io) server. Connect it to an MCP client and chat with your coach there, using the client's model and subscription.
 
 The MCP server exposes the same tools and evidence-based rules as the in-app coach. The client's model does the talking; OpenRun computes paces, plans and adjustments. What the coach changes (new workouts, moved sessions, race adjustments) appears in the app and is pushed to your watch.
 
-## Get your token (OpenRun on a server)
+## Get your token for direct HTTP or a hosted bridge
 
-In OpenRun: *Settings › Coach › Outside the app (MCP)* › **Generate token**. The token gives access to **your** data only, is shown once, and can be regenerated or revoked there. The same screen prints a ready-to-paste configuration with your server address and token.
+Direct HTTP requires a personal token on both a hosted instance and loopback. The stdio bridge to a hosted instance also needs a token; stdio connected to a local database does not.
 
-## Option A: Docker (nothing else to install)
+In OpenRun: *Settings › Coach › Outside the app (MCP)* › **Generate token**. The token is shown once and can be regenerated or revoked there. It grants access to your OpenRun account, including tools that can change training data or send workouts to Garmin. One token is shared across all clients you configure; replacing or revoking it takes effect on their next request. Keep it in private client configuration. Send it in the `Authorization` header and use HTTPS for hosted connections.
+
+## Direct HTTP connection
+
+For a hosted instance configured with `OPENRUN_PUBLIC_URL=https://run.example.com`, copy the Streamable HTTP URL shown in Settings: **`https://run.example.com/api/mcp`**. Use the exact URL without a trailing slash. There is no local process to launch. The same endpoint supports the 2025 and 2026 Streamable HTTP protocols, with stateless JSON responses and no standalone SSE stream. A personal bearer token is required on every request. Without a public URL, native clients can also use `http://127.0.0.1:8000/api/mcp` on the same machine with a personal token.
+
+### Gemini CLI
+
+Add this to `~/.gemini/settings.json`, then check discovery with `/mcp`:
+
+```json
+{
+  "mcpServers": {
+    "openrun": {
+      "httpUrl": "https://run.example.com/api/mcp",
+      "headers": { "Authorization": "Bearer <personal-token>" }
+    }
+  }
+}
+```
+
+Gemini CLI uses [`httpUrl`](https://geminicli.com/docs/tools/mcp-server/#configuration-properties) for Streamable HTTP (`url` selects the older SSE transport).
+
+### Claude Code
+
+Use the [HTTP transport](https://code.claude.com/docs/en/mcp#option-1-add-a-remote-http-server):
+
+```bash
+claude mcp add --transport http openrun https://run.example.com/api/mcp --header 'Authorization: Bearer <personal-token>'
+```
+
+Use private configuration or secret injection for the real token rather than putting it in shell history.
+
+### Claude Desktop and Claude web
+
+In **Customize → Connectors → Add custom connector**, enter the exact URL. Where **API key → Authorization: Bearer** is available, paste the raw personal token; Claude adds `Bearer` for you. See the [connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) for availability on your plan. Connections originate from Anthropic's cloud and require publicly reachable HTTPS on port 443, including for Claude Desktop. An organization-wide API key shares one OpenRun account; use individual connections for separate accounts. For localhost or a private LAN/VPN, Claude Desktop can use the stdio options below.
+
+### Codex
+
+In `config.toml`, configure the [Streamable HTTP server](https://developers.openai.com/codex/mcp#streamable-http-servers) and set `OPENRUN_MCP_TOKEN` in the environment where Codex runs:
+
+```toml
+[mcp_servers.openrun]
+url = "https://run.example.com/api/mcp"
+bearer_token_env_var = "OPENRUN_MCP_TOKEN"
+```
+
+The direct endpoint uses a pre-shared bearer token. Clients that require MCP OAuth discovery (such as authenticated ChatGPT web connectors) cannot use this setup.
+
+## Stdio options
+
+Use these configurations for a client that launches a local command, or for direct access to a local OpenRun database.
+
+### Option A: Docker (nothing else to install)
 
 ```json
 {
@@ -25,7 +78,7 @@ In OpenRun: *Settings › Coach › Outside the app (MCP)* › **Generate token*
 
 Docker Desktop (or Docker Engine) must be running when the client starts.
 
-## Option B: from a clone of this repository
+### Option B: from a clone of this repository
 
 ```bash
 git clone https://github.com/mandel2000/openrun.git
@@ -45,11 +98,11 @@ cd openrun/backend && python3 -m venv .venv && .venv/bin/pip install -r requirem
 }
 ```
 
-## Option C: OpenRun on the same computer
+### Option C: OpenRun on the same computer
 
 When OpenRun runs locally (`./run.sh`), leave out `OPENRUN_URL` and the token: the MCP server works directly on the local database (`~/.openrun/openrun.db`). *Settings › Coach* shows the exact paths. `OPENRUN_USER_ID` selects another user than the admin.
 
-## Where to paste it
+### Where to paste it
 
 - **Claude Desktop**: *Settings › Developer › Edit Config* (`claude_desktop_config.json`), then restart Claude Desktop. OpenRun appears in the tools menu of a new chat.
 - **Gemini CLI**: the same `mcpServers` block in `~/.gemini/settings.json`.
@@ -110,6 +163,7 @@ an unadvanceable continuation.
 
 ## Troubleshooting
 
-- **401 / "Error conectando con OpenRun"**: the token was regenerated or revoked, or `OPENRUN_URL` is wrong (no trailing path, `https://`).
+- **401**: check the personal bearer token. A session cookie, the server-wide token, and trusted localhost access are not valid at `/api/mcp`. If you use a stdio bridge, also check `OPENRUN_URL` is the base URL without `/api/mcp`.
+- **421**: check that the proxy preserves `Host` and that it matches `OPENRUN_PUBLIC_URL`. A request with an unapproved `Origin` receives **403**.
 - **Nothing appears in Claude Desktop**: check the JSON is valid and restart the app; Claude Desktop's MCP log shows the server's errors.
 - **Docker option is slow the first time**: the image is downloaded once (~500 MB).

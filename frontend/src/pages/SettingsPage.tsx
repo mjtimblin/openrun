@@ -14,7 +14,7 @@ import { formatHrvMeasurement } from '../readiness'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
 type CoachInfo = { provider: string; model: string; configured: boolean
-  mcp: { remote: false; command: string; args: string[]; cwd: string } | { remote: true; url: string; image: string } }
+  mcp: { remote: false; command: string; args: string[]; cwd: string } | { remote: true; url: string; image: string; http_url?: string } }
 
 // Personal API token for the MCP server: each user's Claude Desktop sees only their own data.
 function McpToken({ onToken }: { onToken: (t: string | null) => void }) {
@@ -475,6 +475,28 @@ function CoachCard({ admin }: { admin: boolean }) {
       : { command: `${t('settings.pathRepo')}/backend/.venv/bin/python`, args: ['-m', 'app.mcp_server'],
           env: { PYTHONPATH: `${t('settings.pathRepo')}/backend`, OPENRUN_URL: data.mcp.url, OPENRUN_API_TOKEN: tk } }
   const claudeCfg = JSON.stringify({ mcpServers: { openrun: server } }, null, 2)
+  const httpUrl = data.mcp.remote ? data.mcp.http_url : undefined
+  const mcpConfig = (
+    <>
+      <McpToken onToken={setToken} />
+      {token && <><p className="muted">{t('settings.mcpRawToken')}</p><CopyBlock text={token} /></>}
+      {httpUrl && (
+        <>
+          <h3>{t('settings.mcpDirectHttp')}</h3>
+          <p className="muted">{t('settings.mcpDirectHttpHelp')} <a href={`${REPO_URL}/blob/main/docs/mcp.md#direct-http-connection`}>{t('settings.mcpClientSetup')}</a></p>
+          <CopyBlock text={httpUrl} />
+        </>
+      )}
+      {data.mcp.remote && (
+        <>
+          <p className="muted">{t('settings.openrunRunsServerMcp')}</p>
+          <Segmented label={t('settings.howRunMcpServer')} value={how} onChange={setHow} options={[['docker', t('settings.dockerNothingElseInstall')], ['clone', t('settings.cloneRepo')]]} />
+          <div style={{ height: 10 }} />
+        </>
+      )}
+      <CopyBlock text={claudeCfg} />
+    </>
+  )
   if (!admin)
     return (
       <div className="card">
@@ -483,10 +505,7 @@ function CoachCard({ admin }: { admin: boolean }) {
         <details>
           <summary className="small">{t('settings.advancedUseDataClaude')}</summary>
           <div className="small" style={{ marginTop: 8 }}>
-            <p className="muted">{t('settings.openrunRunsServerMcp')}</p>
-            <McpToken onToken={setToken} />
-            {data.mcp.remote && <><Segmented label={t('settings.howRunMcpServer')} value={how} onChange={setHow} options={[['docker', t('settings.dockerNothingElseInstall')], ['clone', t('settings.cloneRepo')]]} /><div style={{ height: 10 }} /></>}
-            <CopyBlock text={claudeCfg} />
+            {mcpConfig}
           </div>
         </details>
       </div>
@@ -501,15 +520,7 @@ function CoachCard({ admin }: { admin: boolean }) {
         {shown === 'mcp' && (
           <>
             <p><b>{t('settings.noExtraCostClaude')}</b> {t('settings.connectOpenrunMcpServer')}</p>
-            {data.mcp.remote && (
-              <>
-                <p className="muted">{t('settings.openrunRunsServerMcp')}</p>
-                <McpToken onToken={setToken} />
-                <Segmented label={t('settings.howRunMcpServer')} value={how} onChange={setHow} options={[['docker', t('settings.dockerNothingElseInstall')], ['clone', t('settings.cloneRepo')]]} />
-                <div style={{ height: 10 }} />
-              </>
-            )}
-            <CopyBlock text={claudeCfg} />
+            {mcpConfig}
             <p className="muted">{t('settings.restartClaudeDesktopAlso')}</p>
           </>
         )}
