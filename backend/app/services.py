@@ -162,7 +162,85 @@ def workout_dict(pw: PlannedWorkout, unit_system: str = "metric") -> dict:
     if d.get("sport") == "strength" and not d.get("exercises"):  # plans made before structured sessions
         from .training.strength import focus_for_title, session
         d["exercises"] = session(focus_for_title(d.get("title", "")))["exercises"]
+    if pw.automatic_change:
+        if _is_restored_workout(pw):
+            d["automatic_change_status"] = "restored"
+        else:
+            d["automatic_change_status"] = "adjusted" if _can_restore_workout(pw) else "changed"
     return W.present_workout(d, unit_system)
+
+
+def _can_restore_workout(pw: PlannedWorkout) -> bool:
+    change = pw.automatic_change
+    return bool(change and not change.get("restored_at")
+                and pw.data == {**change["adjusted"], "date": pw.date} and pw.note == change["reason"])
+
+
+def _is_restored_workout(pw: PlannedWorkout) -> bool:
+    change = pw.automatic_change
+    return bool(change and change.get("restored_at") and pw.data == {**change["original"], "date": pw.date})
+
+
+def workout_change_history(s: Session, workout_id: int) -> dict | None:
+    pw = s.exec(select(PlannedWorkout).where(PlannedWorkout.id == workout_id)).first()
+    if not pw or not pw.automatic_change:
+        return None
+    change = pw.automatic_change
+    units = get_settings(s)["unit_system"]
+    act = s.get(Activity, pw.activity_id) if pw.activity_id else None
+    return {"original": W.present_workout(change["original"], units),
+            "adjusted": W.present_workout(change["adjusted"], units), "reason": change["reason"],
+            "changed_at": change["changed_at"], "sent_at": change.get("sent_at"),
+            "linked_at": change.get("linked_at"), "restored_at": change.get("restored_at"),
+            "can_restore": _can_restore_workout(pw), "original_current": _is_restored_workout(pw),
+            "status": pw.status, "activity_id": pw.activity_id,
+            "activity": {"name": act.data.get("name"), "start_time": act.data.get("start_time"), "distance_m": act.data.get("distance_m"),
+                         "duration_s": act.data.get("duration_s"), "garmin": act.external_id.startswith("garmin:")}
+            if act else None, "current_title": W.present_workout(pw.data, units).get("title")}
+
+
+def restore_workout_change(s: Session, workout_id: int, activity_id: int | None, status: str) -> dict | None:
+    with garmin.workout_lock:
+        pw = s.get(PlannedWorkout, workout_id, populate_existing=True)
+        if not pw or not pw.automatic_change:
+            return None
+        # Acquire a database write lock before re-reading: coach edits and other writers
+        # need not use the Garmin lock. A no-op UPDATE works on SQLite and Postgres.
+        s.exec(update(PlannedWorkout).where(
+            col(PlannedWorkout.id) == workout_id, col(PlannedWorkout.user_id) == current_user_id(),
+        ).values(status=col(PlannedWorkout.status)).execution_options(synchronize_session=False))
+        pw = s.get(PlannedWorkout, workout_id, populate_existing=True)
+        if not pw or not pw.automatic_change:
+            s.rollback()
+            return None
+        change = pw.automatic_change
+        if change.get("restored_at"):  # a retry after a successful commit
+            result = workout_dict(pw, get_settings(s)["unit_system"])
+            s.rollback()
+            return result
+        if not _can_restore_workout(pw) or pw.activity_id != activity_id or pw.status != status:
+            s.rollback()
+            raise ValueError(_("service.workoutChangedSinceReview"))
+
+        _queue_garmin_removal(s, pw)
+        pw.garmin_workout_id = None
+        pw.data = {**change["original"], "date": pw.date}
+        pw.note = change["original_note"]
+        if pw.status == "modified":
+            pw.status = "planned"
+        pw.automatic_change = {**change, "restored_at": dt.datetime.now().isoformat(timespec="seconds")}
+
+        # The activity already points at this workout. Rebuild cached comparisons without
+        # fetching anything from Garmin, so the recording and the plan commit together.
+        act = s.get(Activity, activity_id) if activity_id else None
+        if act:
+            cached = act.data.get("analysis")
+            if isinstance(cached, dict) and isinstance(cached.get("laps"), list):
+                act.data = {**act.data, "analysis": _activity_comparison(s, _recorded_laps(cached), pw)}
+            elif "analysis" in act.data:
+                act.data = {k: v for k, v in act.data.items() if k != "analysis"}
+        s.commit()
+        return workout_dict(pw, get_settings(s)["unit_system"])
 
 
 def list_workouts(s: Session, start: str, end: str) -> list[dict]:
@@ -506,6 +584,9 @@ def push_to_garmin(s: Session, workout_ids: list[int]) -> list[dict]:
                 upload.scheduled_date = date
                 upload.pending_delete = False
                 pw.garmin_workout_id = remote_id
+                change = pw.automatic_change
+                if change and not change.get("sent_at") and _can_restore_workout(pw):
+                    pw.automatic_change = {**change, "sent_at": dt.datetime.now().isoformat(timespec="seconds")}
                 s.commit()
                 _try_garmin_removal(s, old)
                 res.append({"id": wid, "ok": True, "garmin_workout_id": remote_id})
@@ -534,7 +615,8 @@ def upsert_activity(s: Session, act: dict) -> Activity:
     s.add(row)
     s.commit()
     s.refresh(row)
-    _match_planned(s, row)
+    with garmin.workout_lock:
+        _match_planned(s, row)
     return row
 
 
@@ -553,8 +635,12 @@ def _match_planned(s: Session, act: Activity) -> None:
                                 .order_by(PlannedWorkout.date.desc())).all()
               if p.data.get("sport") == "running" and not p.activity_id]
     if pw:
-        pw[0].status, pw[0].activity_id = "done", act.id
-        s.add(pw[0])
+        matched = pw[0]
+        change = matched.automatic_change
+        if change and _can_restore_workout(matched):
+            matched.automatic_change = {**change, "linked_at": dt.datetime.now().isoformat(timespec="seconds")}
+        matched.status, matched.activity_id = "done", act.id
+        s.add(matched)
         s.commit()
 
 
@@ -662,7 +748,7 @@ def readiness_view(s: Session, explain: bool = False) -> dict:
     units = get_settings(s)["unit_system"]
     proposal = None
     dismissed = meta_get(s, "readiness_dismissed").get("date") == today
-    if pw and pw.status == "planned" and r["status"] in ("amber", "red") and not dismissed:
+    if pw and pw.status == "planned" and (not pw.automatic_change or _is_restored_workout(pw)) and r["status"] in ("amber", "red") and not dismissed:
         new, msg = adapt.adjust_for_readiness(pw.data, r["status"], a.vdot or 40)
         if new is not pw.data:
             proposal = {"workout_id": pw.id, "from": W.present_workout(pw.data, units).get("title"), "to": W.present_workout(new, units).get("title"),
@@ -779,22 +865,33 @@ def fitness_estimate(s: Session) -> dict | None:
     return load.estimate_vdot([r.data for r in s.exec(select(Activity)).all()], a.rest_hr, a.max_hr)
 
 
-def adapt_today(s: Session, date: str | None = None) -> dict:
+def adapt_today(s: Session, date: str | None = None, *, automatic: bool = False) -> dict:
     date = date or dt.date.today().isoformat()
     r = readiness_today(s)
     a = get_athlete(s)
     changes = []
-    for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date == date, PlannedWorkout.status == "planned")).all():
-        new, msg = adapt.adjust_for_readiness(pw.data, r["status"], a.vdot or 40)
-        if new is not pw.data:
-            pw.data, pw.status, pw.note = {**pw.data, **new}, "modified", msg
-            s.add(pw)
-            changes.append({"id": pw.id, "title": W.present_workout(new, get_settings(s)["unit_system"])["title"], "reason": msg})
-    s.commit()
-    # Replace the copy on the watch (push deletes the old Garmin workout first)
-    on_watch = [c["id"] for c in changes if s.get(PlannedWorkout, c["id"]).garmin_workout_id]
-    if on_watch:
-        push_to_garmin(s, on_watch)
+    with garmin.workout_lock:
+        rows = s.exec(select(PlannedWorkout).where(PlannedWorkout.date == date, PlannedWorkout.status == "planned")
+                      .execution_options(populate_existing=True)).all()
+        units = get_settings(s)["unit_system"]
+        on_watch = []
+        for pw in rows:
+            if automatic and pw.automatic_change:  # an undone adjustment must not be reapplied on the next sync
+                continue
+            new, msg = adapt.adjust_for_readiness(pw.data, r["status"], a.vdot or 40)
+            if new is pw.data:
+                continue
+            adjusted = {**pw.data, **new, "date": pw.date}
+            if automatic:
+                pw.automatic_change = {"original": pw.data, "original_note": pw.note, "adjusted": adjusted,
+                                       "reason": msg, "changed_at": dt.datetime.now().isoformat(timespec="seconds")}
+            pw.data, pw.status, pw.note = adjusted, "modified", msg
+            changes.append({"id": pw.id, "title": W.present_workout(new, units)["title"], "reason": msg})
+            if pw.garmin_workout_id:
+                on_watch.append(pw.id)
+        s.commit()
+        if on_watch:
+            push_to_garmin(s, on_watch)
     return {"readiness": r, "changes": changes}
 
 
@@ -1373,11 +1470,21 @@ def _comparison_key(s: Session, pw: PlannedWorkout | None) -> str:
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
-def _save_activity_analysis(s: Session, act: Activity, laps: list[dict], pw: PlannedWorkout | None) -> dict:
+def _activity_comparison(s: Session, laps: list[dict], pw: PlannedWorkout | None) -> dict:
     athlete = s.exec(select(Athlete)).first()
     res = AN.analyze(laps, pw.data if pw else None, athlete.lthr if athlete else None)
     res.update(planned_id=pw.id if pw else None, planned_title=pw.data.get("title") if pw else None,
                analyzed_at=dt.datetime.now().isoformat(timespec="seconds"), comparison_key=_comparison_key(s, pw))
+    return res
+
+
+def _recorded_laps(cached: dict) -> list[dict]:
+    fields = ("i", "type", "step", "distance_m", "duration_s", "pace", "avg_hr", "max_hr", "compliance")
+    return [{k: row.get(k) for k in fields} for row in cached["laps"]]
+
+
+def _save_activity_analysis(s: Session, act: Activity, laps: list[dict], pw: PlannedWorkout | None) -> dict:
+    res = _activity_comparison(s, laps, pw)
     act.data = {**act.data, "analysis": res}
     s.add(act)
     s.commit()
@@ -1406,8 +1513,7 @@ def load_activity_analysis(s: Session, activity_id: int, refresh: bool = False) 
         if cached.get("planned_id") == (pw.id if pw else None) and cached.get("comparison_key") == _comparison_key(s, pw):
             return present_analysis(s, cached)
         # Discard old targets, not recorded data. Also upgrades legacy caches without a fingerprint.
-        fields = ("i", "type", "step", "distance_m", "duration_s", "pace", "avg_hr", "max_hr", "compliance")
-        return _save_activity_analysis(s, act, [{k: row.get(k) for k in fields} for row in cached["laps"]], pw)
+        return _save_activity_analysis(s, act, _recorded_laps(cached), pw)
     if not act.external_id.startswith("garmin:"):
         raise ActivityAnalysisUnavailable("Recorded lap analysis is only available for Garmin running activities")
     try:
@@ -1633,7 +1739,7 @@ def daily_routine(s: Session, force: bool = False) -> dict:
         step("weekly review", lambda: (lambda r: {"ai": r["ai"]})(weekly_review(s)))
     step("heat", lambda: clear_heat(s) or None)  # legacy: restore paces slowed by the old heat adjustment
     if st["auto_adapt"]:
-        step("readiness", lambda: adapt_today(s)["changes"])
+        step("readiness", lambda: adapt_today(s, automatic=True)["changes"])
     if connected and st["auto_push"]:
         step("watch", lambda: (lambda r: {"sent": sum(1 for x in r if x["ok"]), "errors": [x.get("error") for x in r if not x["ok"]]})(push_changed(s)))
     hist = meta_get(s, "daily_log").get("items", [])

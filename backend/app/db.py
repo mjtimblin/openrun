@@ -101,6 +101,7 @@ class PlannedWorkout(SQLModel, table=True):
     garmin_workout_id: str | None = None
     activity_id: int | None = None
     note: str | None = None
+    automatic_change: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
 
 
 @tenant

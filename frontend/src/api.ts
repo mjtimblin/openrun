@@ -35,6 +35,7 @@ export type Workout = {
   extra?: boolean
   race_id?: number
   garmin_workout_id?: string | null
+  automatic_change_status?: 'adjusted' | 'restored' | 'changed'
   note?: string | null
   type: string
   title: string

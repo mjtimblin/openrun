@@ -158,6 +158,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hero { border-radius: var(--r-xl); border-top: 4px solid var(--hero-zone, var(--z2)); padding: var(--s6); }
 @media (max-width: 600px) { .hero { padding: var(--s4); } }
 
+.workout-change-entry { margin-top: var(--s4); padding-top: var(--s2); border-top: 1px solid var(--border); }
+.workout-change-entry .btn { padding-inline: var(--s2); }
+.workout-change-versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.workout-change-version, .workout-change-activity {
+  min-width: 0; padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.workout-change-version.current { border-color: var(--accent); }
+.workout-change-version.current .micro { color: var(--accent-text); }
+.workout-change-version h3 { margin: var(--s2) 0 0; overflow-wrap: anywhere; }
+.workout-change-version p { margin: var(--s1) 0 var(--s2); }
+.workout-change-activity .row { margin-block: var(--s1); }
+
 /* ---------- buttons ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--control-height); padding: 8px 16px;

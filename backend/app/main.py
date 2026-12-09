@@ -872,6 +872,30 @@ def workout_swap(wid: int, body: SwapIn, s: Session = DB):
         raise HTTPException(400, str(e)) from e
 
 
+@app.get("/api/workouts/{wid}/change-history")
+def workout_change_history(wid: int, s: Session = DB):
+    history = S.workout_change_history(s, wid)
+    if history is None:
+        raise HTTPException(404, _("service.workoutHistoryUnavailable"))
+    return history
+
+
+class RestoreWorkoutIn(BaseModel):
+    activity_id: int | None
+    status: str
+
+
+@app.post("/api/workouts/{wid}/change-history/restore")
+def restore_workout_change(wid: int, body: RestoreWorkoutIn, s: Session = DB):
+    try:
+        workout = S.restore_workout_change(s, wid, body.activity_id, body.status)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    if workout is None:
+        raise HTTPException(404, _("service.workoutHistoryUnavailable"))
+    return workout
+
+
 @app.post("/api/workouts/{wid}/done")
 def mark_done(wid: int, s: Session = DB):
     """Manual completion (strength / mobility sessions have no GPS activity to match)."""
@@ -888,13 +912,13 @@ def mark_done(wid: int, s: Session = DB):
 @app.post("/api/workouts/{wid}/skip")
 def skip(wid: int, s: Session = DB):
     from .db import PlannedWorkout
-    pw = s.get(PlannedWorkout, wid)
-    if not pw:
-        raise HTTPException(404)
-    pw.status = "skipped"
-    s.add(pw)
-    s.commit()
-    return S.workout_dict(pw, S.get_settings(s)["unit_system"])
+    with garmin.workout_lock:
+        pw = s.get(PlannedWorkout, wid)
+        if not pw:
+            raise HTTPException(404)
+        pw.status = "skipped"
+        s.commit()
+        return S.workout_dict(pw, S.get_settings(s)["unit_system"])
 
 
 @app.delete("/api/workouts/{wid}")

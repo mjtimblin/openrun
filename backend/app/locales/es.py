@@ -192,6 +192,8 @@ ES = {
     "service.weekGoesUpVs": "La semana sube a {distance} (+{pct}% respecto a la anterior). Más de +10% aumenta el riesgo de lesión; acórtalo o elimínalo en semanas de descarga.",
     "service.weeklySummary": "Tu resumen semanal",
     "service.workoutAlreadyDone": "Ese entreno ya está hecho",
+    "service.workoutChangedSinceReview": "El entreno o su actividad ha cambiado. Revisa el historial actualizado antes de restaurarlo.",
+    "service.workoutHistoryUnavailable": "No hay un historial de cambios automáticos para este entreno.",
     "service.workoutDoesNotExist": "workout no existe",
     "service.workoutNoLongerPending": "Ese entreno ya no está pendiente",
     "settings.invalidUnitSystem": "unit_system debe ser metric o imperial",

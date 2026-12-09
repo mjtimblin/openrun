@@ -192,6 +192,8 @@ EN = {
     "service.weekGoesUpVs": "The week goes up to {distance} (+{pct}% vs the previous one). More than +10% raises the injury risk; shorten or drop it in recovery weeks.",
     "service.weeklySummary": "Your weekly summary",
     "service.workoutAlreadyDone": "That workout is already done",
+    "service.workoutChangedSinceReview": "The workout or its activity changed. Review the updated history before restoring it.",
+    "service.workoutHistoryUnavailable": "No automatic change history is available for this workout.",
     "service.workoutDoesNotExist": "workout does not exist",
     "service.workoutNoLongerPending": "That workout is no longer pending",
     "settings.invalidUnitSystem": "unit_system must be metric or imperial",

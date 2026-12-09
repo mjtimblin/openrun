@@ -4,6 +4,7 @@ import { api, fmtDate, fmtDur, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLe
 import { ExerciseList, RoutineBlock } from './Exercises'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
+import WorkoutChangeHistory from './WorkoutChangeHistory'
 import { t } from '../i18n'
 
 function dur(s: Step) {
@@ -141,7 +142,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
         </>
       ) : (
         <>
-          {w.sport === 'running' && <StepProfile steps={w.steps} onHover={setHl} />}
+          {w.sport === 'running' && <StepProfile key={w.automatic_change_status} steps={w.steps} onHover={setHl} />}
           <p style={{ marginTop: 12 }} className="text-2">{w.description}</p>
           {w.swapped_from && <p className="small muted">{t('workout.detail.replacesOriginalPlan', { title: w.swapped_from })}</p>}
           {w.note && <Banner>{w.note}</Banner>}
@@ -152,7 +153,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
 
           <hr />
           <div className="actions">
-            {w.sport === 'running' && (
+            {w.sport === 'running' && open && w.status !== 'skipped' && (
               <button className="btn btn-primary" disabled={busy} onClick={() => act(() => api.post('/api/garmin/push', { ids: [w.id] }).then((r) => {
                 const res = (r as { ok: boolean; error?: string }[])[0]
                 if (!res.ok) throw new Error(res.error)
@@ -170,6 +171,11 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
               <Icon name="skip" />{t('common.skip')}
             </button>
           </div>
+          <WorkoutChangeHistory w={w} disabled={busy} onRestored={(workout) => {
+            applyWorkout(workout)
+            setMsg({ tone: 'ok', text: t('workout.history.success') })
+            onChange()
+          }} />
           {open && (
             <div className="moverow">
               <label className="field">{t('workout.detail.moveAnotherDay')}

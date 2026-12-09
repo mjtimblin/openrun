@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import StepProfile from '../components/StepProfile'
+import WorkoutChangeHistory from '../components/WorkoutChangeHistory'
 import WorkoutDetail, { Steps, WorkoutMeta } from '../components/WorkoutDetail'
 import { Banner, Empty, Icon, Skeleton } from '../ui'
 import ReadinessCard from '../components/ReadinessCard'
@@ -25,10 +26,11 @@ function WeatherChip({ date, w }: { date: string; w: Workout }) {
   )
 }
 
-function Hero({ w, date, next, onOpen, onPushed }: { w: Workout | null; date: string; next?: Workout | null; onOpen: (w: Workout) => void; onPushed: () => void }) {
+function Hero({ w, date, next, onOpen, onPushed, onRestored }: { w: Workout | null; date: string; next?: Workout | null; onOpen: (w: Workout) => void; onPushed: () => void; onRestored: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [an, setAn] = useState(false)
+  const [restored, setRestored] = useState(false)
   const today = iso(new Date())
   const label = date === today ? t('navigation.today') : fmtDate(date, { weekday: 'long', day: 'numeric', month: 'short' })
   if (!w)
@@ -57,13 +59,14 @@ function Hero({ w, date, next, onOpen, onPushed }: { w: Workout | null; date: st
         <span className="micro">{label}</span>
         <div className="row">
           {w.status === 'done' && <span className="chip chip-good"><Icon name="check" size={14} />{t('today.completed')}</span>}
-          {w.status === 'modified' && <span className="chip chip-warn">{t('common.adjusted')}</span>}
+          {w.automatic_change_status === 'adjusted' ? <span className="chip chip-warn">{t('workout.history.autoAdjusted')}</span>
+            : w.status === 'modified' && <span className="chip chip-warn">{t('common.adjusted')}</span>}
           {w.extra && <span className="chip chip-outline">{t('common.optional')}</span>}
         </div>
       </div>
       <h2 style={{ marginTop: 6, fontSize: 28, lineHeight: '34px' }}>{w.title}</h2>
       <div className="text-2 num" style={{ marginTop: 4 }}><WorkoutMeta w={w} />{w.sport === 'running' ? ` · ${levelLabel(lvl)}` : ''}</div>
-      {w.sport === 'running' && <div style={{ marginTop: 16 }}><StepProfile steps={w.steps} /></div>}
+      {w.sport === 'running' && <div style={{ marginTop: 16 }}><StepProfile key={w.automatic_change_status} steps={w.steps} /></div>}
       {w.status !== 'done' && date >= iso(new Date()) && daysBetween(iso(new Date()), date) <= 2 && <WeatherChip date={date} w={w} />}
       {w.note && <div style={{ marginTop: 12 }}><Banner>{w.note}</Banner></div>}
       <details style={{ marginTop: 12 }}>
@@ -90,6 +93,8 @@ function Hero({ w, date, next, onOpen, onPushed }: { w: Workout | null; date: st
           </button>
         )}
       </div>
+      <WorkoutChangeHistory w={w} disabled={busy} onRestored={() => { setErr(null); setRestored(true); onRestored() }} />
+      {restored && <div role="status" style={{ marginTop: 10 }}><Banner tone="ok">{t('workout.history.success')}</Banner></div>}
       {err && <div style={{ marginTop: 10 }}><Banner tone="bad">{err}</Banner></div>}
       {an && w.activity_id && <ActivityAnalysisSheet activityId={w.activity_id} title={w.title} initial="plan" onClose={() => setAn(false)} />}
     </div>
@@ -174,6 +179,8 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
   const races = useApi<Race[]>('/api/races')
   const [sel, setSel] = useState<string | null>(null)
   const [pick, setPick] = useState<Workout | null>(null)
+  const [readinessRevision, setReadinessRevision] = useState(0)
+  const refreshWorkout = () => { reload(); setReadinessRevision((revision) => revision + 1) }
 
   if (plan === undefined) return <div className="stack"><Skeleton h={28} w={240} /><Skeleton h={260} /><Skeleton h={90} /></div>
 
@@ -235,7 +242,7 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
           )}
           <div className="grid-2">
             <div className="stack">
-              <Hero w={heroW} date={selDay} next={nextW} onOpen={setPick} onPushed={reload} />
+              <Hero key={heroW?.id ?? selDay} w={heroW} date={selDay} next={nextW} onOpen={setPick} onPushed={reload} onRestored={refreshWorkout} />
               {otherWs.map((w) => (
                 <button key={w.id} className="card list-row" style={{ padding: '12px 16px' }} onClick={() => setPick(w)}>
                   <Icon name={w.sport === 'strength' ? 'dumbbell' : 'activity'} />
@@ -253,13 +260,13 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
             </div>
             <div className="stack">
               <ReplanCard onChanged={reload} />
-              <ReadinessCard onChanged={reload} />
+              <ReadinessCard key={readinessRevision} onChanged={reload} />
             </div>
           </div>
         </>
       )}
       <WeeklyReviewCard />
-      {pick && <WorkoutDetail w={pick} onClose={() => setPick(null)} onChange={reload} />}
+      {pick && <WorkoutDetail w={pick} onClose={() => setPick(null)} onChange={refreshWorkout} />}
     </div>
   )
 }
