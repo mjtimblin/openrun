@@ -354,6 +354,12 @@ class GarminService:
             pass  # the pinned transport raises this only for HTTP 404
 
     # --- data
+    def upload_activity_image(self, activity_id: str, image: bytes) -> None:
+        # The pinned client predates upload_activity_image; use its authenticated transport.
+        g = self.client()
+        url = f"{g.garmin_connect_activity}/{int(activity_id)}/image"
+        g.client.post("connectapi", url, files={"file": ("openrun.png", image, "image/png")})
+
     def fetch_activities(self, start: dt.date, end: dt.date) -> list[dict]:
         raw = self.client().get_activities_by_date(start.isoformat(), end.isoformat()) or []
         return [normalize_activity(a) for a in raw]

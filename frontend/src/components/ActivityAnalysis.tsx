@@ -54,15 +54,30 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
   )
 }
 
-export default function ActivityAnalysisSheet({ activityId, title, onClose, initial = 'route', laps = true }: { activityId: number; title: string; onClose: () => void; initial?: 'route' | 'plan'; laps?: boolean }) {
-  // lap-by-lap comparison needs Garmin's laps; uploaded files get map and charts only
-  const [view, setView] = useState<'route' | 'plan'>(laps ? initial : 'route')
+type View = 'route' | 'plan' | 'share'
+
+export default function ActivityAnalysisSheet({ activityId, title, onClose, initial = 'route', laps = true, linked }: { activityId: number; title: string; onClose: () => void; initial?: 'route' | 'plan'; laps?: boolean; linked?: boolean }) {
+  const [view, setView] = useState<View>(laps ? initial : 'route')
+  const options: [View, string][] = [['route', t('activity.analysis.mapCharts')]]
+  if (laps) options.push(['plan', t('common.actualVsPlan')])
+  if (linked) options.push(['share', t('activity.share')])
   return (
     <Sheet title={title} onClose={onClose} labelledBy="an-title">
-      <div className="analysis-switch">{laps && <Segmented label={t('activity.analysis.view')} value={view} onChange={setView} options={[['route', t('activity.analysis.mapCharts')], ['plan', t('common.actualVsPlan')]]} />}</div>
-      {view === 'route' ? <ActivityDetail activityId={activityId} /> : <PlanCompare activityId={activityId} />}
+      <div className="analysis-switch">{options.length > 1 && <Segmented label={t('activity.analysis.view')} value={view} onChange={setView} options={options} />}</div>
+      {view === 'share' ? <ShareImage activityId={activityId} /> : view === 'route' ? <ActivityDetail activityId={activityId} /> : <PlanCompare activityId={activityId} />}
     </Sheet>
   )
+}
+
+export function ShareImage({ activityId }: { activityId: number }) {
+  const [failed, setFailed] = useState(false)
+  const url = `/api/activities/${activityId}/share.png`
+  if (failed) return <Banner tone="bad">{t('activity.shareFailed')}</Banner>
+  return <div className="stack" style={{ alignItems: 'center' }}>
+    <img src={url} alt={t('activity.shareAlt')} onError={() => setFailed(true)}
+      style={{ width: '100%', maxWidth: 600, aspectRatio: '6 / 5', borderRadius: 'var(--r-md)' }} />
+    <a className="btn btn-primary" href={url} download={`openrun-${activityId}.png`}>{t('activity.download')}</a>
+  </div>
 }
 
 function PlanCompare({ activityId }: { activityId: number }) {

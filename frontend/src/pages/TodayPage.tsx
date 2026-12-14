@@ -100,7 +100,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
       <WorkoutChangeHistory w={w} disabled={busy} onRestored={() => { setErr(null); setRestored(true); onRestored() }} />
       {restored && <div role="status" style={{ marginTop: 10 }}><Banner tone="ok">{t('workout.history.success')}</Banner></div>}
       {err && <div style={{ marginTop: 10 }}><Banner tone="bad">{err}</Banner></div>}
-      {an && w.activity_id && <ActivityAnalysisSheet activityId={w.activity_id} title={w.title} initial="plan" onClose={() => setAn(false)} />}
+      {an && w.activity_id && <ActivityAnalysisSheet activityId={w.activity_id} title={w.title} linked initial="plan" onClose={() => setAn(false)} />}
     </div>
   )
 }
@@ -183,7 +183,7 @@ function LatestActivity() {
   if (!a) return null
   return <div className="card"><h2>{t('today.latest')}</h2>
     <button className="list-row" onClick={() => setOpen(true)}><div className="grow"><b>{a.name}</b><div className="small muted">{fmtDate(a.date)}</div><ActFacts a={a} /></div><Icon name="chevronRight" /></button>
-    {open && <ActivityAnalysisSheet activityId={a.id} title={a.name} laps={!!a.analysis || !!a.external_id?.startsWith('garmin:')} onClose={() => setOpen(false)} />}
+    {open && <ActivityAnalysisSheet activityId={a.id} title={a.name} linked={a.linked_workout} laps={!!a.analysis || !!a.external_id?.startsWith('garmin:')} onClose={() => setOpen(false)} />}
   </div>
 }
 

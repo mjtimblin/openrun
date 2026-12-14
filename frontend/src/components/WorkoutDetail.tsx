@@ -5,6 +5,7 @@ import { ExerciseList, RoutineBlock } from './Exercises'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
 import WorkoutChangeHistory from './WorkoutChangeHistory'
+import { ShareImage } from './ActivityAnalysis'
 import { t } from '../i18n'
 
 function dur(s: Step) {
@@ -91,6 +92,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
   const [newDate, setNewDate] = useState(w.date)
   const [confirmDel, setConfirmDel] = useState(false)
   const [swapping, setSwapping] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [hl, setHl] = useState<string | null>(null)
   const lvl = workoutLevel(w)
   const open = w.status !== 'done'
@@ -124,7 +126,15 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
   }
 
   return (
-    <Sheet title={w.title} onClose={onClose} labelledBy="wd-title">
+    <Sheet title={w.title} onClose={onClose} labelledBy="wd-title" headerAction={w.activity_id != null && (
+      <button className="btn btn-ghost btn-icon" aria-label={t('activity.share')} title={t('activity.share')}
+        aria-haspopup="dialog" onClick={() => setSharing(true)}><Icon name="share" size={19} /></button>
+    )}>
+      {sharing && w.activity_id != null && (
+        <Sheet title={t('activity.share')} onClose={() => setSharing(false)}>
+          <ShareImage activityId={w.activity_id} />
+        </Sheet>
+      )}
       <div className="row small text-2" style={{ marginBottom: 12 }}>
         <span className="chip"><span className="zbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />{fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
         <span className="chip"><WorkoutMeta w={w} /></span>

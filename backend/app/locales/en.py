@@ -1,6 +1,17 @@
 """English server messages, keyed by message ID."""
 
 EN = {
+    "share.distance": "Distance",
+    "share.time": "Time",
+    "share.pace": "Avg pace",
+    "share.heart": "Avg HR",
+    "share.profile": "Planned workout",
+    "share.noStages": "No planned stages",
+    "share.warmup": "Warm-up",
+    "share.run": "Run",
+    "share.recovery": "Recovery",
+    "share.rest": "Rest",
+    "share.cooldown": "Cool-down",
     "activity.import.fileTooLarge": "file too large",
     "api.accountTDeletedHere": "This account can't be deleted from here",
     "api.addressNotAllowed": "Address not allowed",

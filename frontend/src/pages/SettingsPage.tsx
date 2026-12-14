@@ -557,7 +557,7 @@ function CoachCard({ admin }: { admin: boolean }) {
   )
 }
 
-type Settings = { auto_sync: boolean; sync_time: string; auto_adapt: boolean; auto_push: boolean; auto_pace: boolean; run_hour: number; lat: number | null; lon: number | null; notify_morning: boolean; notify_analysis: boolean; notify_weekly: boolean }
+type Settings = { auto_sync: boolean; sync_time: string; auto_adapt: boolean; auto_push: boolean; auto_share_garmin: boolean; auto_pace: boolean; run_hour: number; lat: number | null; lon: number | null; notify_morning: boolean; notify_analysis: boolean; notify_weekly: boolean }
 type DailyLog = { items?: { at: string; steps: { step: string; ok: boolean; result?: unknown; error?: string }[] }[]; last_date?: string }
 
 function Toggle({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -615,6 +615,7 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
         </label>
       </div>
       <Toggle label={t('common.sendWatch')} help={t('settings.keepsNextSevenDays')} checked={st.auto_push} onChange={(v) => save({ auto_push: v })} />
+      <Toggle label={t('settings.shareGarmin')} help={t('settings.shareGarminHelp')} checked={st.auto_share_garmin} onChange={(v) => save({ auto_share_garmin: v })} />
       <Toggle label={t('settings.adjustPacesAutomatically')} help={t('settings.postRunAnalysisVdot')} checked={st.auto_pace} onChange={(v) => save({ auto_pace: v })} />
       <Toggle label={t('settings.adaptReadiness')} help={t('settings.lowHrvRestingHr')} checked={st.auto_adapt} onChange={(v) => save({ auto_adapt: v })} />
       <details style={{ marginTop: 6 }}>

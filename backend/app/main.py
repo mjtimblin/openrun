@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session
@@ -574,6 +574,7 @@ class SettingsIn(BaseModel):
     sync_time: str | None = None
     auto_adapt: bool | None = None
     auto_push: bool | None = None
+    auto_share_garmin: bool | None = None
     garmin_workout_retention_days: int = Field(default=7, strict=True, gt=0)
     auto_pace: bool | None = None
     run_hour: int | None = None
@@ -673,6 +674,15 @@ def weekly_reviews(s: Session = DB):
 def routines():
     from .training import strength
     return {"warmup": strength.localized(strength.WARMUP), "mobility": strength.localized(strength.MOBILITY)}
+
+
+@app.get("/api/activities/{aid}/share.png")
+def activity_share_image(aid: int, s: Session = DB):
+    try:
+        image = S.activity_share_image(s, aid)
+    except S.ActivityNotFound as e:
+        raise HTTPException(404) from e
+    return Response(image, media_type="image/png", headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/activities/{aid}/detail")
@@ -1107,8 +1117,8 @@ def training_load(days: int = 90, s: Session = DB):
 
 
 @app.get("/api/activities")
-def activities(days: int = 28, s: Session = DB):
-    return S.recent_activities(s, days)
+def activities(days: int = 28, s: Session = DB, all_history: bool = False):
+    return S.recent_activities(s, None if all_history else days)
 
 
 # ---------------------------------------------------------------- AI coach

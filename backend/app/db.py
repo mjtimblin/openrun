@@ -131,6 +131,8 @@ class Activity(SQLModel, table=True):
     sport: str = "running"
     data: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     trimp: float = 0.0
+    # Survives workout deletion and replacement of the synced activity data.
+    workout_linked_once: bool | None = None
 
 
 @tenant
@@ -260,6 +262,14 @@ def init_db() -> None:
         _migrate_single_user()
     SQLModel.metadata.create_all(engine)
     _add_missing_columns()
+    # Cover both additive upgrades and rebuilt single-user tables.
+    activity = SQLModel.metadata.tables["activity"]
+    pw = SQLModel.metadata.tables["plannedworkout"]
+    with engine.begin() as conn:
+        conn.execute(update(activity).where(
+            activity.c.workout_linked_once.is_(None),
+            activity.c.id.in_(sql_select(pw.c.activity_id).where(pw.c.activity_id.is_not(None))),
+        ).values(workout_linked_once=True))
     _backfill_garmin_uploads()
 
 

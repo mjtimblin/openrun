@@ -1,6 +1,17 @@
 """Spanish server messages, keyed by message ID."""
 
 ES = {
+    "share.distance": "Distancia",
+    "share.time": "Tiempo",
+    "share.pace": "Ritmo medio",
+    "share.heart": "FC media",
+    "share.profile": "Entrenamiento previsto",
+    "share.noStages": "Sin fases previstas",
+    "share.warmup": "Calentar",
+    "share.run": "Correr",
+    "share.recovery": "Recuperar",
+    "share.rest": "Descanso",
+    "share.cooldown": "Enfriar",
     "activity.import.fileTooLarge": "archivo demasiado grande",
     "api.accountTDeletedHere": "Esta cuenta no se puede borrar desde aquí",
     "api.addressNotAllowed": "Dirección no permitida",

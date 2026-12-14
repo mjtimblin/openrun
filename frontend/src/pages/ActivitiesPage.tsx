@@ -6,6 +6,7 @@ import { Banner, Empty, Icon, Segmented, Skeleton } from '../ui'
 import { t } from '../i18n'
 
 export type Act = {
+  linked_workout?: boolean
   id: number; date: string; name: string; sport: string; distance_m: number; duration_s: number; pace_s_km?: number
   avg_hr?: number; elevation_gain?: number | null; trimp: number; training_effect?: number; external_id?: string
   analysis?: { verdict: string | null } | null
@@ -66,11 +67,13 @@ export function ActFacts({ a }: { a: Act }) {
 }
 
 export default function ActivitiesPage() {
-  const [days, setDays] = useState<'90' | '365'>('90')
-  const { data, loading, error, reload } = useApi<Act[]>(`/api/activities?days=${days}`)
+  const [days, setDays] = useState<'90' | '365' | 'all'>('90')
+  const periods = { '90': t('activities.threeMonths'), '365': t('common.twelveMonths'), all: t('progress.allTime') }
+  const { data, loading, error, reload } = useApi<Act[]>(`/api/activities?${days === 'all' ? 'all_history=true' : `days=${days}`}`)
   const [upMsg, setUpMsg] = useState<UploadNotice | null>(null)
   const [f, setF] = useState<'running' | 'strength_training' | 'all'>('running')
   const [open, setOpen] = useState<Pick<Act, 'id' | 'name' | 'analysis' | 'external_id'> | null>(null)
+  const linked = data?.find(a => a.id === open?.id)?.linked_workout
   const list = (data ?? []).filter((a) => f === 'all' || (f === 'running' ? isRun(a) : a.sport === f))
   const runs = list.filter(isRun)
   const weeks = new Map<string, Act[]>()
@@ -87,7 +90,7 @@ export default function ActivitiesPage() {
       <div className="toolbar spread">
         <div className="toolbar">
           <Segmented label={t('common.type')} value={f} onChange={setF} options={[['running', t('activities.running')], ['strength_training', t('common.strength')], ['all', t('activities.all')]]} />
-          <Segmented label={t('common.period')} value={days} onChange={setDays} options={[['90', t('activities.threeMonths')], ['365', t('common.twelveMonths')]]} />
+          <Segmented label={t('common.period')} value={days} onChange={setDays} options={[['90', periods[90]], ['365', periods[365]], ['all', periods.all]]} />
         </div>
         <div className="activity-upload">
           <UploadActivity onDone={(notice) => { setUpMsg(notice); if (notice?.tone === 'ok') reload() }} />
@@ -104,7 +107,7 @@ export default function ActivitiesPage() {
         <>
           {list.length > 0 && (
             <div className="mini-stats">
-              <div><span className="micro">{days === '90' ? t('activities.threeMonths') : t('common.twelveMonths')}</span><b>{list.length} <small>{t('navigation.activities')}</small></b></div>
+              <div><span className="micro">{periods[days]}</span><b>{list.length} <small>{t('navigation.activities')}</small></b></div>
               {runs.length > 0 && <div><span className="micro">{t('common.distance')}</span><b>{fmtDistance(km * 1000, 1)}</b></div>}
               <div><span className="micro">{t('common.time')}</span><b>{Math.round(secs / 3600)} <small>h</small></b></div>
               {climb > 0 && <div><span className="micro">{t('common.elevationGain')}</span><b>{fmtElevation(climb)}</b></div>}
@@ -141,7 +144,7 @@ export default function ActivitiesPage() {
           ))}
         </>
       )}
-      {open && <ActivityAnalysisSheet activityId={open.id} title={open.name} laps={!!open.analysis || !!open.external_id?.startsWith('garmin:')} onClose={() => setOpen(null)} />}
+      {open && <ActivityAnalysisSheet activityId={open.id} title={open.name} linked={linked} laps={!!open.analysis || !!open.external_id?.startsWith('garmin:')} onClose={() => setOpen(null)} />}
     </div>
   )
 }

@@ -32,6 +32,93 @@ def laps(rep_pace: float, rep_hr: int):
     return out
 
 
+def test_activity_image_only_uploaded_on_first_link(monkeypatch):
+    from io import BytesIO
+    from unittest.mock import Mock
+
+    import pytest
+    from fastapi import HTTPException
+    from PIL import Image
+    from sqlmodel import SQLModel, create_engine
+
+    from app.tenancy import as_user
+
+    db = create_engine("sqlite://")
+    SQLModel.metadata.create_all(db)
+    client = Mock(garmin_connect_activity="/activity-service/activity")
+    monkeypatch.setattr(S.garmin.for_user(1), "client", lambda: client)
+    client.client.post.side_effect = TimeoutError  # Garmin may already have saved the image
+    today = dt.date.today().isoformat()
+    run = {"external_id": "garmin:123", "date": today, "sport": "running", "distance_m": 10000, "duration_s": 3000}
+    with Session(db) as s:
+        assert S.get_settings(s)["auto_share_garmin"] is False
+        s.add(PlannedWorkout(date=today, data=PLAN))
+        first = S.upsert_activity(s, run)
+        main.settings_put(main.SettingsIn(auto_share_garmin=True), s)
+        S.delete_workout(s, S._linked_workout(s, first).id)
+        s.add(PlannedWorkout(date=today, data=PLAN))
+        S.upsert_activity(s, run)
+        assert S._linked_workout(s, first)
+        client.client.post.assert_not_called()  # enabling the setting does not backfill
+
+        other = {**run, "external_id": "garmin:456"}
+        aid = S.upsert_activity(s, other).id
+        with pytest.raises(HTTPException) as error:
+            main.activity_share_image(aid, s)
+        assert error.value.status_code == 404
+        s.add(PlannedWorkout(date=today, data=PLAN))
+        S.upsert_activity(s, other)  # previously synced activity, newly linked
+        S.upsert_activity(s, other)
+        response = main.activity_share_image(aid, s)
+        assert response.media_type == "image/png"
+        client.client.post.assert_called_once_with("connectapi", "/activity-service/activity/456/image",
+                                                   files={"file": ("openrun.png", response.body, "image/png")})
+        with Image.open(BytesIO(response.body)) as image:
+            assert image.format == "PNG"
+            image.verify()
+
+        S.delete_workout(s, S._linked_workout(s, s.get(Activity, aid)).id)
+        s.add(PlannedWorkout(date=today, data=PLAN))
+        S.upsert_activity(s, other)
+        assert S.activity_share_image(s, aid) == response.body
+
+        s.add(PlannedWorkout(date=today, data=PLAN))
+        local = S.upsert_activity(s, {**run, "external_id": "file:123"})
+        assert S.activity_share_image(s, local.id) == response.body
+        assert all(a["linked_workout"] for a in S.recent_activities(s))
+        old = (dt.date.today() - dt.timedelta(days=400)).isoformat()
+        s.add(PlannedWorkout(date=old, data=PLAN))
+        past = S.upsert_activity(s, {**run, "external_id": "file:old", "date": old})
+        assert past.id not in {a["id"] for a in main.activities(365, s)}
+        assert past.id in {a["id"] for a in main.activities(s=s, all_history=True) if a["linked_workout"]}
+        assert client.client.post.call_count == 1
+    with as_user(2), Session(db) as s, pytest.raises(S.ActivityNotFound):
+        S.activity_share_image(s, aid)
+
+
+def test_stale_settings_save_preserves_garmin_opt_out(tmp_path):
+    from sqlmodel import SQLModel, create_engine
+
+    db = create_engine(f"sqlite:///{tmp_path / 'settings.db'}")
+    SQLModel.metadata.create_all(db)
+    with Session(db) as stale, Session(db) as other:
+        S.update_settings(stale, auto_share_garmin=True)
+        cached = stale.get(S.Meta, (1, "settings"))
+        S.update_settings(other, auto_share_garmin=False)
+        assert cached.value["auto_share_garmin"] is True
+        S.update_settings(stale, run_hour=9)
+    with Session(db) as fresh:
+        settings = S.get_settings(fresh)
+        assert settings["run_hour"] == 9 and settings["auto_share_garmin"] is False
+
+
+def test_share_profile_preserves_float_intensity():
+    from app.share_image import _segments
+
+    steps = [{"kind": "recovery", "zone": "marathon"}, {"kind": "recovery"}, {"kind": "rest"}]
+    assert [level for _, _, level in _segments(steps)] == [3, 1, 0]
+
+
 def test_step_index_matches_garmin_upload_order():
     m = AN.step_index_map(PLAN["steps"])
     assert m[0]["kind"] == "warmup" and m[2]["zone"] == "threshold" and m[3]["kind"] == "recovery" and m[4]["kind"] == "cooldown"

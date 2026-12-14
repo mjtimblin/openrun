@@ -58,7 +58,7 @@ export function Icon({ name, size = 20, className, label }: { name: IconName; si
   )
 }
 
-export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string }) {
+export function Sheet({ title, headerAction, onClose, children, labelledBy }: { title?: ReactNode; headerAction?: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string }) {
   const titleId = useId()
   const heading = title ?? (labelledBy ? undefined : t('common.dialog'))
   const labelId = labelledBy ?? titleId
@@ -95,6 +95,7 @@ export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactN
         <div className="sheet-handle" />
         <div className="sheet-header card-head">
           {heading !== undefined && <h2 id={labelId}>{heading}</h2>}
+          {headerAction}
           <button className="btn btn-ghost btn-icon" onClick={onClose} aria-label={t('common.close')}><Icon name="x" /></button>
         </div>
         <div className="sheet-body">{children}</div>

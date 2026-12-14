@@ -11,9 +11,11 @@ import os
 from collections import defaultdict
 
 from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, col, select
 
-from . import i18n
+from . import i18n, share_image
 from .db import Activity, Athlete, GarminWorkoutUpload, Meta, Plan, PlannedWorkout, Race, Wellness, engine
 from .i18n import N_, _, language_name
 from .integrations.garmin import GARMIN_FORMAT, auth_error_message, cleanup_stop_reason, garmin, note_error
@@ -647,7 +649,22 @@ def _match_planned(s: Session, act: Activity) -> None:
             matched.automatic_change = {**change, "linked_at": dt.datetime.now().isoformat(timespec="seconds")}
         matched.status, matched.activity_id = "done", act.id
         s.add(matched)
+        # Claim the first link in the same transaction, even when sharing is off.
+        # Deleting the workout or an ambiguous upload failure must not rearm it.
+        first_link = s.execute(update(Activity).where(
+            col(Activity.id) == act.id, col(Activity.user_id) == current_user_id(),
+            col(Activity.workout_linked_once).is_(None),
+        ).values(workout_linked_once=True)).rowcount == 1
         s.commit()
+        if first_link and act.external_id.startswith("garmin:"):
+            settings = get_settings(s)
+            if not settings["auto_share_garmin"]:
+                return
+            try:
+                image = share_image.render(act.data, matched.data, settings["unit_system"])
+                garmin.upload_activity_image(act.external_id.split(":", 1)[1], image)
+            except Exception as exc:  # noqa: BLE001 - preserve the link and continue syncing
+                log.warning("Activity %s photo upload failed (%s)", act.id, type(exc).__name__)
 
 
 def upsert_wellness(s: Session, row: dict) -> None:
@@ -814,14 +831,18 @@ def _present_activity(act: Activity, units: str) -> dict:
     return data
 
 
-def recent_activities(s: Session, days: int = 28) -> list[dict]:
-    cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
-    rows = s.exec(select(Activity).where(Activity.date >= cutoff).order_by(Activity.date.desc())).all()
+def recent_activities(s: Session, days: int | None = 28) -> list[dict]:
+    query = select(Activity).order_by(Activity.date.desc())
+    if days is not None:
+        query = query.where(Activity.date >= (dt.date.today() - dt.timedelta(days=days)).isoformat())
+    rows = s.exec(query).all()
+    linked = set(s.exec(select(PlannedWorkout.activity_id).where(col(PlannedWorkout.activity_id).is_not(None))).all())
     out = []
     units = get_settings(s)["unit_system"]
     for r in rows:
         d = _present_activity(r, units)
         d["id"], d["trimp"] = r.id, round(r.trimp, 1)
+        d["linked_workout"] = r.id in linked
         if d.get("analysis"):  # laps stay in /activities/{id}/analysis; keep lists and the coach light
             an = present_analysis(s, d["analysis"])
             d["analysis"] = {k: an.get(k) for k in ("verdict", "on_target_pct", "avg_dev_pct", "work_hr", "notes", "planned_title")}
@@ -1416,6 +1437,7 @@ DEFAULT_SETTINGS = {
     "sync_time": "06:30",
     "auto_adapt": True,      # adjust today's session to readiness
     "auto_push": True,       # keep the next 7 days on the watch
+    "auto_share_garmin": False,
     "garmin_workout_retention_days": 7,
     "auto_pace": True,       # apply pace insights automatically (VDOT ±0.5)
     "run_hour": 8,           # usual training hour (for the weather forecast)
@@ -1438,10 +1460,18 @@ def get_settings(s: Session) -> dict:
 def update_settings(s: Session, **kw) -> dict:
     if "unit_system" in kw:
         validate_unit_system(kw["unit_system"])
-    cur = get_settings(s)
+    # Serialize read/merge/write even on the first save. SQLite locks on the
+    # insert; PostgreSQL locks the user's existing settings row on SELECT.
+    insert = sqlite_insert if s.get_bind().dialect.name == "sqlite" else pg_insert
+    uid = current_user_id()
+    s.execute(insert(Meta).values(user_id=uid, key="settings", value={}).on_conflict_do_nothing())
+    row = s.exec(select(Meta).where(Meta.user_id == uid, Meta.key == "settings")
+                 .with_for_update().execution_options(populate_existing=True)).one()
+    cur = {**DEFAULT_SETTINGS, **row.value}
     cur.update({k: v for k, v in kw.items() if k in DEFAULT_SETTINGS})
-    meta_set(s, "settings", cur)
-    return cur
+    row.value = cur
+    s.commit()
+    return get_settings(s)
 
 
 def _location(s: Session) -> tuple[float, float] | None:
@@ -1474,6 +1504,13 @@ class ActivityLapProviderError(RuntimeError):
 
 def _linked_workout(s: Session, act: Activity) -> PlannedWorkout | None:
     return s.exec(select(PlannedWorkout).where(PlannedWorkout.activity_id == act.id).order_by(PlannedWorkout.id)).first()
+
+
+def activity_share_image(s: Session, aid: int) -> bytes:
+    act = s.get(Activity, aid)
+    if not act or not (pw := _linked_workout(s, act)):
+        raise ActivityNotFound
+    return share_image.render(act.data, pw.data, get_settings(s)["unit_system"])
 
 
 def _comparison_key(s: Session, pw: PlannedWorkout | None) -> str:
