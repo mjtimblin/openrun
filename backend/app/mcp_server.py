@@ -28,7 +28,8 @@ from .tenancy import as_user
 def _instructions(language: str | None = None) -> str:
     if language is None:
         language = i18n.language_name()
-    return coach.SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language) + " Read unit_system from get_athlete_profile before coaching. Use that preference in prose; all tool argument and numeric response measurements remain metric (m, km, kg, s/km). Convert imperial user inputs before tool calls. Never resnap measured/custom/official race distances."
+    base = coach.SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language)
+    return f"{base}\n\nRead unit_system from get_athlete_profile before giving pace or distance guidance.\n{coach.UNIT_INSTRUCTIONS}"
 
 
 async def list_tools(ctx, params) -> types.ListToolsResult:

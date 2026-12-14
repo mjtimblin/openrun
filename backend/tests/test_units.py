@@ -236,6 +236,12 @@ def test_http_scheduler_coach_and_mcp_keep_account_units(monkeypatch):
     from app.ai import coach
 
     init_db()
+    monkeypatch.setattr(S, "recent_activities", lambda s, days: [
+        {"date": dt.date.today().isoformat(), "distance_m": 10000, "pace_s_km": 300},
+    ])
+    monkeypatch.setattr(S, "list_workouts", lambda s, start, end: [{"id": 1, "date": start, "title": "Easy", "status": "planned",
+                        "steps": [{"kind": "run", "duration_type": "distance", "duration_value": MILE_M,
+                                   "pace_fast": 300, "pace_slow": 330}]}])
     with Session(engine) as s:
         users = [User(username=f"unit-context-{uuid.uuid4().hex}", lang=lang) for lang in ("es", "en")]
         s.add_all(users)
@@ -249,14 +255,33 @@ def test_http_scheduler_coach_and_mcp_keep_account_units(monkeypatch):
         assert response.json()["unit_system"] == units
         assert client.put("/api/settings", json={"unit_system": "yards"}).status_code == 422
         assert client.put("/api/settings", json={"auto_push": False}).json()["unit_system"] == units
+        expected_pace = "8:03/mi" if units == "imperial" else "5:00/km"
         with as_user(uid), Session(engine) as s:
             S.update_settings(s, sync_time="00:00", auto_sync=True)
-            assert coach.run_tool(s, "get_athlete_profile", {})["unit_system"] == units
+            S.update_athlete(s, vdot=45)
+            race = S.add_race(s, "Unit Test 5K", "2030-01-01", 5000, "A")
             assert f"prefers {units} units" in coach.system_prompt(s)
+            snapshot = json.loads(coach.context_snapshot(s))
+            assert snapshot["actividades_14d"][0]["pace_display"] == expected_pace
         monkeypatch.setenv("OPENRUN_USER_ID", str(uid))
         monkeypatch.setattr(mcp_server, "REMOTE_URL", "")
         result = mcp_server.call("get_athlete_profile", {})
-        assert json.loads(result.content[0].text)["unit_system"] == units
+        profile = json.loads(result.content[0].text)
+        assert profile["unit_system"] == units
+        assert profile["paces_display"] == snapshot["atleta"]["ritmos_por_zona"]
+        assert profile["paces"]["easy"]["fast"] == training_paces(45).as_dict()["easy"]["fast"]
+        result = mcp_server.call("get_recent_activities", {})
+        activity = json.loads(result.content[0].text)[0]
+        assert activity["pace_s_km"] == 300
+        assert activity["pace_display"] == expected_pace
+        result = mcp_server.call("get_workouts", {"start": "2027-01-01", "end": "2027-01-02"})
+        assert expected_pace in json.loads(result.content[0].text)[0]["steps_readable"]
+        result = mcp_server.call("get_race_strategy", {"id": race["id"]})
+        strategy = json.loads(result.content[0].text)
+        first = strategy["segments"][0]
+        assert first["distance_m"] == pytest.approx(MILE_M if units == "imperial" else 1000)
+        assert first["pace_display"] == pace(first["pace_s"], units)
+        assert strategy["avg_pace_display"] == pace(strategy["avg_pace_s_km"], units)
     monkeypatch.setattr(scheduler, "user_ids", lambda: ids)
     monkeypatch.setattr(scheduler.G, "cooling_down", lambda: False)
     monkeypatch.setattr(scheduler, "_hourly", lambda ran: None)

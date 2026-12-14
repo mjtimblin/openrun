@@ -20,13 +20,13 @@ from .. import services as S
 from ..db import ChatMessage
 from ..i18n import _, language_name
 from ..training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
-from ..units import PACE_RANGE_INSTRUCTION, pace_range
+from ..units import PACE_RANGE_INSTRUCTION, distance, pace, pace_range
 
 MODEL = os.getenv("OPENRUN_MODEL", "claude-opus-5-5")
 EFFORT = os.getenv("OPENRUN_EFFORT", "medium")
 MAX_TOOL_ROUNDS = 12
 
-SYSTEM = PACE_RANGE_INSTRUCTION + "\n" + """You are OpenRun's running coach. Direct and friendly.
+SYSTEM = """You are OpenRun's running coach. Direct and friendly.
 
 Principles (mandatory, evidence-based):
 - ~80/20 intensity distribution (Seiler): at most 2 quality sessions per week + an easy long run.
@@ -51,17 +51,25 @@ How to work:
   (the physiological adaptation sought and the evidence). Offer to send it to Garmin with push_to_garmin.
 - To change an existing workout use create_workout with replace_id.
 - To review an individual activity or execution of a planned session, use get_activity with its internal ID from get_recent_activities.
-- Tool display strings already follow configured units; do not convert them again. Numeric measurements remain metric.
 - Be concrete: numbers, dates, paces (read paces from the tools). Keep answers short.
 - Only running workouts can be sent to Garmin (not strength). Don't promise actions your tools can't do.
 - NEVER use tools that change data (generate_plan, create_workout, move_workout, delete_workout, add_extra_run,
   not_feeling_100, adapt_today_to_readiness, push_to_garmin, add_race, delete_race, update_athlete_profile, calculate_vdot with save)
   unless the athlete explicitly asked for it in their last message. If you think it's a good idea, propose it and ask first.
-- Efficiency: the CURRENT SUMMARY already has the plan, upcoming workouts, readiness, load, activities, records, predictions and
-  races (its keys are in Spanish). Don't call tools to read that. If you need several tools, request them all at once in one answer.
+- If you need several tools, request them all at once in one answer.
 - Always answer in {language}, without words from other languages. Workout titles and notes come from the app in
   the athlete's language.
 Today's date: {today}."""
+
+UNIT_INSTRUCTIONS = f"""Use the athlete's current unit_system for every measurement in user-facing prose, including tables,
+workout steps, and race splits. For imperial use min/mi, miles, feet and pounds; for metric use min/km, km, m and kg.
+Label every pace or pace range with its unit. {PACE_RANGE_INSTRUCTION} Prefer account-formatted display fields
+and steps_readable; do not convert those again. Raw paces are seconds per km: multiply by 1.609344 for seconds per
+mile (300 s/km = 5:00/km = 8:03/mi). Never just change the label. For race guidance prefer segments and their
+pace_display over legacy kilometre splits. Follow the current preference even if earlier messages used other units,
+unless the athlete explicitly asks for another unit. Keep official race names and exact measured or prescribed distances.
+Tool arguments and numeric measurements stay metric (m, km, kg, s/km); convert imperial inputs before tool calls.
+Plans and adaptations use their persisted generation policy."""
 
 SNAPSHOT_INTRO = ("\n\nCURRENT ATHLETE SUMMARY (real OpenRun data, already read for you). Use it directly; "
                   "only call tools if you need more detail (a workout's steps, a longer history) or to make changes:\n")
@@ -81,7 +89,7 @@ STEP_SCHEMA = {
 }
 
 TOOLS: list[dict[str, Any]] = [
-    {"name": "get_athlete_profile", "description": "Athlete profile: VDOT, paces per zone, predictions, HR zones.",
+    {"name": "get_athlete_profile", "description": "Read the athlete's current unit_system for coaching, VDOT, account-formatted paces_display by zone, predictions and HR zones.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "update_athlete_profile", "description": "Updates athlete data (age, sex, max HR, resting HR, LTHR, km/week).",
      "input_schema": {"type": "object", "properties": {"age": {"type": "integer"}, "sex": {"type": "string", "enum": ["male", "female"]},
@@ -129,7 +137,7 @@ TOOLS: list[dict[str, Any]] = [
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "list_races", "description": "Races the athlete has entered (priority A goal / B tune-up / C training).",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_race_strategy", "description": "Strategy for an entered race: km-by-km target pace adjusted for the course elevation (GPX or approximate profile), flat vs course prediction, heat forecast and gel/carb plan.",
+    {"name": "get_race_strategy", "description": "Strategy for an entered race: elevation-adjusted target paces in mile or kilometre segments according to the athlete's settings, flat vs course prediction, heat forecast and gel/carb plan.",
      "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}, "mode": {"type": "string", "enum": ["conservative", "realistic", "ambitious"]}}, "required": ["id"]}},
     {"name": "search_race_calendar", "description": "Searches upcoming races in the Orycron Sport calendar (Salamanca area, Spain). With external_id returns the details (place, time, distances).",
      "input_schema": {"type": "object", "properties": {"query": {"type": "string"}, "external_id": {"type": "string"}}}},
@@ -173,15 +181,30 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
-def _strip_heavy(ws: list[dict]) -> list[dict]:
+def _display_pace_ranges(paces: dict, units: str) -> dict[str, str]:
+    return {zone: pace_range(bounds["fast"], bounds["slow"], units)
+            for zone, bounds in paces.items() if isinstance(bounds, dict)}
+
+
+def _strip_heavy(ws: list[dict], units: str) -> list[dict]:
     from ..training.workouts import Step, describe_steps
-    return [{k: v for k, v in w.items() if k not in ("steps", "description")} | {"steps_readable": describe_steps([Step.from_dict(s) for s in w.get("steps", [])])} for w in ws]
+    return [{k: v for k, v in w.items() if k not in ("steps", "description")} | {
+        "steps_readable": describe_steps([Step.from_dict(s) for s in w.get("steps", [])], unit_system=units),
+    } for w in ws]
+
+
+def _recent_activities(s: Session, days: int, units: str) -> list[dict]:
+    return [{**a, "pace_display": pace(a["pace_s_km"], units) if a.get("pace_s_km") else None,
+             "distance_display": distance(a["distance_m"], units) if a.get("distance_m") else None}
+            for a in S.recent_activities(s, days)]
 
 
 def run_tool(s: Session, name: str, args: dict) -> Any:
     today = dt.date.today()
     if name == "get_athlete_profile":
-        return {**S.athlete_profile(s), "unit_system": S.get_settings(s)["unit_system"]}
+        profile = S.athlete_profile(s)
+        units = S.get_settings(s)["unit_system"]
+        return {**profile, "unit_system": units, "paces_display": _display_pace_ranges(profile.get("paces", {}), units)}
     if name == "update_athlete_profile":
         return S.update_athlete(s, **args)
     if name == "get_plan_overview":
@@ -191,13 +214,13 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
         return {**{k: v for k, v in p.items() if k != "weeks"},
                 "weeks": [{k: v for k, v in w.items() if k != "workouts"} | {"n_workouts": len(w["workouts"])} for w in p["weeks"]]}
     if name == "get_workouts":
-        return _strip_heavy(S.list_workouts(s, args["start"], args["end"]))
+        return _strip_heavy(S.list_workouts(s, args["start"], args["end"]), S.get_settings(s)["unit_system"])
     if name == "get_activity":
         if "activity_id" not in args or set(args) - {"activity_id", "lap_offset", "lap_limit"}:
             raise ValueError("get_activity requires activity_id and accepts only lap_offset and lap_limit")
         return S.get_activity(s, **args)
     if name == "get_recent_activities":
-        return S.recent_activities(s, args.get("days", 21))
+        return _recent_activities(s, args.get("days", 21), S.get_settings(s)["unit_system"])
     if name == "get_readiness":
         return {**S.readiness_view(s), "last_14_days": S.wellness_rows(s, 14)}
     if name == "get_training_load":
@@ -205,7 +228,9 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
         return {"series": tl["series"], "fitness_estimate_from_hr": S.fitness_estimate(s)}
     if name == "calculate_vdot":
         v = vdot_from_race(RACE_DISTANCES_M[args["distance"]], parse_time(args["time"]))
-        out = {"vdot": round(v, 1), "paces": training_paces(v).as_dict(), "predictions": race_predictions(v)}
+        paces = training_paces(v).as_dict()
+        units = S.get_settings(s)["unit_system"]
+        out = {"vdot": round(v, 1), "paces": paces, "paces_display": _display_pace_ranges(paces, units), "predictions": race_predictions(v)}
         if args.get("save"):
             out["recalibration"] = S.recalibrate_paces(s, v, f"{args['distance']} {args['time']}")
         return out
@@ -224,14 +249,18 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
     if name == "list_races":
         return S.list_races(s)
     if name == "get_race_strategy":
-        st = S.race_strategy(s, args["id"], args.get("mode"))
         from ..training.vdot import fmt_pace, fmt_time
+
+        st = S.race_strategy(s, args["id"], args.get("mode"))
+        units = st["segment_unit"]
         return {"carrera": st["race"]["name"], "fecha": st["race"]["date"], "salida": st["start_time"], "modo": st["mode"],
-                "objetivo": fmt_time(st["target_s"]), "media": fmt_pace(st["avg_pace_s"]), "mitad": fmt_time(st["half_s"]) if st["half_s"] else None,
-                "recorrido": {k: st["course"][k] for k in ("name", "approx", "flat", "gain_m", "loss_m", "factor")},
-                "prediccion": {k: fmt_time(v) for k, v in st["prediction"]["modes"].items()}, "tiempo": st["weather"],
-                "km": [f"{k['km']}: {fmt_pace(k['pace_s'])} {k['terrain']}{' — ' + k['note'] if k['note'] else ''}" for k in st["kms"]],
-                "segments": st["segments"], "unit_system": S.get_settings(s)["unit_system"], "avg_pace_s_km": st["avg_pace_s"], "comida": st["fuel"]}
+                 "objetivo": fmt_time(st["target_s"]), "media": fmt_pace(st["avg_pace_s"]), "mitad": fmt_time(st["half_s"]) if st["half_s"] else None,
+                 "avg_pace_display": pace(st["avg_pace_s"], units),
+                 "recorrido": {k: st["course"][k] for k in ("name", "approx", "flat", "gain_m", "loss_m", "factor")},
+                 "prediccion": {k: fmt_time(v) for k, v in st["prediction"]["modes"].items()}, "tiempo": st["weather"],
+                 "km": [f"{k['km']}: {fmt_pace(k['pace_s'])} {k['terrain']}{' — ' + k['note'] if k['note'] else ''}" for k in st["kms"]],
+                 "segments": [{**row, "pace_display": pace(row["pace_s"], units)} for row in st["segments"]],
+                 "unit_system": units, "avg_pace_s_km": st["avg_pace_s"], "comida": st["fuel"]}
     if name == "search_race_calendar":
         from ..integrations import orycron
         if args.get("external_id"):
@@ -259,7 +288,7 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
     if name == "report_break":
         return S.report_break(s, int(args["days"]), args.get("reason", "other"))
     if name == "not_feeling_100":
-        return _strip_heavy(S.not_feeling_well(s, args["days"], args.get("mode", "reduce")))
+        return _strip_heavy(S.not_feeling_well(s, args["days"], args.get("mode", "reduce")), S.get_settings(s)["unit_system"])
     if name == "push_to_garmin":
         return S.push_to_garmin(s, args["ids"])
     raise ValueError(f"herramienta desconocida: {name}")
@@ -324,7 +353,8 @@ def _openai_client():
 def context_snapshot(s: Session) -> str:
     """Compact JSON of what the coach usually needs, so small models answer in 1 round instead of 6."""
     today = dt.date.today()
-    snap: dict[str, Any] = {"hoy": today.isoformat()}
+    units = S.get_settings(s)["unit_system"]
+    snap: dict[str, Any] = {"hoy": today.isoformat(), "unit_system": units}
 
     def part(key: str, fn) -> None:
         try:
@@ -337,7 +367,7 @@ def context_snapshot(s: Session) -> str:
     def athlete():
         a = S.athlete_profile(s)
         return {"vdot": a.get("vdot"), "fc_max": a.get("max_hr"), "fc_reposo": a.get("rest_hr"), "lthr": a.get("lthr"),
-                "ritmos_por_zona": {z: pace_range(p["fast"], p["slow"], S.get_settings(s)["unit_system"]) for z, p in (a.get("paces") or {}).items() if isinstance(p, dict)}}
+                "ritmos_por_zona": _display_pace_ranges(a.get("paces", {}), units)}
 
     def plan():
         p = S.plan_overview(s)
@@ -366,9 +396,9 @@ def context_snapshot(s: Session) -> str:
 
     def activities():
         out = []
-        for a in S.recent_activities(s, 14)[:8]:
-            out.append({"fecha": a["date"], "nombre": (a.get("name") or "")[:40], "deporte": a.get("sport"), "km": round((a.get("distance_m") or 0) / 1000, 1),
-                        "ritmo": f"{int(a['pace_s_km'] // 60)}:{int(a['pace_s_km'] % 60):02d}" if a.get("pace_s_km") else None,
+        for a in _recent_activities(s, 14, units)[:8]:
+            out.append({"fecha": a["date"], "nombre": (a.get("name") or "")[:40], "deporte": a.get("sport"),
+                        "distance_display": a["distance_display"], "pace_display": a["pace_display"],
                         "fc": a.get("avg_hr"), "analisis": (a.get("analysis") or {}).get("verdict")})
         return out
 
@@ -386,7 +416,6 @@ def context_snapshot(s: Session) -> str:
         return [{"id": r["id"], "nombre": r["name"], "fecha": r["date"], "km": round(r["distance_m"] / 1000, 1) if r.get("distance_m") else None,
                  "prioridad": r["priority"]} for r in S.list_races(s) if r["days_to_go"] >= 0]
 
-    snap["unit_system"] = S.get_settings(s)["unit_system"]
     for key, fn in (("atleta", athlete), ("plan", plan), ("proximos_entrenos", next_days), ("readiness", readiness),
                     ("carga", load), ("actividades_14d", activities), ("records", records), ("predicciones", predictions),
                     ("carreras", races)):
@@ -395,7 +424,9 @@ def context_snapshot(s: Session) -> str:
 
 
 def system_prompt(s: Session) -> str:
-    return SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language_name()) + f"\nThe athlete prefers {S.get_settings(s)['unit_system']} units. Use miles, feet, pounds and min/mi in prose for imperial, otherwise metric. All tool arguments and numeric data remain canonical metric (m, km, kg, s/km); convert user input before tool calls. Never snap measured, custom or official race distances. Plans and adaptations use their persisted generation policy.\n" + SNAPSHOT_INTRO + context_snapshot(s)
+    base = SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language_name())
+    units = S.get_settings(s)["unit_system"]
+    return f"{base}\n\nThe athlete prefers {units} units.\n{UNIT_INSTRUCTIONS}{SNAPSHOT_INTRO}{context_snapshot(s)}"
 
 
 # Small free models sometimes leak tokens from other scripts (Hangul, CJK, Cyrillic...) into Spanish text.
