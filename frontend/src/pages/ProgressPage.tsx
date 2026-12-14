@@ -90,7 +90,8 @@ function RecordsView() {
   )
 }
 
-function PredictionsView() {
+function PredictionsView({ goal }: { goal?: string }) {
+  const distances = goal && PRED_KEYS.includes(goal) ? [goal, ...PRED_KEYS.filter(k => k !== goal)] : PRED_KEYS
   const { data, loading, reload } = useApi<Pred>('/api/predictions')
   const [msg, setMsg] = useState<string | null>(null)
   const c = useTokens()
@@ -118,13 +119,13 @@ function PredictionsView() {
       <div className="card">
         <div className="card-head"><span className="micro">{t('progress.racePrediction')}</span>{data.consensus_vdot && <span className="chip num">{t('progress.consensusVdot')} {data.consensus_vdot}</span>}</div>
         <div className="only-mobile list">
-          {PRED_KEYS.map((k) => (
+          {distances.map((k) => (
             <div key={k} className="list-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
               <div className="row spread">
                 <b>{DIST_LABEL[k]}</b>
                 <span><b className="big-time">{data.consensus[k]?.time ?? '–'}</b> <span className="small muted">{fmtPace(data.consensus[k]?.pace_s_km)}{paceUnit()}</span></span>
               </div>
-              <div className="small muted num">{models.map((m) => `${data.models[m].label} ${data.models[m].times[k]?.time ?? '–'}`).join(' · ')}</div>
+              <details className="small num"><summary>{t('readiness.details')}</summary>{models.map(m => <div key={m} className="row spread"><span>{data.models[m].label}</span><b>{data.models[m].times[k]?.time ?? '–'}</b></div>)}</details>
             </div>
           ))}
         </div>
@@ -132,7 +133,7 @@ function PredictionsView() {
           <table>
             <thead><tr><th>{t('common.distance')}</th><th className="n">{t('progress.consensus')}</th>{models.map((m) => <th key={m} className="n">{data.models[m].label}</th>)}</tr></thead>
             <tbody>
-              {PRED_KEYS.map((k) => (
+              {distances.map((k) => (
                 <tr key={k}>
                   <td style={{ fontWeight: 600 }}>{DIST_LABEL[k]}</td>
                   <td className="n"><b className="big-time" style={{ fontSize: 17 }}>{data.consensus[k]?.time ?? '–'}</b><div className="small muted">{fmtPace(data.consensus[k]?.pace_s_km)}{paceUnit()}</div></td>
@@ -233,7 +234,7 @@ function HealthView() {
               <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} domain={['auto', 'auto']} unit=" ms" width={64} />
               <ChartTooltip />
               {data?.readiness.swc_low && data.readiness.swc_high && <ReferenceArea y1={data.readiness.swc_low} y2={data.readiness.swc_high} fill={c.good} fillOpacity={0.14} />}
-              <Line dataKey="hrv_rmssd" name="HRV" stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+              <Line dataKey="hrv_rmssd" name="HRV" unit=" ms" stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} />
             </LineChart>
           </ResponsiveContainer>
         )}
@@ -248,7 +249,7 @@ function HealthView() {
               <YAxis stroke={c.muted} fontSize={12} tickLine={false} axisLine={false} domain={['auto', 'auto']} />
               <ChartTooltip />
               <Legend />
-              <Line dataKey="sleep_score" name={t('progress.sleep0100')} stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+              <Line dataKey="sleep_score" name={t('progress.sleep0100')} stroke={c.s2} strokeWidth={2} dot={{ r: 3 }} />
               <Line dataKey="rest_hr" name={t('progress.restingHrBpm')} stroke={c.s1} strokeWidth={2} dot={{ r: 3 }} connectNulls />
             </LineChart>
           </ResponsiveContainer>
@@ -292,17 +293,17 @@ function PaceInsightsCard({ onApplied }: { onApplied: () => void }) {
   )
 }
 
-export default function ProgressPage() {
+export default function ProgressPage({ goal }: { goal?: string }) {
   const [sec, setSec] = useState<Section>(() => {
     try { const v = localStorage.getItem('progress-sec') as Section; return ['records', 'pred', 'load', 'health'].includes(v) ? v : 'records' } catch { return 'records' }
   })
   useEffect(() => { try { localStorage.setItem('progress-sec', sec) } catch { /* private mode */ } }, [sec])
   return (
-    <div className="stack">
+    <div className="stack progress-page">
       <Segmented label={t('progress.section')} value={sec} onChange={setSec}
         options={[['records', t('progress.records')], ['pred', t('progress.predictions')], ['load', t('progress.load')], ['health', t('progress.health')]]} />
       {sec === 'records' && <RecordsView />}
-      {sec === 'pred' && <PredictionsView />}
+      {sec === 'pred' && <PredictionsView goal={goal} />}
       {sec === 'load' && <LoadView />}
       {sec === 'health' && <HealthView />}
     </div>

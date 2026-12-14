@@ -1,12 +1,13 @@
-import { distanceUnit, inputKm, fmtDistance, fmtTemperature } from '../units'
+import { distanceUnit, inputKm, fmtDistance, fmtTemperature, fmtDur } from '../units'
 import { useState } from 'react'
 import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import StepProfile from '../components/StepProfile'
 import WorkoutChangeHistory from '../components/WorkoutChangeHistory'
-import WorkoutDetail, { Steps, WorkoutMeta } from '../components/WorkoutDetail'
+import WorkoutDetail, { WorkoutMeta } from '../components/WorkoutDetail'
 import { Banner, Empty, Icon, Skeleton } from '../ui'
-import ReadinessCard from '../components/ReadinessCard'
+import ReadinessCard, { type ReadinessView, RADVICE } from '../components/ReadinessCard'
+import { type Act, ActFacts } from './ActivitiesPage'
 import { ReplanCard } from '../components/Replan'
 import { t } from '../i18n'
 import { raceStrategyHash, tabHash, type Tab } from '../routes'
@@ -26,16 +27,17 @@ function WeatherChip({ date, w }: { date: string; w: Workout }) {
   )
 }
 
-function Hero({ w, date, next, onOpen, onPushed, onRestored }: { w: Workout | null; date: string; next?: Workout | null; onOpen: (w: Workout) => void; onPushed: () => void; onRestored: () => void }) {
+function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected, week }: { w: Workout | null; date: string; next?: Workout | null; onOpen: (w: Workout) => void; onPushed: () => void; onRestored: () => void; warning?: string; connected: boolean; week?: string }) {
+  const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [an, setAn] = useState(false)
   const [restored, setRestored] = useState(false)
   const today = iso(new Date())
-  const label = date === today ? t('navigation.today') : fmtDate(date, { weekday: 'long', day: 'numeric', month: 'short' })
+  const label = week ?? (date === today ? t('navigation.today') : t('navigation.plan'))
   if (!w)
     return (
-      <div className="card hero" style={{ ['--hero-zone' as string]: 'var(--z0)' }}>
+      <div className="card hero">
         <div className="micro">{label}</div>
         <h2 style={{ marginTop: 6 }}>{t('common.restLabel')}</h2>
         <p className="text-2" style={{ marginTop: 6 }}>{t('today.sleepingWellEatingEnough')}</p>
@@ -54,7 +56,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored }: { w: Workout | nu
     )
   const lvl = workoutLevel(w)
   return (
-    <div className="card hero" style={{ ['--hero-zone' as string]: zoneVar(lvl) }}>
+    <div className="card hero">
       <div className="row spread">
         <span className="micro">{label}</span>
         <div className="row">
@@ -64,28 +66,29 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored }: { w: Workout | nu
           {w.extra && <span className="chip chip-outline">{t('common.optional')}</span>}
         </div>
       </div>
-      <h2 style={{ marginTop: 6, fontSize: 28, lineHeight: '34px' }}>{w.title}</h2>
-      <div className="text-2 num" style={{ marginTop: 4 }}><WorkoutMeta w={w} />{w.sport === 'running' ? ` · ${levelLabel(lvl)}` : ''}</div>
-      {w.sport === 'running' && <div style={{ marginTop: 16 }}><StepProfile key={w.automatic_change_status} steps={w.steps} /></div>}
+      <h2>{w.title}</h2>
+      <div className="text-2">{w.sport === 'running' ? levelLabel(lvl) : t('common.strength')}</div>
+      <div className="session-stats num">
+        {w.distance_km > 0 && <div><b>{fmtDistance(w.distance_km * 1000)}</b>{t('common.distance')}</div>}
+        {w.duration_min > 0 && <div><b>{fmtDur(w.duration_min)}</b>{t('common.time')}</div>}
+      </div>
+      {w.sport === 'running' && <StepProfile key={w.automatic_change_status} steps={w.steps} legend={false} />}
       {w.status !== 'done' && date >= iso(new Date()) && daysBetween(iso(new Date()), date) <= 2 && <WeatherChip date={date} w={w} />}
       {w.note && <div style={{ marginTop: 12 }}><Banner>{w.note}</Banner></div>}
-      <details style={{ marginTop: 12 }}>
-        <summary className="small">{t('today.stepsRationale')}</summary>
-        <p className="small text-2" style={{ marginTop: 8 }}>{w.description}</p>
-        {w.sport === 'running' && <Steps steps={w.steps} />}
-      </details>
+      {warning && w.status !== 'done' && <div role="status" style={{ marginTop: 12 }}><Banner>{warning}</Banner></div>}
       <div className="row" style={{ marginTop: 16 }}>
         {w.status === 'done' && w.activity_id
           ? <button className="btn btn-primary" onClick={() => setAn(true)}><Icon name="activity" />{t('common.actualVsPlan')}</button>
-          : <button className="btn btn-primary" onClick={() => onOpen(w)}>{t('today.viewDetails')}</button>}
+          : <button className="btn btn-primary" onClick={() => onOpen(w)}>{t('today.viewWorkout')} <Icon name="chevronRight" size={16} /></button>}
         {w.status === 'done' && w.activity_id && <button className="btn" onClick={() => onOpen(w)}>{t('today.viewWorkout')}</button>}
-        {w.sport === 'running' && w.status !== 'done' && date >= today && (
+        {connected && w.sport === 'running' && w.status !== 'done' && date >= today && (
           <button className="btn" disabled={busy} onClick={async () => {
             setBusy(true)
             setErr(null)
             try {
               const r = await api.post<{ ok: boolean; error?: string }[]>('/api/garmin/push', { ids: [w.id] })
               if (!r[0]?.ok) throw new Error(r[0]?.error ?? 'error')
+              setSent(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
               onPushed()
             } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
           }}>
@@ -93,6 +96,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored }: { w: Workout | nu
           </button>
         )}
       </div>
+      {sent && <div role="status" className="small">{t('today.watch')} · {sent}</div>}
       <WorkoutChangeHistory w={w} disabled={busy} onRestored={() => { setErr(null); setRestored(true); onRestored() }} />
       {restored && <div role="status" style={{ marginTop: 10 }}><Banner tone="ok">{t('workout.history.success')}</Banner></div>}
       {err && <div style={{ marginTop: 10 }}><Banner tone="bad">{err}</Banner></div>}
@@ -113,13 +117,11 @@ function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map
         return (
           <button key={d} className={`daycell ${d === today ? 'today' : ''}`} aria-pressed={d === sel} onClick={() => onSel(d)}
             aria-label={`${fmtDate(d, { weekday: 'long', day: 'numeric' })}: ${ws.map((w) => w.title).join(', ') || t('common.rest')}`}>
-            <span className="dname">{dn}</span>
-            <span className="dnum">{+d.slice(8)}</span>
-            <span className="dkm num">{runs.length ? fmtDistance(runs.reduce((a, w) => a + (w.distance_km || 0), 0) * 1000, 1) : ws.length ? t('today.gym') : ''}</span>
-            <span className="bars">
-              {ws.map((w) => <span key={w.id} className={w.extra ? 'extra' : ''} style={{ ['--zc' as string]: zoneVar(workoutLevel(w)) }} />)}
-            </span>
-            {done && <Icon name="check" size={14} className="done" />}
+            <span className="small muted">{dn} {+d.slice(8)}</span>
+            <span className="zbar" style={{ ['--zc' as string]: ws.length ? zoneVar(workoutLevel(ws[0])) : 'var(--border-strong)' }} />
+            <span className="grow"><b>{ws.map(w => w.title).join(' + ') || t('common.restLabel')}</b><span className="small muted">{ws.map(w => [w.sport === 'running' && levelLabel(workoutLevel(w)), w.duration_min > 0 && fmtDur(w.duration_min)].filter(Boolean).join(' · ')).join(' + ')}</span></span>
+            {!!runs.length && <b className="num">{fmtDistance(runs.reduce((a, w) => a + (w.distance_km || 0), 0) * 1000, 1)}</b>}
+            <Icon name={done ? 'check' : 'chevronRight'} size={16} className={done ? 'good' : 'muted'} />
           </button>
         )
       })}
@@ -165,7 +167,7 @@ function RaceSoonCard({ r }: { r: Race }) {
       <div className="row spread" style={{ flexWrap: 'nowrap' }}>
         <div style={{ minWidth: 0 }}>
           <div className="micro">{r.days_to_go === 0 ? t('today.raceDay') : r.days_to_go === 1 ? t('today.tomorrow') : t('race.countdown.days', { n: r.days_to_go })}</div>
-          <div style={{ fontWeight: 700, fontSize: 18, marginTop: 4 }}>🏁 {r.name}</div>
+          <div style={{ fontWeight: 700, fontSize: 18, marginTop: 4 }}>{r.name}</div>
           <div className="small muted">{r.strategy_target_s ? `${t('common.goal')} ${fmtTime(r.strategy_target_s)} · ` : ''}{t('today.paceElevationWeatherFuelling')}</div>
         </div>
         <span className="btn btn-primary btn-sm" style={{ flex: 'none' }}>{t('today.strategy')}<Icon name="chevronRight" size={16} /></span>
@@ -174,13 +176,24 @@ function RaceSoonCard({ r }: { r: Race }) {
   )
 }
 
-export default function TodayPage({ plan, reload, go }: { plan: Plan | null | undefined; reload: () => void; go: (t: Tab) => void }) {
+function LatestActivity() {
+  const { data } = useApi<Act[]>('/api/activities?days=30')
+  const [open, setOpen] = useState(false)
+  const a = data?.find(item => item.sport.includes('run'))
+  if (!a) return null
+  return <div className="card"><h2>{t('today.latest')}</h2>
+    <button className="list-row" onClick={() => setOpen(true)}><div className="grow"><b>{a.name}</b><div className="small muted">{fmtDate(a.date)}</div><ActFacts a={a} /></div><Icon name="chevronRight" /></button>
+    {open && <ActivityAnalysisSheet activityId={a.id} title={a.name} laps={!!a.analysis || !!a.external_id?.startsWith('garmin:')} onClose={() => setOpen(false)} />}
+  </div>
+}
+
+export default function TodayPage({ plan, reload, go, connected }: { plan: Plan | null | undefined; reload: () => void; go: (t: Tab) => void; connected: boolean }) {
   const today = iso(new Date())
   const races = useApi<Race[]>('/api/races')
   const [sel, setSel] = useState<string | null>(null)
   const [pick, setPick] = useState<Workout | null>(null)
-  const [readinessRevision, setReadinessRevision] = useState(0)
-  const refreshWorkout = () => { reload(); setReadinessRevision((revision) => revision + 1) }
+  const readiness = useApi<ReadinessView>(plan ? '/api/readiness' : null)
+  const refreshWorkout = () => { reload(); readiness.reload() }
 
   if (plan === undefined) return <div className="stack"><Skeleton h={28} w={240} /><Skeleton h={260} /><Skeleton h={90} /></div>
 
@@ -198,25 +211,21 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
   const nextW = heroW ? null : all.filter((w) => w.date > selDay && w.sport === 'running' && w.status !== 'skipped' && w.status !== 'done').sort((a, b) => a.date.localeCompare(b.date))[0]
   const nextA = races.data?.find((r) => r.priority === 'A' && r.days_to_go >= 0)
   const nextRace = nextA ?? races.data?.find((r) => r.days_to_go >= 0)
+  const status = readiness.data?.readiness.status
+  const warning = selDay === today && (status === 'amber' || status === 'red' || readiness.data?.proposal) ? readiness.data?.proposal?.reason || readiness.data?.readiness.reasons[0] || (status && RADVICE[status]) : undefined
+  const raceSoon = nextRace && nextRace.days_to_go <= 7
+  const week = weekNow && weekNow.index >= 1 && plan ? `${PHASE_LABEL[weekNow.phase] ?? weekNow.phase} · ${t('today.weekLabel', { n: weekNow.index, total: plan.weeks.filter(x => x.index >= 1).length })}${weekNow.is_recovery ? ` · ${t('common.recoveryWeek')}` : ''}` : undefined
 
   return (
     <div className="stack">
       <div className="row spread">
         <div>
-          <div className="text-2" style={{ fontWeight: 600 }}>{cap(fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
-          {weekNow && plan && (weekNow.index >= 1
-            ? <div className="small muted">{t('today.weekLabel', { n: weekNow.index, total: plan.weeks.filter((x) => x.index >= 1).length })} · {PHASE_LABEL[weekNow.phase] ?? weekNow.phase}{weekNow.is_recovery ? ` · ${t('common.recoveryWeek')}` : ''}</div>
-            : <div className="small muted">{t('today.beforePlan')}</div>)}
+          <div className="text-2" style={{ fontWeight: 600 }}>{cap(fmtDate(selDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
         </div>
-        {nextRace && (
-          <a href={tabHash('races')} className="chip" style={{ textDecoration: 'none' }}>
-            <span className={`prio prio-${nextRace.priority}`} style={{ width: 18, height: 18, fontSize: 10 }}>{nextRace.priority}</span>
-            {nextRace.name.length > 28 ? nextRace.name.slice(0, 26) + '…' : nextRace.name} · {nextRace.days_to_go} d
-          </a>
-        )}
+        {selDay !== today && <button className="btn btn-sm" onClick={() => setSel(today)}>{t('today.return')}</button>}
       </div>
 
-      {nextRace && nextRace.days_to_go <= 21 && (nextRace.distance_m ?? 0) >= 3000 && <RaceSoonCard r={nextRace} />}
+      {nextRace && (raceSoon || !plan) && <RaceSoonCard r={nextRace} />}
 
       {!plan ? (
         <div className="card">
@@ -240,9 +249,9 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
               </div>
             </div>
           )}
-          <div className="grid-2">
+          <div className="today-grid">
             <div className="stack">
-              <Hero key={heroW?.id ?? selDay} w={heroW} date={selDay} next={nextW} onOpen={setPick} onPushed={reload} onRestored={refreshWorkout} />
+              <Hero key={heroW?.id ?? selDay} w={heroW} date={selDay} next={nextW} onOpen={setPick} onPushed={reload} onRestored={refreshWorkout} connected={connected} warning={warning} week={week} />
               {otherWs.map((w) => (
                 <button key={w.id} className="card list-row" style={{ padding: '12px 16px' }} onClick={() => setPick(w)}>
                   <Icon name={w.sport === 'strength' ? 'dumbbell' : 'activity'} />
@@ -250,17 +259,20 @@ export default function TodayPage({ plan, reload, go }: { plan: Plan | null | un
                   <Icon name="chevronRight" size={16} />
                 </button>
               ))}
-              <div className="card">
+            </div>
+            <ReadinessCard request={readiness} onChanged={reload} />
+            <div className="card agenda">
                 <div className="card-head">
-                  <span className="micro">{weekNow ? t('today.weekLabel2') : t('today.weekOnePlan')}</span>
-                  {focusWeek && <span className="small muted num">{+inputKm(focusWeek.done_km).toFixed(1)} / {fmtDistance(focusWeek.planned_km * 1000, 1)}</span>}
+                  <h2>{weekNow ? t('today.weekLabel2') : t('today.weekOnePlan')}</h2>
+                  <a href={tabHash('plan')}>{t('today.viewPlan')} →</a>
                 </div>
-                <WeekStrip monday={monday} byDate={byDate} sel={selDay} onSel={setSel} />
-              </div>
+                {focusWeek && <><div className="small muted num">{+inputKm(focusWeek.done_km).toFixed(1)} / {fmtDistance(focusWeek.planned_km * 1000, 1)}</div><div className="progress"><span style={{ width: `${Math.min(100, focusWeek.done_km / (focusWeek.planned_km || 1) * 100)}%` }} /></div></>}
+                <WeekStrip monday={monday} byDate={byDate} sel={selDay} onSel={d => { setSel(d); window.scrollTo(0, 0) }} />
             </div>
             <div className="stack">
-              <ReplanCard onChanged={reload} />
-              <ReadinessCard key={readinessRevision} onChanged={reload} />
+              {nextRace && !raceSoon && <RaceSoonCard r={nextRace} />}
+              <LatestActivity />
+              <ReplanCard onChanged={refreshWorkout} />
             </div>
           </div>
         </>

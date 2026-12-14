@@ -111,9 +111,11 @@ def test_strava_export_import_and_dedupe():
         S.upsert_activity(s, {"external_id": "garmin:1", "date": "2018-04-20", "sport": "running", "distance_m": 21050, "duration_s": 6020})
         path = os.path.join(tempfile.mkdtemp(), "export.zip")
         open(path, "wb").write(strava_zip())
-        stats = S.import_history(s, [("export_123.zip", path)])
+        stats = S.import_history(s, [("export_123.zip", path), ("empty.gpx", b"<gpx/>")])
         assert stats["imported"] == 1 and stats["duplicates"] == 1 and stats["with_efforts"] == 1
         a = s.exec(select(Activity).where(Activity.external_id == "strava:111")).one()
+        assert stats["newest_id"] == a.id and stats["newest"] == a.date
+        assert stats["empty_files"] == ["empty.gpx"]
         assert a.data["name"] == "Popular 10K" and a.data["source"] == "strava"
         assert abs(a.data["best_efforts"]["10000"] - 2800) < 30
         # Re-import is idempotent

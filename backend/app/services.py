@@ -73,7 +73,7 @@ def active_plan(s: Session) -> Plan | None:
     return s.exec(select(Plan).where(Plan.active == True).order_by(Plan.id.desc())).first()  # noqa: E712
 
 
-def create_plan(s: Session, params: dict) -> dict:
+def create_plan(s: Session, params: dict, *, preview: bool = False) -> dict:
     p = dict(params)
     for k in ("start_date", "race_date"):
         if p.get(k):
@@ -104,6 +104,12 @@ def create_plan(s: Session, params: dict) -> dict:
     p["prescription_policy"] = policy_for(get_settings(s)["unit_system"])
     req = PlanRequest(**{k: v for k, v in p.items() if k in PlanRequest.__dataclass_fields__})
     summary = generate_plan(req, explicit_start=explicit_start)
+    if preview:
+        weeks = summary["weeks"]
+        runs = (w["distance_km"] for week in weeks for w in week["workouts"]
+                if w["sport"] == "running" and w["type"] != "race")
+        return {"name": summary["name"], "warnings": summary["warnings"],
+                "weekly_km": [week["planned_km"] for week in weeks], "longest_km": max(runs, default=0)}
     if not a or not a.vdot or p.get("recent_race_distance"):
         update_athlete(s, vdot=round(resolve_vdot(req), 1), vdot_source="plan setup")
 
@@ -1266,8 +1272,10 @@ def import_history(s: Session, files: list[tuple[str, object]], progress=None) -
     index = [(dt.date.fromisoformat(r.date), r.data.get("distance_m") or 0, r.data.get("duration_s") or 0)
              for r in s.exec(select(Activity).where(Activity.sport == "running")).all()]
     known = {r.external_id for r in s.exec(select(Activity)).all()}
-    stats = {"imported": 0, "duplicates": 0, "with_efforts": 0, "oldest": None, "newest": None}
+    stats = {"imported": 0, "duplicates": 0, "with_efforts": 0, "oldest": None, "newest": None,
+             "newest_id": None, "empty_files": []}
     for fi, (name, source) in enumerate(files):
+        found_run = False
         def prog(done: int, total: int, fi=fi) -> None:
             if progress:
                 progress(fi, len(files), done, total, stats)
@@ -1275,6 +1283,7 @@ def import_history(s: Session, files: list[tuple[str, object]], progress=None) -
         for a in activities_from_upload(name, source, prog):
             if a.get("sport") != "running":
                 continue
+            found_run = True
             if a["external_id"] in known or _is_duplicate(index, a):
                 stats["duplicates"] += 1
                 continue
@@ -1288,7 +1297,10 @@ def import_history(s: Session, files: list[tuple[str, object]], progress=None) -
             stats["imported"] += 1
             stats["with_efforts"] += bool(a.get("best_efforts"))
             stats["oldest"] = min(filter(None, [stats["oldest"], a["date"]]))
-            stats["newest"] = max(filter(None, [stats["newest"], a["date"]]))
+            if not stats["newest"] or a["date"] > stats["newest"]:
+                stats["newest"], stats["newest_id"] = a["date"], row.id
+        if not found_run:
+            stats["empty_files"].append(name)
     return stats
 
 

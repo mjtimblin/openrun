@@ -238,6 +238,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
     reload()
   }
   const upcoming = (data ?? []).filter((r) => r.days_to_go >= 0)
+  const goal = upcoming.find(r => r.priority === 'A') ?? upcoming[0]
   const past = (data ?? []).filter((r) => r.days_to_go < 0).reverse()
   const planWeek = (d: string) => plan?.weeks.find((w) => w.start <= d && d <= w.end)?.index
 
@@ -245,9 +246,16 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
   return (
     <div className="stack">
       <div className="toolbar spread">
-        <p className="text-2" style={{ margin: 0, maxWidth: 560 }}>{t('races.saveUpcomingRacesHere')}</p>
+        {goal ? <h2>{t('races.upcoming')}</h2> : <p className="text-2" style={{ margin: 0, maxWidth: 560 }}>{t('races.saveUpcomingRacesHere')}</p>}
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="search" />{t('races.findRace')}</button>
       </div>
+      {goal && <section className="card race-goal row spread">
+        <div className="stack"><div className="micro">{t('races.priority')} {goal.priority} · {t('race.countdown.days', { n: goal.days_to_go })}</div>
+          <h2>{goal.name}</h2><div>{[fmtDate(goal.date, { day: 'numeric', month: 'long', year: 'numeric' }), goal.location, fmtKm(goal.distance_m)].filter(Boolean).join(' · ')}</div>
+          <p className="small text-2">{prioHelp()[goal.priority]}</p>
+        </div>
+        <div className="row"><a className="btn btn-primary" href={raceStrategyHash(goal.id)}>{t('today.strategy')} →</a><button className="btn" onClick={() => setOpen(goal.id)}>{t('today.viewDetails')}</button></div>
+      </section>}
       {last && (
         <Banner tone="ok">
           <strong>{last.name}</strong> {t('races.added')} ({last.priority}).
@@ -301,7 +309,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
         <Sheet title={t('races.plan', { name: planFor.name })} onClose={() => setPlanFor(null)} labelledBy="pf-title">
           <Banner tone="info">{t('races.replacesActivePlan')}{plan ? ` (“${plan.name}”)` : ''}.</Banner>
           <div style={{ marginTop: 12 }}>
-            <PlanForm initial={{ ...planPrefs(plan), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
+            <PlanForm replacing={!!plan} initial={{ ...planPrefs(plan), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
           </div>
         </Sheet>
       )}

@@ -63,6 +63,7 @@ export function localizeHash(): void {
   const tab = ALIASES.get(parts(raw)[0])
   if (!tab) return
   let path = tabSlug(tab)
+  if (tab === 'settings' && /^[a-z-]+$/.test(parts(raw)[1] ?? '')) path += `/${parts(raw)[1]}`
   if (tab === 'races') {
     const id = raceStrategyId()
     if (id) path += `/${pick(STRATEGY)}/${id}`

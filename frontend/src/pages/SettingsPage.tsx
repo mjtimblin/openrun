@@ -1,4 +1,4 @@
-import { unitSystem } from '../units'
+import { unitSystem, fmtPace, paceUnit } from '../units'
 import { type UnitSystem } from '../units'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, useApi, type GStatus } from '../api'
@@ -1022,6 +1022,7 @@ function ThemeCard({ onUnits }: { onUnits: (value: UnitSystem) => void }) {
         <div className="field">{t('common.units')}</div>
         <Segmented label={t('common.units')} value={unitSystem()} options={[["metric", t('settings.metric')], ["imperial", t('settings.imperial')]]}
           onChange={(value: UnitSystem) => { api.put('/api/settings', { unit_system: value }).then(() => onUnits(value)).catch((e) => setUnitError(e.message)) }} />
+        <div className="small num">{fmtPace(300)} {paceUnit()}</div>
         <p className="small muted">{t('settings.changingUnitsUpdatesPresentation')}</p>
         {unitError && <Banner tone="bad">{unitError}</Banner>}
       </div>
@@ -1048,47 +1049,54 @@ function SupportCard() {
   )
 }
 
-function Section({ title }: { title: string }) {
-  return <h2 className="micro">{title}</h2>
-}
+const settingsPath = () => window.location.hash.split('/')[1] ?? ''
 
 export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; onUnits: (value: UnitSystem) => void; me: Me | null; onMe: (me: Me) => void }) {
   const net = useApi<Net>('/api/network')
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
+  const [path, setPath] = useState(settingsPath)
+  const [visited, setVisited] = useState(() => new Set([path]))
+  const indexScroll = useRef(0)
+  useEffect(() => {
+    const change = () => {
+      const next = settingsPath()
+      if (!path) indexScroll.current = window.scrollY
+      setVisited(previous => new Set(previous).add(next))
+      setPath(next)
+      requestAnimationFrame(() => {
+        document.getElementById(next ? 'settings-back' : `settings-${path}`)?.focus({ preventScroll: true })
+        window.scrollTo(0, next ? 0 : indexScroll.current)
+      })
+    }
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [path])
+  const sections: [string, IconName, string, React.ReactNode, string?][] = [
+    ['appearance', 'sun', `${t('settings.appearanceLanguage')} · ${t('common.units')}`, <ThemeCard onUnits={onUnits} />, `${getLang().toUpperCase()} · ${unitSystem() === 'metric' ? t('settings.metric') : t('settings.imperial')}`],
+    ['devices', 'watch', t('settings.devicesHeading'), <><GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} showRetention />{'bluetooth' in navigator ? <HelioCard /> : <Banner tone="info">{t('settings.unsupported')}</Banner>}</>],
+    ['import', 'upload', t('settings.importHeading'), <><HistoryImportCard /><ImportCard /></>],
+    ['profile', 'heart', t('settings.profileZones'), <ProfileCard />],
+    ['automation', 'zap', t('settings.dailyAutomation'), <AutomationCard selfHost={selfHost} />],
+    ['coach', 'sparkles', t('navigation.aiCoach'), <CoachCard admin={admin} />],
+    ['notifications', 'alert', t('settings.notifications'), <NotificationsCard />],
+    ['help', 'smartphone', t('settings.helpHeading'), <><MobileCard data={net.data ?? null} selfHost={selfHost} /><SupportCard /></>],
+    ['account', 'user', t('settings.account'), me && <AccountCard me={me} onMe={onMe} />, me?.name || me?.username],
+  ]
+  if (me?.is_admin) sections.push(['admin', 'user', t('settings.administration'), <UsersCard me={me} />])
+  const selected = sections.find(([id]) => id === path)?.[0]
   return (
-    <div className="stack">
-      {me && <AccountCard me={me} onMe={onMe} />}
-      <section className="settings-section">
-        <Section title={t('common.data')} />
-        <div className="pair-grid">
-          <GarminCard onChange={onChange} onAuthChange={onGarminAuthChange} demo={!!me?.is_demo} showRetention />
-          <HistoryImportCard />
-          <ImportCard />
-          {'bluetooth' in navigator && <HelioCard />}
-        </div>
-      </section>
-      <section className="settings-section">
-        <Section title={t('settings.training')} />
-        <div className="stack">
-          <ProfileCard />
-          <div className="pair-grid">
-            <AutomationCard selfHost={selfHost} />
-            <CoachCard admin={admin} />
-          </div>
-        </div>
-      </section>
-      <section className="settings-section">
-        <Section title={t('settings.app')} />
-        <div className="pair-grid">
-          <MobileCard data={net.data ?? null} selfHost={selfHost} />
-          <NotificationsCard />
-          <ThemeCard onUnits={onUnits} />
-          <SupportCard />
-        </div>
-      </section>
-      {me?.is_admin && <section className="settings-section"><Section title={t('settings.administration')} /><UsersCard me={me} /></section>}
-      <p className="small muted">OpenRun · {t('settings.onlySeeData')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
+    <div className={`settings-layout ${selected ? 'has-selection' : ''}`}>
+      <nav className="card settings-index" aria-label={t('navigation.settings')}>
+        {sections.map(([id, icon, title, , value]) => <a key={id} id={`settings-${id}`} className="list-row" href={`${tabHash('settings')}/${id}`} aria-current={id === (selected || 'appearance') ? 'page' : undefined}>
+          <Icon name={icon} /><span className="grow">{title}{value && <small className="muted">{value}</small>}</span><Icon name="chevronRight" size={16} />
+        </a>)}
+      </nav>
+      <div className="settings-detail stack">
+        <a className="btn btn-ghost" id="settings-back" href={tabHash('settings')}>‹ {t('settings.backIndex')}</a>
+        {sections.map(([id, , , panel]) => (visited.has(id) || id === (selected || 'appearance')) && <section key={id} className="stack" hidden={id !== (selected || 'appearance')}>{panel}</section>)}
+        <p className="small muted">OpenRun · {t('settings.onlySeeData')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
+      </div>
     </div>
   )
 }

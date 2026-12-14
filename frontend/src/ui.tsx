@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { t } from './i18n'
+import { createPortal } from 'react-dom'
 
 // Lucide icons (ISC license), inlined as path data.
 const PATHS: Record<string, string> = {
@@ -88,8 +89,8 @@ export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactN
     document.body.style.overflow = 'hidden'
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previousOverflow; prev?.focus({ preventScroll: true }) }
   }, [])
-  return (
-    <div className="sheet-bg" onClick={onClose}>
+  return createPortal(
+    <div className="sheet-bg" onClick={(e) => { e.stopPropagation(); onClose() }}>
       <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-labelledby={labelId} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
         <div className="sheet-header card-head">
@@ -98,7 +99,7 @@ export function Sheet({ title, onClose, children, labelledBy }: { title?: ReactN
         </div>
         <div className="sheet-body">{children}</div>
       </div>
-    </div>
+    </div>, document.body
   )
 }
 

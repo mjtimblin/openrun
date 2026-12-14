@@ -149,12 +149,12 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
   const target = mode === 'custom' ? custom.trim() : ''
   const pushing = push?.tone === 'info'
   const busy = saving || courseBusy || pushing
-  const canSave = !busy && !!start && (mode !== 'custom' || st.mode === 'custom' || !!target)
-    && (mode !== st.mode || start !== st.start_time || !!target)
+  const dirty = mode !== st.mode || start !== st.start_time || !!target
+  const canSave = dirty && !busy && !!start && (mode !== 'custom' || st.mode === 'custom' || !!target)
   const w = st.weather
 
   return (
-    <div className="stack">
+    <div className="stack race-strategy">
       <div><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('navigation.races')}</button></div>
       <div className="card hero" style={{ ['--hero-zone' as string]: 'var(--accent)' }}>
         <div className="micro">{t('race.strategy.raceStrategy')} · {fmtDate(st.race.date, { weekday: 'long', day: 'numeric', month: 'long' })} · {st.start_time}</div>
@@ -202,6 +202,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             {t('race.strategy.myTimeGoalSet')}
           </p>
           {err && <Banner tone="bad">{err}</Banner>}
+          <span className="small text-2" role="status">{saving ? t('race.strategy.saving') : dirty ? t('race.strategy.unsaved') : t('common.saved')}</span>
           <div className="form-actions"><button className="btn btn-primary" disabled={!canSave}>{saving ? t('race.strategy.saving') : t('common.save')}</button></div>
         </form>
         <CourseCard st={st} busy={courseBusy} disabled={saving || pushing} setBusy={setCourseBusy} onCourse={(next) => { setSt(next); setPush(null) }} />
@@ -252,7 +253,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
       <div className="card">
         <div className="card-head row spread">
           <span className="micro">{t('race.strategy.segmentSegmentPlan')}</span>
-          <button className="btn btn-primary" disabled={busy} onClick={async () => {
+          <button className="btn btn-primary" disabled={busy || dirty} onClick={async () => {
             setPush({ tone: 'info', text: t('race.strategy.saving') })
             try {
               const r = await api.post<{ garmin: { ok: boolean; error?: string } | null }>(`/api/races/${race.id}/strategy/push`)
@@ -261,7 +262,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
             } catch (e) { setPush({ tone: 'bad', text: (e as Error).message }) }
           }}><Icon name="watch" size={16} />{t('common.sendWatch')}</button>
         </div>
-        {push && <div style={{ marginBottom: 10 }}><Banner tone={push.tone}>{push.text}</Banner></div>}
+        {dirty ? <p className="small">{t('race.strategy.unsaved')}</p> : push && <div style={{ marginBottom: 10 }}><Banner tone={push.tone}>{push.text}</Banner></div>}
         <div className="splits">
           {st.segments.map((k) => (
             <div key={k.segment} className="split" style={{ ['--tc' as string]: TERRAIN_COLOR[k.terrain] }}>

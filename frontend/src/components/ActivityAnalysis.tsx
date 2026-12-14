@@ -59,7 +59,7 @@ export default function ActivityAnalysisSheet({ activityId, title, onClose, init
   const [view, setView] = useState<'route' | 'plan'>(laps ? initial : 'route')
   return (
     <Sheet title={title} onClose={onClose} labelledBy="an-title">
-      {laps && <div style={{ marginBottom: 12 }}><Segmented label={t('activity.analysis.view')} value={view} onChange={setView} options={[['route', t('activity.analysis.mapCharts')], ['plan', t('common.actualVsPlan')]]} /></div>}
+      <div className="analysis-switch">{laps && <Segmented label={t('activity.analysis.view')} value={view} onChange={setView} options={[['route', t('activity.analysis.mapCharts')], ['plan', t('common.actualVsPlan')]]} />}</div>
       {view === 'route' ? <ActivityDetail activityId={activityId} /> : <PlanCompare activityId={activityId} />}
     </Sheet>
   )

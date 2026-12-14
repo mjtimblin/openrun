@@ -1,6 +1,6 @@
 import { weightUnit, weightValue, weightKg, fmtDistance } from '../units'
 import { useEffect, useState } from 'react'
-import { api } from '../api'
+import { api, fmtDate, type PlanWeek } from '../api'
 import { PlanForm } from '../pages/PlanPage'
 import { GarminCard, HistoryImportCard } from '../pages/SettingsPage'
 import { Banner, Icon } from '../ui'
@@ -76,6 +76,7 @@ function YourData({ st, refresh, onNext }: { st: OnbState; refresh: () => Promis
 
 export default function Onboarding({ name, onFinish }: { name: string; onFinish: () => void }) {
   const [step, setStep] = useState(0)
+  const [week, setWeek] = useState<PlanWeek>()
   const [st, setSt] = useState<OnbState | null>(null)
   const refresh = () => api.get<OnbState>('/api/onboarding').then(setSt).catch(() => {})
   useEffect(() => { refresh() }, [])
@@ -101,20 +102,25 @@ export default function Onboarding({ name, onFinish }: { name: string; onFinish:
         </ol>
         {step === 0 && <AboutYou name={name} onNext={() => setStep(1)} />}
         {step === 1 && <YourData st={st} refresh={refresh} onNext={() => setStep(2)} />}
+        {step === 1 && <div><button className="btn" onClick={() => setStep(0)}>← {t('common.back')}</button></div>}
         {step === 3 && (
           <div className="stack">
             <p style={{ margin: 0 }}>{t('onboarding.planReadyEveryMorning')}</p>
+            {week && <section>
+              <h3>{fmtDate(week.start)} – {fmtDate(week.end)} · {fmtDistance(week.planned_km * 1000, 1)}</h3>
+              {week.workouts.map(w => <p className="row spread" key={w.id}><b>{fmtDate(w.date)}</b> {w.title}</p>)}
+            </section>}
             <ul className="small text-2" style={{ margin: 0, paddingLeft: 18 }}>
               <li>{t('onboarding.todayShowsWorkoutDay')}</li>
               <li>{t('onboarding.ifMissKeySession')}</li>
-              <li>{t('onboarding.turnAlerts')} <a href={tabHash('settings')}>{t('onboarding.settingsNotifications')}</a> {t('onboarding.iphoneFirstAddApp')}</li>
+              <li>{t('onboarding.turnAlerts')} <a href={`${tabHash('settings')}/notifications`} onClick={finish}>{t('onboarding.settingsNotifications')}</a> {t('onboarding.iphoneFirstAddApp')}</li>
               <li>{t('onboarding.aiCoachAnswersQuestions')}</li>
             </ul>
             <div className="row"><button className="btn btn-primary" onClick={finish}>{t('onboarding.start')}<Icon name="chevronRight" size={16} /></button></div>
           </div>
         )}
       </div>
-      {step === 2 && <PlanForm initial={initial} onCreated={() => setStep(3)} onCancel={() => setStep(1)} />}
+      {step === 2 && <PlanForm initial={initial} onCreated={plan => { setWeek(plan.weeks.find(w => w.index === 1)); setStep(3) }} onCancel={() => setStep(1)} />}
     </div>
   )
 }

@@ -166,16 +166,15 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
                 <Icon name="check" />{w.status === 'done' ? t('workout.detail.unmark') : t('workout.detail.markDone')}
               </button>
             )}
+          </div>
+          <details className="workout-edit">
+            <summary>{t('workout.detail.changeWorkout')}</summary>
+            <div className="actions">
             {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('workout.detail.changeWorkout')}</button>}
             <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('workout.detail.markedSkipped'))}>
               <Icon name="skip" />{t('common.skip')}
             </button>
           </div>
-          <WorkoutChangeHistory w={w} disabled={busy} onRestored={(workout) => {
-            applyWorkout(workout)
-            setMsg({ tone: 'ok', text: t('workout.history.success') })
-            onChange()
-          }} />
           {open && (
             <div className="moverow">
               <label className="field">{t('workout.detail.moveAnotherDay')}
@@ -198,6 +197,12 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
               </>
             )}
           </div>
+          </details>
+          <WorkoutChangeHistory w={w} disabled={busy} onRestored={(workout) => {
+            applyWorkout(workout)
+            setMsg({ tone: 'ok', text: t('workout.history.success') })
+            onChange()
+          }} />
         </>
       )}
       {msg && <div style={{ marginTop: 12 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}

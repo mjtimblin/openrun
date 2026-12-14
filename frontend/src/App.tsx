@@ -42,7 +42,7 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   if (!st.connected) {
     const label = st.state === 'unavailable' ? t('app.garminTemporarilyUnavailable')
       : st.state === 'reconnect_required' ? t('app.reconnectGarmin') : t('app.connectGarmin')
-    return <a className="chip chip-warn" href={tabHash('settings')} title={st.error ?? label} aria-label={label}><Icon name="watch" size={14} /><span className="topbar-label">{label}</span><span className="topbar-short">Garmin</span></a>
+    return <a className="chip chip-warn" href={`${tabHash('settings')}/devices`} title={st.error ?? label} aria-label={label}><Icon name="watch" size={16} /><span className="topbar-label">{label}</span></a>
   }
   return (
     <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('app.syncGarmin')} aria-label={t('app.syncGarmin')}
@@ -300,7 +300,7 @@ export default function App() {
   return (
     <div className="shell">
       <nav className="sidebar" aria-label={t('app.main')}>
-        <div className="brand"><img src="/icon.svg" width={28} height={28} alt="" style={{ borderRadius: 8 }} />OpenRun</div>
+        <div className="brand"><img src="/icon.svg" width={34} height={34} alt="" style={{ borderRadius: 10 }} /><span>OpenRun</span></div>
         {TABS.map(([k, l, ic]) => (
           <a key={k} href={tabHash(k)} className="navitem" aria-current={tab === k ? 'page' : undefined} style={{ textDecoration: 'none' }}>
             <Icon name={ic} />{l}
@@ -314,22 +314,22 @@ export default function App() {
         <header className="topbar">
           <h1>{TITLES[tab]}</h1>
           <div className="row">
+            {me?.is_demo && <details className="demo-info"><summary>Demo</summary><div className="card small">{t('app.demoAccountSampleData')}</div></details>}
             {!me?.is_demo && <SyncChip st={gst} onSynced={synced} />}
             <a href={tabHash('coach')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('navigation.aiCoach')}><Icon name="message" /></a>
             <a href={tabHash('settings')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('navigation.settings')}><Icon name="user" /></a>
           </div>
         </header>
         <main className={tab === 'coach' ? 'main main-coach' : 'main'} key={me?.id}>
-          {me?.is_demo && <Banner tone="info">{t('app.demoAccountSampleData')}</Banner>}
           {err && !needPin && <Banner tone="bad">{t('app.connectionError', { err })}</Banner>}
           <Fragment key={`${units}:${tick}`}>
             {tab === 'today' && (onb?.needed && plan === null
               ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
-              : <TodayPage plan={plan} reload={reload} go={go} />)}
+              : <TodayPage plan={plan} reload={reload} go={go} connected={!!gst?.connected && !me?.is_demo} />)}
             {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
             {tab === 'activities' && <ActivitiesPage />}
             {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
-            {tab === 'progress' && <ProgressPage />}
+            {tab === 'progress' && <ProgressPage goal={plan?.goal} />}
             {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={setMe} />}
           </Fragment>
           {/* Keep the active stream alive across navigation and page refresh triggers. */}

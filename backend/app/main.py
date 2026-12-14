@@ -798,9 +798,9 @@ class PlanIn(BaseModel):
 
 
 @app.post("/api/plan")
-def create_plan(body: PlanIn, s: Session = DB):
+def create_plan(body: PlanIn, s: Session = DB, preview: bool = False):
     try:
-        return S.create_plan(s, body.model_dump(exclude_none=True))
+        return S.create_plan(s, body.model_dump(exclude_none=True), preview=preview)
     except StartWeekError as e:
         detail = {"field": "start_date", "message": str(e)}
         if e.earliest_start_date is not None:

@@ -68,6 +68,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   const [d, setD] = useState<Detail | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [hover, setHover] = useState<number | null>(null)
+  const [selected, setSelected] = useState<number | null>(null)
   const [activeChart, setActiveChart] = useState<string | null>(null)
   const c = useMemo(() => tokens(), [])
   // Keep map inputs stable while chart hover updates the highlighted point.
@@ -95,7 +96,13 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   if (!d.has_streams) return <div className="stack"><Summary d={d} /><Banner tone="info">{t('activity.detail.activityHasNoDetailed')}</Banner></div>
 
   const n = Math.max(1, rows.length - 1)
-  const coordIdx = hover != null && d.coords.length ? Math.round((hover / n) * (d.coords.length - 1)) : null
+  const point = rows[hover ?? selected ?? -1]
+  const coordIdx = point && d.coords.length ? Math.round((point.i / Math.max(1, (d.streams.d?.length ?? n + 1) - 1)) * (d.coords.length - 1)) : null
+  const selectSplit = (split: Split) => {
+    const end = Math.min(split.segment, rows[n]?.km ?? split.segment)
+    const after = rows.findIndex(row => row.km != null && row.km > end)
+    setSelected(after < 0 ? rows.length - 1 : Math.max(0, after - 1))
+  }
   const onMove = (e: { activeTooltipIndex?: string | number | null }) => setHover(e.activeTooltipIndex == null ? null : Number(e.activeTooltipIndex))
   const dy = d.dynamics
   const paces = d.segments.map((x) => x.pace_s ?? 0).filter(Boolean)
@@ -106,8 +113,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
     onTouchStartCapture: () => setActiveChart(key),
     onFocusCapture: () => setActiveChart(key),
   })
-  const renderTip = ({ payload }: TooltipContentProps<TooltipValueType, string | number>) => {
-    const row = payload[0]?.payload as typeof rows[number] | undefined
+  const renderPoint = (row?: typeof rows[number]) => {
     if (!row || row.km == null) return null
     return <>
       <b>{fmtDistanceValue(row.km)} {distanceUnit()}</b>
@@ -116,11 +122,18 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       {row.hr != null && <div>{t('common.hr')}: {row.hr} {t('common.bpm')}</div>}
     </>
   }
+  const renderTip = ({ payload }: TooltipContentProps<TooltipValueType, string | number>) => renderPoint(payload[0]?.payload)
   const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickFormatter={(v) => fmtDistanceValue(Number(v))} tickCount={6} />
 
   return (
     <div className="stack">
       <Summary d={d} />
+      {d.coords.length < 2 && <p className="small muted">{t('activity.detail.noRoute')}</p>}
+      {!d.streams.hr?.some(Boolean) && <p className="small muted">{t('activity.detail.noHeart')}</p>}
+      {rows.length > 1 && <div className="activity-cursor">
+        <input type="range" min={0} max={n} value={hover ?? selected ?? 0} aria-label={t('common.distance')} onChange={e => setSelected(+e.target.value)} />
+        <div className="row small num">{renderPoint(point ?? rows[0])}</div>
+      </div>}
       {d.coords.length > 1 && (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Skeleton h={240} />}>
@@ -152,7 +165,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      {d.streams.hr && (
+      {d.streams.hr?.some(Boolean) && (
         <div {...selectChart('hr')}>
           <div className="micro">{t('activity.detail.heartRate')}</div>
           <ResponsiveContainer width="100%" height={110}>
@@ -168,11 +181,12 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       {d.segments.length > 0 && (
         <div className="table-wrap" tabIndex={0} role="region" aria-label={t('activity.detail.activitySplits')}>
           <table>
+            <caption className="micro">{t('activity.detail.activitySplits')}</caption>
             <thead><tr><th>{distanceUnit()}</th><th className="n">{t('common.pace')}</th><th></th><th className="n">{t('common.hr')}</th><th className="n">{t('activity.detail.cad')}</th><th className="n">{t('activity.detail.climb')}</th></tr></thead>
             <tbody>
               {d.segments.map((x) => (
                 <tr key={x.segment}>
-                  <td className="num">{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m) : x.segment}</td>
+                  <td className="num"><button className="btn btn-ghost" disabled={!rows.length} onClick={() => selectSplit(x)} aria-pressed={point?.km != null && Math.ceil(point.km) === x.segment}>{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m) : x.segment}</button></td>
                   <td className="n">{fmtPace(x.pace_s)}</td>
                   <td style={{ width: '35%', minWidth: 28 }}><div className="progress"><span style={{ width: `${x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0}%` }} /></div></td>
                   <td className="n">{x.hr ?? ''}</td>

@@ -27,6 +27,19 @@ def race_workout(plan):
     return race
 
 
+def test_preview_matches_replacement_without_changing_active_plan_or_fitness(session):
+    old = create(session, goal="base")
+    athlete = S.athlete_profile(session)
+    request = main.PlanIn(goal="half", recent_race_distance="5k", recent_race_time="22:00")
+    preview = main.create_plan(request, session, preview=True)
+    assert S.plan_overview(session) == old
+    assert S.athlete_profile(session) == athlete
+    replacement = main.create_plan(request, session)
+    assert preview["weekly_km"] == pytest.approx([week["planned_km"] for week in replacement["weeks"]])
+    assert preview["longest_km"] == max(w["distance_km"] for week in replacement["weeks"]
+                                        for w in week["workouts"] if w["type"] != "race")
+
+
 def test_selected_week_without_race_keeps_running_weekdays(session):
     plan = create(session, goal="base", start_date="2027-01-02", run_days=[1, 4, 6])
     assert plan == S.plan_overview(session)

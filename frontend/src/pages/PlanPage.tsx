@@ -55,7 +55,10 @@ export function planPrefs(plan?: Plan | null): Record<string, unknown> | undefin
   }
 }
 
-export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => void; onCancel?: () => void; initial?: Record<string, unknown> }) {
+type PlanPreview = { name: string; weekly_km: number[]; longest_km: number; warnings: string[] }
+
+export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreated: (plan: Plan) => void; onCancel?: () => void; initial?: Record<string, unknown>; replacing?: boolean }) {
+  const [preview, setPreview] = useState<PlanPreview | null>(null)
   const [f, setF] = useState(() => ({
     goal: 'half', race_date: '', weeks: '', run_days: DEFAULT_RUN_DAYS, long_run_day: 6, current_weekly_km: '25' as number | string,
     longest_recent_run_km: '12' as number | string, level: 'intermediate', recent_race_distance: '10k', recent_race_time: '', goal_time: '',
@@ -98,9 +101,13 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     if (f.goal === 'base') delete body.goal_time
     if (!f.include_strength || !strengthDays.length) delete body.strength_days
     try {
-      await api.post('/api/plan', body)
-      onCreated()
+      if (replacing && !preview) {
+        setPreview(await api.post<PlanPreview>('/api/plan?preview=true', body))
+        return
+      }
+      onCreated(await api.post<Plan>('/api/plan', body))
     } catch (e) {
+      setPreview(null)
       if (e instanceof ApiError && e.detail && typeof e.detail === 'object' && 'field' in e.detail && e.detail.field === 'start_date') {
         setStartWeekError(e.message)
       } else {
@@ -111,8 +118,21 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
     }
   }
 
+  if (preview) return (
+    <form className="card stack plan-form" onSubmit={submit}>
+      <h2 tabIndex={-1} ref={el => el?.focus()}>{preview.name}</h2>
+      <b>{t('plan.weeks', { n: preview.weekly_km.length })} · {t('plan.longest')}: {fmtDistance(preview.longest_km * 1000)}</b>
+      <div className="preview-weeks num">{preview.weekly_km.map((km, i) => <span key={i}>{t('plan.w')}{i + 1} · {fmtDistance(km * 1000, 1)}</span>)}</div>
+      {preview.warnings.map(w => <Banner key={w} tone="warn">{w}</Banner>)}
+      <p>{t('plan.replaceNotice')}</p>
+      <div className="actions">
+        <button className="btn" type="button" disabled={busy} onClick={() => setPreview(null)}>{t('common.back')}</button>
+        <button className="btn btn-primary" disabled={busy}>{t('plan.replace')}</button>
+      </div>
+    </form>
+  )
   return (
-    <form className="card" onSubmit={submit}>
+    <form className="card plan-form" onSubmit={submit}>
       <div className="card-head"><h2>{t('plan.newPlan')}</h2></div>
       <p className="muted small">{t('plan.periodisationBaseBuildPeak')}</p>
       <div className="form-grid">
@@ -204,7 +224,7 @@ export function PlanForm({ onCreated, onCancel, initial }: { onCreated: () => vo
       {err && <p className="err" role="alert" style={{ marginTop: 16 }}>{err}</p>}
       <div className="form-actions" style={{ marginTop: 16 }}>
         {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('common.cancel')}</button>}
-        <button className="btn btn-primary" disabled={busy || !runDays.length}>{busy ? t('plan.generating') : t('plan.generatePlan')}</button>
+        <button className="btn btn-primary" disabled={busy || !runDays.length}>{busy ? t('plan.generating') : replacing ? t('plan.preview') : t('plan.generatePlan')}</button>
       </div>
     </form>
   )
@@ -329,7 +349,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
       <button className={`weekhead ${current ? 'current' : ''}`} aria-expanded={open} aria-controls={`${id}-body`} onClick={toggle}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>
-            {t('plan.w')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery ? ` · ${t('common.recoveryWeek')}` : ''}
+            {current && `${t('today.weekLabel2')} · `}{t('plan.w')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery ? ` · ${t('common.recoveryWeek')}` : ''}
             <span className="muted" style={{ fontWeight: 500 }}> · {fmtDate(w.start, { day: 'numeric', month: 'short' })}–{fmtDate(w.end, { day: 'numeric', month: 'short' })}</span>
           </div>
           <div className="row small muted" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
@@ -352,15 +372,15 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
             ))}
           </div>
           <div className="weeklist">
-            {days.map((d, i) => (byDay[i].length > 0 || (dnd.drag && d >= today)) ? (
+            {days.map((d, i) => (
               <div key={d} className={`dayslot ${dropCls(d)}`} data-drop-date={d >= today ? d : undefined}>
                 <div className="small muted" style={{ fontWeight: 600, marginBottom: 6 }}>{fmtDate(d, { weekday: 'long', day: 'numeric' })}</div>
                 <div className="stack" style={{ gap: 6 }}>
                   {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
-                  {byDay[i].length === 0 && <div className="dropzone">{t('plan.restDropHere')}</div>}
+                  {byDay[i].length === 0 && (dnd.drag && d >= today ? <div className="dropzone">{t('plan.restDropHere')}</div> : <div className="row spread muted small">{t('common.restLabel')}{d >= today && <button className="btn btn-sm" onClick={() => onAdd(w, d)}>+ {t('plan.run')}</button>}</div>)}
                 </div>
               </div>
-            ) : null)}
+            ))}
             {w.end >= today && <button className="btn btn-block" onClick={() => onAdd(w)}><Icon name="plus" />{t('plan.addRunLabel')}</button>}
           </div>
         </div>
@@ -391,6 +411,7 @@ function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: s
           </label>
         </div>
       )}
+      {+km > 0 && <p className="num small">{t('today.weekLabel2')}: {fmtDistance(week.planned_km * 1000)} → {fmtDistance((week.planned_km + canonicalKm(+km)) * 1000)}</p>}
       {err && <div style={{ marginTop: 12 }}><Banner tone="bad">{err}</Banner></div>}
       <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
         <button className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
@@ -415,7 +436,8 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   const races = useApi<Race[]>('/api/races')
   const today = iso(new Date())
   const current = plan?.weeks.find((w) => w.start <= today && today <= w.end)?.index ?? plan?.weeks.find((w) => w.start > today)?.index ?? 1
-  const [openW, setOpenW] = useState<Set<number>>(() => new Set([current]))
+  const [expanded, setOpenW] = useState<Set<number> | null>(null)
+  const openW = expanded ?? new Set([current])
   const [toast, setToast] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const onDrop = useCallback(async (w: Workout, date: string) => {
     setToast({ tone: 'info', text: t('plan.moving', { title: w.title }) })
@@ -438,7 +460,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   }, [toast])
 
   if (plan === undefined) return <div className="stack"><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /><Skeleton h={64} /></div>
-  if (!plan || creating) return <PlanForm initial={planPrefs(plan)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
+  if (!plan || creating) return <PlanForm replacing={!!plan} initial={planPrefs(plan)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
 
   const firstUpcoming = plan.weeks.find((w) => w.end >= today)
   const pushWeek = async (week: PlanWeek) => {
@@ -455,8 +477,8 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
     } finally { setBusy(false) }
   }
   const scrollTo = (i: number) => {
-    setOpenW((s) => new Set(s).add(i))
-    setTimeout(() => document.getElementById(`week-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+    setOpenW(new Set(openW).add(i))
+    requestAnimationFrame(() => document.getElementById(`week-${i}`)?.querySelector('button')?.focus())
   }
   const paces = Object.entries(plan.paces_start).filter(([k]) => k !== 'vdot') as [string, PaceRange][]
 
@@ -498,9 +520,10 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
         </details>
       </div>
       <div>
+        {firstUpcoming && <button className="btn btn-ghost" onClick={() => scrollTo(firstUpcoming.index)}>{t('plan.jump')} ↓</button>}
         {plan.weeks.map((w) => (
-          <WeekRow key={w.index} w={w} current={w.index === current} open={openW.has(w.index)} onPick={setPick} onAdd={(week, date) => setAdd({ week, date })} dnd={dnd}
-            toggle={() => setOpenW((s) => { const n = new Set(s); if (n.has(w.index)) n.delete(w.index); else n.add(w.index); return n })} />
+          <WeekRow key={w.index} w={w} current={w.start <= today && today <= w.end} open={openW.has(w.index)} onPick={setPick} onAdd={(week, date) => setAdd({ week, date })} dnd={dnd}
+            toggle={() => { const n = new Set(openW); if (n.has(w.index)) n.delete(w.index); else n.add(w.index); setOpenW(n) }} />
         ))}
       </div>
       <DragGhost drag={dnd.drag} />

@@ -9,7 +9,7 @@ import { readinessLabel } from '../readiness'
 
 // Daily readiness: 0-100 score from HRV, sleep, resting HR, load and a 2-question check-in. When it
 // is low and today's session is hard, the app proposes a softer version; the athlete decides.
-type View = {
+export type ReadinessView = {
   readiness: Readiness
   workout: Workout | null
   proposal: { workout_id: number; from: string; to: string; to_km: number; reason: string } | null
@@ -18,7 +18,7 @@ type View = {
 }
 type WRow = { date: string; sleep_score?: number; rest_hr?: number; training_readiness?: number; body_battery?: number; hrv_rmssd?: number }
 
-const RADVICE = {
+export const RADVICE = {
   green: t('readiness.haveRecoveredTrainPlanned'),
   amber: t('readiness.someFatigueDoSession'),
   red: t('readiness.bodyNeedsRecoverGo'),
@@ -44,16 +44,16 @@ function Scale({ label, opts, value, onPick }: { label: string; opts: string[]; 
   )
 }
 
-export default function ReadinessCard({ onChanged }: { onChanged: () => void }) {
-  const { data, loading, reload } = useApi<View>('/api/readiness')
+type View = ReadinessView
+export default function ReadinessCard({ onChanged, request }: { onChanged: () => void; request: ReturnType<typeof useApi<View>> }) {
+  const { data: view, loading, reload, setData: setV, error } = request
   const rows = useApi<{ rows: WRow[] }>('/api/wellness?days=3')
-  const [v, setV] = useState<View | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [more, setMore] = useState(false)
   const [brk, setBrk] = useState(false)
   const [ci, setCi] = useState<{ feel?: number; legs?: number; sick?: boolean } | null>(null)
-  const view = v ?? data
   const run = async (fn: () => Promise<View | string>) => {
     setBusy(true)
     setMsg(null)
@@ -64,7 +64,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
     } catch (e) { setMsg(t('common.errorDetail', { message: (e as Error).message })) } finally { setBusy(false) }
   }
   if (loading && !view) return <div className="card"><Skeleton h={56} w={56} style={{ borderRadius: '50%' }} /><Skeleton h={14} style={{ marginTop: 12 }} /><Skeleton h={14} w="60%" style={{ marginTop: 8 }} /></div>
-  if (!view) return null
+  if (!view) return <Banner tone="bad">{error} <button className="btn" onClick={reload}>{t('common.retry')}</button></Banner>
   const r = view.readiness
   const st = r.status
   const draft = ci ?? view.checkin ?? {}
@@ -73,10 +73,10 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
   const sendCheckin = (c: typeof draft) => run(() => api.post<View>('/api/readiness/checkin', c)).then(() => setCi(null))
 
   return (
-    <div className="card">
-      <div className="card-head"><span className="micro">{t('readiness.howToday')}</span><a className="small" href={tabHash('settings')}>{t('readiness.measureHrv')}</a></div>
+    <div className="card readiness">
+      <div className="card-head"><h2>{t('readiness.heading')}</h2><button className="btn btn-ghost btn-sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t('readiness.checkIn')} <Icon name="chevronDown" size={16} /></button></div>
       <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
-        <div className={`ring ready-${st}`} aria-label={r.score != null ? t('readiness.scoreOut100', { n: r.score }) : undefined}>
+        <div className={`ring ready-${st}`} style={{ background: `conic-gradient(currentColor ${r.score ?? 0}%, var(--surface-3) 0)` }} aria-label={r.score != null ? t('readiness.scoreOut100', { n: r.score }) : undefined}>
           {r.score != null ? <b className="num" style={{ fontSize: 18 }}>{r.score}</b> : <Icon name={RICON[st]} size={24} />}
         </div>
         <div className="grow">
@@ -87,7 +87,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
 
       {!!r.components?.length && (
         <div className="rparts">
-          {r.components.map((c) => (
+          {[...r.components].sort((a, b) => a.score - b.score).slice(0, expanded ? undefined : 2).map((c) => (
             <div key={c.key} className="rpart">
               <span className="small">{c.label}</span>
               <div className="progress" aria-hidden><span style={{ width: `${c.score}%`, background: tone(c.score) }} /></div>
@@ -96,7 +96,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
           ))}
         </div>
       )}
-      {!!r.reasons.length && <ul className="small text-2" style={{ margin: '8px 0', paddingLeft: 18 }}>{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+      {!!r.reasons.length && <ul className="small text-2" style={{ margin: '12px 0', paddingLeft: 18 }}>{r.reasons.slice(0, expanded ? undefined : 2).map((x) => <li key={x}>{x}</li>)}</ul>}
 
       {view.proposal && (
         <div className="proposal">
@@ -114,7 +114,9 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
         <div style={{ marginTop: 10 }}><Banner tone="info">{t('navigation.today')}: “{view.workout.title}”. {view.workout.note}</Banner></div>
       )}
 
+      {expanded && <>
       <hr />
+      <a className="btn btn-ghost btn-sm" href={`${tabHash('settings')}/devices`}>{t('readiness.measureHrv')}</a>
       {asked ? (
         <div className="row small" style={{ justifyContent: 'space-between' }}>
           <span className="muted">{t('readiness.todaysCheck')} {draft.sick ? t('readiness.sick') : `${FEEL[(draft.feel ?? 3) - 1].toLowerCase()}, ${t('readiness.legs')} ${LEGS[(draft.legs ?? 3) - 1].toLowerCase()}`}</span>
@@ -147,6 +149,7 @@ export default function ReadinessCard({ onChanged }: { onChanged: () => void }) 
           )}
         </details>
       )}
+      </>}
       <div className="row" style={{ marginTop: 12 }}>
         <button className="btn btn-sm btn-ghost" aria-expanded={more} onClick={() => setMore(!more)}>{t('readiness.notFeeling100')}<Icon name="chevronDown" size={16} /></button>
       </div>
