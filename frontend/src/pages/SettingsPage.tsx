@@ -563,7 +563,7 @@ type DailyLog = { items?: { at: string; steps: { step: string; ok: boolean; resu
 function Toggle({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 12, padding: '8px 0', cursor: 'pointer' }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 2 }} />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 2, flex: 'none', padding: 0 }} />
       <span><b>{label}</b><br /><span className="small muted">{help}</span></span>
     </label>
   )
