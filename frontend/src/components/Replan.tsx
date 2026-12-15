@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { api, fmtDate, useApi } from '../api'
-import { Banner, Icon } from '../ui'
+import { api, fmtDate } from '../api'
+import { Banner, Icon, Sheet } from '../ui'
+import { WorkoutMatch } from './ActivityMatch'
 import { t } from '../i18n'
 
 // Missed sessions and breaks: the plan adapts instead of leaving holes (see backend training/replan.py).
 type Missed = { id: number; date: string; title: string; key: boolean; slot: { date: string; replaces_id: number | null; replaces_title: string | null } | null }
-type Check = { missed: Missed[]; days_since_run: number | null; suggest_break: boolean }
+export type ReplanCheck = { missed: Missed[]; match_review?: { workout_id: number; title: string }[]; days_since_run: number | null; suggest_break: boolean }
 type BreakRes = { changed: number; vdot: number; notes: string[]; rebuild: boolean; easy_days: number }
 
 const day = (d: string) => fmtDate(d, { weekday: 'long', day: 'numeric' })
@@ -40,31 +41,38 @@ export function BreakForm({ initialDays, onDone }: { initialDays?: number | null
   )
 }
 
-export function ReplanCard({ onChanged }: { onChanged: () => void }) {
-  const { data, reload } = useApi<Check>('/api/replan')
+export function ReplanCard({ data, onChanged, hasPlan = true }: { data: ReplanCheck | null; onChanged: () => void; hasPlan?: boolean }) {
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [brk, setBrk] = useState(false)
+  const [review, setReview] = useState<number | null>(null)
   if (!data) return null
-  const keys = data.missed.filter((m) => m.key)
-  if (!keys.length && !data.suggest_break && !msg) return null
+  const keys = hasPlan ? data.missed.filter((m) => m.key) : []
+  const suggestBreak = hasPlan && data.suggest_break
+  if (!keys.length && !suggestBreak && !msg && !data.match_review?.length) return null
   const act = async (id: number, accept: boolean) => {
     setBusy(true)
     try {
-      const r = await api.post<Check & { message: string }>('/api/replan', { workout_id: id, accept })
-      setMsg(r.message); reload(); onChanged()
+      const r = await api.post<ReplanCheck & { message: string }>('/api/replan', { workout_id: id, accept })
+      setMsg(r.message); onChanged()
     } catch (e) { setMsg(`Error: ${(e as Error).message}`) } finally { setBusy(false) }
   }
   return (
     <div className="card">
       <div className="card-head"><span className="micro">{t('replan.planAdjustments')}</span><Icon name="calendar" size={18} /></div>
-      {data.suggest_break && !brk && (
+      {data.match_review?.map((item) => <div key={item.workout_id} className="row spread">
+        <b>{item.title}</b><button className="btn btn-sm" onClick={() => setReview(item.workout_id)}>{t('match.review')}</button>
+      </div>)}
+      {review != null && <Sheet title={t('match.title')} onClose={() => setReview(null)}>
+        <WorkoutMatch id={review} onChange={() => { setReview(null); onChanged() }} />
+      </Sheet>}
+      {suggestBreak && !brk && (
         <div className="stack" style={{ gap: 8 }}>
           <div><b>{t('replan.haventRunDays', { days: t('common.durationDays', { n: data.days_since_run ?? 0 }) })}</b> <span className="text-2">{t('replan.haveHadBreakIll')}</span></div>
           <div className="row"><button className="btn btn-sm btn-primary" onClick={() => setBrk(true)}>{t('replan.yesAdjust')}</button></div>
         </div>
       )}
-      {brk && <BreakForm initialDays={data.days_since_run} onDone={(m) => { setMsg(m); setBrk(false); reload(); onChanged() }} />}
+      {brk && <BreakForm initialDays={data.days_since_run} onDone={(m) => { setMsg(m); setBrk(false); onChanged() }} />}
       {keys.map((m) => (
         <div key={m.id} className="stack" style={{ gap: 6, marginTop: 10 }}>
           <div>{t('replan.didntDo')} <b>“{m.title}”</b> ({day(m.date)}).</div>

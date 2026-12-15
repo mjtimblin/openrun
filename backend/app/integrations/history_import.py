@@ -166,6 +166,7 @@ def parse_fit(data: bytes) -> dict | None:
     cols: dict[str, list] = {k: [] for k in ("t", "d", "hr", "speed", "ele", "cad", "lat", "lon", "power")}
     semi = 180 / 2 ** 31
     session: dict = {}
+    laps = []
     t0: dt.datetime | None = None
     with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.DISABLED) as fit:
         for frame in fit:
@@ -190,6 +191,11 @@ def parse_fit(data: bytes) -> dict | None:
                              ("cad", cad * 2 if cad else None), ("power", g("power")),
                              ("lat", lat * semi if lat is not None else None), ("lon", lon * semi if lon is not None else None)):
                     cols[k].append(v)
+            elif frame.name == "lap" and not session:
+                g = lambda k, f=frame: f.get_value(k, fallback=None)
+                laps.append({"lapIndex": len(laps) + 1, "distance": g("total_distance"), "duration": g("total_timer_time"),
+                             "intensityType": g("intensity"), "averageHR": g("avg_heart_rate"), "maxHR": g("max_heart_rate"),
+                             "wktStepIndex": g("wkt_step_index")})
             elif frame.name == "session" and not session:
                 session = {f.name: f.value for f in frame.fields}
     if not times and not session:
@@ -198,9 +204,12 @@ def parse_fit(data: bytes) -> dict | None:
     start = session.get("start_time") or t0
     if not isinstance(start, dt.datetime):
         return None
-    return _summary(start, times, dists, hrs, "running" if "run" in sport else sport,
-                    moving_s=session.get("total_timer_time"), total_m=session.get("total_distance"),
-                    ascent=session.get("total_ascent"), streams=make_streams(cols))
+    summary = _summary(start, times, dists, hrs, "running" if "run" in sport else sport,
+                       moving_s=session.get("total_timer_time"), total_m=session.get("total_distance"),
+                       ascent=session.get("total_ascent"), streams=make_streams(cols))
+    if laps:
+        summary["_laps"] = laps
+    return summary
 
 
 def _strip_ns(root: ET.Element) -> None:
@@ -279,10 +288,15 @@ def parse_tcx(data: bytes) -> dict | None:
     gps_only = not dists
     if gps_only:
         times, dists = _gps_stream(pts)
-    total_m = sum(float(x.text) for x in root.iter("Lap") for x in [x.find("DistanceMeters")] if x is not None and x.text) or None
-    moving = sum(float(x.text) for x in root.iter("Lap") for x in [x.find("TotalTimeSeconds")] if x is not None and x.text) or None
-    return _summary(t0, times, dists, hrs, "running" if sport.lower().startswith("run") else sport.lower(),
-                    moving_s=moving, total_m=total_m, gps_only=gps_only, streams=gps_streams(rows))
+    laps = [{"lapIndex": i, "distance": float(lap.findtext("DistanceMeters") or 0),
+             "duration": float(lap.findtext("TotalTimeSeconds") or 0), "intensityType": lap.findtext("Intensity")}
+            for i, lap in enumerate(root.iter("Lap"), 1)]
+    summary = _summary(t0, times, dists, hrs, "running" if sport.lower().startswith("run") else sport.lower(),
+                       moving_s=sum(lap["duration"] for lap in laps), total_m=sum(lap["distance"] for lap in laps),
+                       gps_only=gps_only, streams=gps_streams(rows))
+    if laps:
+        summary["_laps"] = laps
+    return summary
 
 
 def parse_file(name: str, data: bytes) -> dict | None:

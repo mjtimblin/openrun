@@ -79,11 +79,16 @@ def test_replan_apply_and_break(monkeypatch):
         assert [x["title"] for x in S.auto_skip_missed(s)] == []
         s.refresh(easy_lost)
         assert easy_lost.status == "skipped"
-        # a run done a day late still completes the missed session
+        # A plausible late run without repeat evidence asks for confirmation.
         late = run("Umbral", day(-2), "threshold", "moderate")
         s.add(late)
         s.commit()
-        S.upsert_activity(s, {"external_id": "file:late", "date": day(-1), "sport": "running", "distance_m": 9000, "duration_s": 2700})
+        act = S.upsert_activity(s, {"external_id": "file:late", "date": day(-1), "sport": "running", "distance_m": 9000, "duration_s": 2700})
+        S.assign_imported_runs(s, {day(-1)})
+        review = S.activity_match_review(s, act.id)
+        candidate = next(c for c in review["candidates"] if c["id"] == late.id)
+        assert late.status == "planned"
+        S.change_activity_match(s, act.id, "link", review["token"], late.id, candidate["token"])
         s.refresh(late)
         assert late.status == "done"
         # 10 days ill: past sessions closed, paces eased, next days easy
@@ -162,8 +167,10 @@ def test_undo_automatic_adjustment(monkeypatch, completed):
         status = "modified"
         if completed:
             status = "done"
+            meters, seconds, _ = S.matching.prescription(workout.data)
             act = S.upsert_activity(s, {"external_id": "garmin:history", "date": day(0), "sport": "running",
-                                       "name": "Morning Run", "distance_m": 8500, "duration_s": 2400})
+                                       "name": "Morning Run", "distance_m": meters, "duration_s": seconds})
+            S.assign_imported_runs(s, {day(0)})
             aid = act.id
             history = S.workout_change_history(s, wid)
             assert history["activity_id"] == aid and history["activity"]["name"] == "Morning Run"
@@ -182,7 +189,7 @@ def test_undo_automatic_adjustment(monkeypatch, completed):
         assert workout.note == "Original note" and workout.data == original and not restored["garmin_workout_id"]
         assert s.exec(select(GarminWorkoutUpload)).one().pending_delete
         if completed:
-            assert act.data["distance_m"] == 8500
+            assert act.data["distance_m"] == meters
             assert act.data["analysis"]["comparison_key"] != adjusted_key
             comparison = S.load_activity_analysis(s, aid)
             assert comparison["planned_title"] == "Tempo" and comparison["planned_id"] == wid
@@ -260,23 +267,20 @@ def test_restore_http_preserves_skipped_or_unmarked_status(target_status):
         token = auth.make_session(user)
         S.save_checkin(s, 1, 1, sick=True)
         S.adapt_today(s, automatic=True)
-        aid = None
-        if target_status == "planned":
-            aid = S.upsert_activity(s, {"external_id": "garmin:unmarked", "date": day(0), "sport": "running",
-                                        "distance_m": 8000, "duration_s": 2400}).id
-
     client = TestClient(app, cookies={auth.COOKIE: token})
     workout_url = f"/api/workouts/{wid}"
     history_url = f"{workout_url}/change-history"
+    if target_status == "planned":
+        assert client.post(f"{workout_url}/done").json()["status"] == "done"
     before = client.get(history_url).json()
     action = "skip" if target_status == "skipped" else "done"
     assert client.post(f"{workout_url}/{action}").json()["status"] == target_status
-    assert client.post(f"{history_url}/restore", json={"status": before["status"], "activity_id": aid}).status_code == 409
+    assert client.post(f"{history_url}/restore", json={"status": before["status"], "activity_id": None}).status_code == 409
     assert client.get(history_url).json()["can_restore"]
-    response = client.post(f"{history_url}/restore", json={"status": target_status, "activity_id": aid})
+    response = client.post(f"{history_url}/restore", json={"status": target_status, "activity_id": None})
     assert response.status_code == 200
     assert response.json()["status"] == target_status and response.json()["title"] == "Tempo"
-    assert response.json()["activity_id"] == aid
+    assert response.json()["activity_id"] is None
 
 
 def test_deep_health_reports_stalled_scheduler(monkeypatch):

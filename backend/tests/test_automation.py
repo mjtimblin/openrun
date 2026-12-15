@@ -54,10 +54,12 @@ def test_activity_image_only_uploaded_on_first_link(monkeypatch):
         assert S.get_settings(s)["auto_share_garmin"] is False
         s.add(PlannedWorkout(date=today, data=PLAN))
         first = S.upsert_activity(s, run)
+        S.assign_imported_runs(s, {today})
         main.settings_put(main.SettingsIn(auto_share_garmin=True), s)
         S.delete_workout(s, S._linked_workout(s, first).id)
         s.add(PlannedWorkout(date=today, data=PLAN))
         S.upsert_activity(s, run)
+        S.assign_imported_runs(s, {today})
         assert S._linked_workout(s, first)
         client.client.post.assert_not_called()  # enabling the setting does not backfill
 
@@ -69,6 +71,7 @@ def test_activity_image_only_uploaded_on_first_link(monkeypatch):
         s.add(PlannedWorkout(date=today, data=PLAN))
         S.upsert_activity(s, other)  # previously synced activity, newly linked
         S.upsert_activity(s, other)
+        S.assign_imported_runs(s, {today})
         response = main.activity_share_image(aid, s)
         assert response.media_type == "image/png"
         client.client.post.assert_called_once_with("connectapi", "/activity-service/activity/456/image",
@@ -80,15 +83,19 @@ def test_activity_image_only_uploaded_on_first_link(monkeypatch):
         S.delete_workout(s, S._linked_workout(s, s.get(Activity, aid)).id)
         s.add(PlannedWorkout(date=today, data=PLAN))
         S.upsert_activity(s, other)
+        S.assign_imported_runs(s, {today})
         assert S.activity_share_image(s, aid) == response.body
 
-        s.add(PlannedWorkout(date=today, data=PLAN))
-        local = S.upsert_activity(s, {**run, "external_id": "file:123"})
-        assert S.activity_share_image(s, local.id) == response.body
+        file_day = (dt.date.today() - dt.timedelta(days=4)).isoformat()
+        s.add(PlannedWorkout(date=file_day, data=PLAN))
+        local = S.upsert_activity(s, {**run, "date": file_day, "external_id": "file:123"})
+        S.assign_imported_runs(s, {file_day})
+        assert S.activity_share_image(s, local.id).startswith(b"\x89PNG\r\n\x1a\n")
         assert all(a["linked_workout"] for a in S.recent_activities(s))
         old = (dt.date.today() - dt.timedelta(days=400)).isoformat()
         s.add(PlannedWorkout(date=old, data=PLAN))
         past = S.upsert_activity(s, {**run, "external_id": "file:old", "date": old})
+        S.assign_imported_runs(s, {old})
         assert past.id not in {a["id"] for a in main.activities(365, s)}
         assert past.id in {a["id"] for a in main.activities(s=s, all_history=True) if a["linked_workout"]}
         assert client.client.post.call_count == 1
@@ -225,6 +232,7 @@ def test_analyze_activity_links_plan(monkeypatch):
         s.add(pw)
         s.commit()
         act = S.upsert_activity(s, {"external_id": "garmin:999", "date": "2027-01-12", "sport": "running", "distance_m": 10000, "duration_s": 2900})
+        S.assign_imported_runs(s, {"2027-01-12"})
         s.refresh(pw)
         assert pw.activity_id == act.id
         res = S.analyze_activity(s, act, laps_raw=laps(265, 166))

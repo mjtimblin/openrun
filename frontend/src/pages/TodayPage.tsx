@@ -8,7 +8,7 @@ import WorkoutDetail, { WorkoutMeta } from '../components/WorkoutDetail'
 import { Banner, Empty, Icon, Skeleton } from '../ui'
 import ReadinessCard, { type ReadinessView, RADVICE } from '../components/ReadinessCard'
 import { type Act, ActFacts } from './ActivitiesPage'
-import { ReplanCard } from '../components/Replan'
+import { ReplanCard, type ReplanCheck } from '../components/Replan'
 import { t } from '../i18n'
 import { raceStrategyHash, tabHash, type Tab } from '../routes'
 
@@ -100,7 +100,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
       <WorkoutChangeHistory w={w} disabled={busy} onRestored={() => { setErr(null); setRestored(true); onRestored() }} />
       {restored && <div role="status" style={{ marginTop: 10 }}><Banner tone="ok">{t('workout.history.success')}</Banner></div>}
       {err && <div style={{ marginTop: 10 }}><Banner tone="bad">{err}</Banner></div>}
-      {an && w.activity_id && <ActivityAnalysisSheet activityId={w.activity_id} title={w.title} linked initial="plan" onClose={() => setAn(false)} />}
+      {an && w.activity_id && <ActivityAnalysisSheet activityId={w.activity_id} title={w.title} linked initial="plan" onChange={onRestored} onClose={() => setAn(false)} />}
     </div>
   )
 }
@@ -133,8 +133,7 @@ type Review = { week_start: string; comment: string; ai: boolean
   facts: { km: number; km_plan: number; carreras: number; sesiones_plan: number; hechas: number; cumplimiento_pct: number | null
     carga: { ctl: number | null; ctl_cambio: number | null; tsb: number | null; acwr: number | null } } }
 
-function WeeklyReviewCard() {
-  const { data, loading, setData } = useApi<Review>('/api/weekly-review')
+function WeeklyReviewCard({ request: { data, loading, setData } }: { request: ReturnType<typeof useApi<Review>> }) {
   const [busy, setBusy] = useState(false)
   if (loading && !data) return <div className="card"><div className="micro">{t('today.lastWeek')}</div><Skeleton h={60} style={{ marginTop: 10 }} /></div>
   if (!data) return null
@@ -176,14 +175,14 @@ function RaceSoonCard({ r }: { r: Race }) {
   )
 }
 
-function LatestActivity() {
-  const { data } = useApi<Act[]>('/api/activities?days=30')
+function LatestActivity({ onChange }: { onChange: () => void }) {
+  const { data, reload } = useApi<Act[]>('/api/activities?days=30')
   const [open, setOpen] = useState(false)
   const a = data?.find(item => item.sport.includes('run'))
   if (!a) return null
   return <div className="card"><h2>{t('today.latest')}</h2>
     <button className="list-row" onClick={() => setOpen(true)}><div className="grow"><b>{a.name}</b><div className="small muted">{fmtDate(a.date)}</div><ActFacts a={a} /></div><Icon name="chevronRight" /></button>
-    {open && <ActivityAnalysisSheet activityId={a.id} title={a.name} linked={a.linked_workout} laps={!!a.analysis || !!a.external_id?.startsWith('garmin:')} onClose={() => setOpen(false)} />}
+    {open && <ActivityAnalysisSheet activityId={a.id} title={a.name} linked={a.linked_workout} laps={!!a.analysis || !!a.external_id?.startsWith('garmin:')} onChange={() => { reload(); onChange() }} onClose={() => setOpen(false)} />}
   </div>
 }
 
@@ -193,7 +192,9 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
   const [sel, setSel] = useState<string | null>(null)
   const [pick, setPick] = useState<Workout | null>(null)
   const readiness = useApi<ReadinessView>(plan ? '/api/readiness' : null)
-  const refreshWorkout = () => { reload(); readiness.reload() }
+  const replan = useApi<ReplanCheck>('/api/replan')
+  const weekly = useApi<Review>('/api/weekly-review')
+  const refreshWorkout = () => { reload(); readiness.reload(); replan.reload(); weekly.reload() }
 
   if (plan === undefined) return <div className="stack"><Skeleton h={28} w={240} /><Skeleton h={260} /><Skeleton h={90} /></div>
 
@@ -270,13 +271,14 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
             </div>
             <div className="stack">
               {nextRace && !raceSoon && <RaceSoonCard r={nextRace} />}
-              <LatestActivity />
-              <ReplanCard onChanged={refreshWorkout} />
+              <LatestActivity onChange={refreshWorkout} />
+               <ReplanCard data={replan.data} onChanged={refreshWorkout} />
             </div>
           </div>
         </>
       )}
-      <WeeklyReviewCard />
+      {!plan && <><LatestActivity onChange={refreshWorkout} /><ReplanCard data={replan.data} onChanged={refreshWorkout} hasPlan={false} /></>}
+      <WeeklyReviewCard request={weekly} />
       {pick && <WorkoutDetail w={pick} onClose={() => setPick(null)} onChange={refreshWorkout} />}
     </div>
   )

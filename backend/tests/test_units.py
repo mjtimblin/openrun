@@ -410,7 +410,7 @@ def test_standalone_policy_and_message_presentation_survive_swaps_and_preference
         pw = s.get(PlannedWorkout, extra["id"])
         assert S.workout_dict(pw, "metric")["swapped_from"] == "Extra run 8 km"
         S.update_settings(s, unit_system="imperial")
-        monkeypatch.setattr(S, "replan_check", lambda s: {"missed": [{"id": pw.id, "slot": {"date": "2030-01-03", "replaces_id": None}}]})
+        monkeypatch.setattr(S, "replan_check", lambda s: {"match_review": [], "missed": [{"id": pw.id, "slot": {"date": "2030-01-03", "replaces_id": None}}]})
         message = S.replan_apply(s, pw.id, True)["message"]
         assert W.present_workout(pw.data, "imperial")["title"] in message
         assert "km" not in message

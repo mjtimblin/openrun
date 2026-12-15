@@ -707,6 +707,39 @@ def activity_analysis(aid: int, refresh: bool = False, s: Session = DB):
         raise HTTPException(502, _("api.couldNotReadGarmin", e=e.__cause__)) from e
 
 
+@app.get("/api/activities/{aid}/match")
+def activity_match(aid: int, date: dt.date | None = None, s: Session = DB):
+    try:
+        return S.activity_match_review(s, aid, date)
+    except S.ActivityNotFound as e:
+        raise HTTPException(404) from e
+
+
+class ActivityMatchIn(BaseModel):
+    action: Literal["link", "unlink", "keep", "enable"]
+    expected: str
+    workout_id: int | None = None
+    workout_token: str | None = None
+
+
+@app.post("/api/activities/{aid}/match")
+def activity_match_change(aid: int, body: ActivityMatchIn, s: Session = DB):
+    try:
+        return S.change_activity_match(s, aid, **body.model_dump())
+    except S.ActivityNotFound as e:
+        raise HTTPException(404) from e
+    except S.MatchConflict as e:
+        return JSONResponse({"detail": {"match_review": e.choices}}, status_code=409)
+
+
+@app.get("/api/workouts/{wid}/activity-match")
+def workout_activity_match(wid: int, date: dt.date | None = None, s: Session = DB):
+    try:
+        return S.workout_match_review(s, wid, date)
+    except S.ActivityNotFound as e:
+        raise HTTPException(404) from e
+
+
 @app.get("/api/pace-insights")
 def pace_insights_get(s: Session = DB):
     return {**S.pace_insights(s, apply=False), "auto": S.get_settings(s)["auto_pace"]}
@@ -909,26 +942,22 @@ def restore_workout_change(wid: int, body: RestoreWorkoutIn, s: Session = DB):
 @app.post("/api/workouts/{wid}/done")
 def mark_done(wid: int, s: Session = DB):
     """Manual completion (strength / mobility sessions have no GPS activity to match)."""
-    from .db import PlannedWorkout
-    with garmin.workout_lock:
-        pw = s.get(PlannedWorkout, wid)
-        if not pw:
-            raise HTTPException(404)
-        pw.status = "planned" if pw.status == "done" else "done"
-        s.commit()
-        return S.workout_dict(pw, S.get_settings(s)["unit_system"])
+    return _change_workout_status(wid, s, skip=False)
 
 
 @app.post("/api/workouts/{wid}/skip")
 def skip(wid: int, s: Session = DB):
-    from .db import PlannedWorkout
-    with garmin.workout_lock:
-        pw = s.get(PlannedWorkout, wid)
-        if not pw:
-            raise HTTPException(404)
-        pw.status = "skipped"
-        s.commit()
-        return S.workout_dict(pw, S.get_settings(s)["unit_system"])
+    return _change_workout_status(wid, s, skip=True)
+
+
+def _change_workout_status(wid: int, s: Session, *, skip: bool):
+    try:
+        workout = S.change_workout_status(s, wid, skip=skip)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    if workout is None:
+        raise HTTPException(404)
+    return workout
 
 
 @app.delete("/api/workouts/{wid}")

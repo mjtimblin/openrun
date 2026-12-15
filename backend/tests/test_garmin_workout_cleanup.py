@@ -54,7 +54,7 @@ def env(tmp_path, monkeypatch):
 
 
 def workout(s, offset=0, *, sent=None, remote_id=None, account="10", status="planned", plan_id=None):
-    pw = PlannedWorkout(date=day(offset), data={"title": "Easy run", "sport": "running", "steps": []},
+    pw = PlannedWorkout(date=day(offset), data={"title": "Easy run", "sport": "running", "steps": [], "distance_km": 8, "duration_min": 40},
                         status=status, week=0, garmin_workout_id=remote_id, plan_id=plan_id)
     s.add(pw)
     s.commit()
@@ -71,7 +71,7 @@ def test_sync_matches_before_cleanup_and_preserves_activity(env, sync):
         auto = workout(s, sent=0, remote_id="11")
         manual = workout(s, 4, sent=4, remote_id="12")
         main.mark_done(manual.id, s)
-        remote.activities = [{"external_id": "garmin:123", "date": day(), "sport": "running"}]
+        remote.activities = [{"external_id": "garmin:123", "date": day(), "sport": "running", "distance_m": 8000, "duration_s": 2400}]
         old = workout(s, -9, remote_id="13", status="done")
         created_only = workout(s, remote_id=None, status="done")
         db._backfill_garmin_uploads()
@@ -197,7 +197,7 @@ def test_cleanup_stops_on_auth_or_throttle_keeps_import_and_retries(env, monkeyp
 
     monkeypatch.setattr(client, "client", lambda: SimpleNamespace(delete_workout=delete))
     monkeypatch.setattr(S.garmin, "delete_workout", client.delete_workout)
-    remote.activities = [{"external_id": "garmin:123", "date": day()}]
+    remote.activities = [{"external_id": "garmin:123", "date": day(), "distance_m": 8000, "duration_s": 2400}]
     with Session(engine) as s:
         workout(s, sent=0, remote_id="one")
         workout(s, -10, sent=-10, remote_id="two")

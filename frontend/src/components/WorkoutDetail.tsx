@@ -6,6 +6,7 @@ import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
 import WorkoutChangeHistory from './WorkoutChangeHistory'
 import { ShareImage } from './ActivityAnalysis'
+import { WorkoutMatch } from './ActivityMatch'
 import { t } from '../i18n'
 
 function dur(s: Step) {
@@ -93,6 +94,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
   const [confirmDel, setConfirmDel] = useState(false)
   const [swapping, setSwapping] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
   const [hl, setHl] = useState<string | null>(null)
   const lvl = workoutLevel(w)
   const open = w.status !== 'done'
@@ -135,6 +137,9 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
           <ShareImage activityId={w.activity_id} />
         </Sheet>
       )}
+      {reviewing && <Sheet title={t('match.title')} onClose={() => setReviewing(false)}>
+        <WorkoutMatch id={w.id} onChange={() => { onChange(); onClose() }} />
+      </Sheet>}
       <div className="row small text-2" style={{ marginBottom: 12 }}>
         <span className="chip"><span className="zbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />{fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
         <span className="chip"><WorkoutMeta w={w} /></span>
@@ -163,6 +168,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
 
           <hr />
           <div className="actions">
+            {w.sport === 'running' && <button className="btn" aria-haspopup="dialog" onClick={() => setReviewing(true)}>{t('match.title')}</button>}
             {w.sport === 'running' && open && w.status !== 'skipped' && (
               <button className="btn btn-primary" disabled={busy} onClick={() => act(() => api.post('/api/garmin/push', { ids: [w.id] }).then((r) => {
                 const res = (r as { ok: boolean; error?: string }[])[0]
@@ -181,7 +187,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
             <summary>{t('workout.detail.changeWorkout')}</summary>
             <div className="actions">
             {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('workout.detail.changeWorkout')}</button>}
-            <button className="btn" disabled={busy || w.status === 'skipped'} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('workout.detail.markedSkipped'))}>
+            <button className="btn" disabled={busy || w.status === 'skipped' || w.activity_id != null} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('workout.detail.markedSkipped'))}>
               <Icon name="skip" />{t('common.skip')}
             </button>
           </div>

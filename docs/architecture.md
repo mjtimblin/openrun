@@ -36,6 +36,16 @@ Every data table carries `user_id`. The current user lives in a context variable
 
 At each user's sync time (06:30 by default): Garmin sync → post-run analysis → missed sessions → pace insights → weekly review (Mondays) → readiness adjustment → push changed workouts for the next 7 days → morning notification. Each step is logged and failures don't stop the others. Between 9:00 and 22:00 a lighter sync every ~2 h picks up new runs and notifies their analysis.
 
+### Matching recorded runs to workouts
+
+Garmin sync and file import ingest their batches before choosing links. OpenRun looks at the recording's local day and the two previous days, including standalone workouts. It compares the current prescription (including warm-up, recovery and cooldown) with recorded distance, duration and, when available, compatible indexed repeat laps. A distance workout favors distance; a timed workout favors duration. Missing values and target pace are not treated as failures. No verified executed-workout identifier is available in the Garmin payloads used here; Garmin activity IDs are never interpreted as workout IDs.
+
+The thresholds in `training/matching.py` are heuristics, not probabilities. Within 12% of the prescribed total is strong evidence; within 35% can warrant review. Each late day subtracts 0.06 from the ranking score and late automatic links also require matching repeat structure. A lead of at least 0.12 is required over alternatives on both sides. Ties and other plausible alternatives get review; substantial mismatches and date alone leave the run unplanned. A credible review temporarily holds missed-workout advice for up to 48 hours from the first suggestion. Syncing again does not extend that time.
+
+Open **Workout link** in the activity sheet (Activities or Today) or in a running workout's detail on Plan. Compare the planned and recorded totals, then link, change or unlink the run. You can look up a workout by date from an activity, or look up an unlinked run by date from Plan. Manual linking works within 14 days and requires confirmation for skipped workouts. Corrections preview the status the old workout will return to, keep the recording and recompute its comparison when saved laps exist. Deleting a linked workout also keeps the recording and its laps, and clears the obsolete comparison. **Keep unplanned** turns off suggestions for that recording until re-enabled. Each workout can have one recording, and each recording can link to one workout. A better recording never silently replaces an existing link. Upgrades keep existing links and do not rematch past history in bulk.
+
+On eight labeled synthetic batches (`backend/tests/test_matching.py`), the old first-match rule produced 1 correct automatic link, 7 incorrect links, 2 missed valid links and no reviews. The new rules produce 3 correct automatic links, no incorrect or missed valid links, and 3 batches for review (37.5%). The test checks every permutation of each input batch.
+
 ### The coach never computes paces
 
 The model chooses *what* to do (a 6×800 m session, move the long run…); the server turns it into paces from the athlete's VDOT and checks it against the plan rules. This keeps advice consistent across providers and safe with small models.

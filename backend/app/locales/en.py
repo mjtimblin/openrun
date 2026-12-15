@@ -187,6 +187,7 @@ EN = {
     "service.run": "Run",
     "service.sGoalRaceGenerate": "It's your goal race: generate a plan with this race date to periodise and taper towards it.",
     "service.shallWeMakeUp": "Shall we make up the session?",
+    "service.reviewActivityMatch": "Review a possible workout match",
     "service.someFatigue": "some fatigue",
     "service.stableLoad": "Stable load.",
     "service.strengthSessionOpenSee": "Strength session. Open it to see the exercises.",

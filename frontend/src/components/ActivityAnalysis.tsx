@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, fmtPace, VERDICT, ZONE_LABEL, zoneLevel, zoneVar, type Analysis, type LapRow } from '../api'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import ActivityDetail from './ActivityDetail'
+import ActivityMatch from './ActivityMatch'
 import { t } from '../i18n'
 
 const LAP_TYPE: Record<string, string> = { WARMUP: t('common.warmUp'), ACTIVE: t('common.work'), REST: t('activity.analysis.recov'), RECOVERY: t('activity.analysis.recov'), COOLDOWN: t('common.coolDown'), INTERVAL: t('common.work') }
@@ -54,17 +55,22 @@ export function LapsTable({ laps }: { laps: LapRow[] }) {
   )
 }
 
-type View = 'route' | 'plan' | 'share'
+type View = 'route' | 'plan' | 'share' | 'match'
 
-export default function ActivityAnalysisSheet({ activityId, title, onClose, initial = 'route', laps = true, linked }: { activityId: number; title: string; onClose: () => void; initial?: 'route' | 'plan'; laps?: boolean; linked?: boolean }) {
+export default function ActivityAnalysisSheet({ activityId, title, onClose, initial = 'route', laps = true, linked, running = true, onChange }: { activityId: number; title: string; onClose: () => void; initial?: 'route' | 'plan'; laps?: boolean; linked?: boolean; running?: boolean; onChange?: () => void }) {
   const [view, setView] = useState<View>(laps ? initial : 'route')
+  const [linkOverride, setLinkOverride] = useState<boolean | null>(null)
   const options: [View, string][] = [['route', t('activity.analysis.mapCharts')]]
   if (laps) options.push(['plan', t('common.actualVsPlan')])
-  if (linked) options.push(['share', t('activity.share')])
+  if (running) options.push(['match', t('match.title')])
+  if (linkOverride ?? linked) options.push(['share', t('activity.share')])
   return (
-    <Sheet title={title} onClose={onClose} labelledBy="an-title">
+    <Sheet title={title} onClose={onClose}>
       <div className="analysis-switch">{options.length > 1 && <Segmented label={t('activity.analysis.view')} value={view} onChange={setView} options={options} />}</div>
-      {view === 'share' ? <ShareImage activityId={activityId} /> : view === 'route' ? <ActivityDetail activityId={activityId} /> : <PlanCompare activityId={activityId} />}
+      {view === 'share' && <ShareImage activityId={activityId} />}
+      {view === 'route' && <ActivityDetail activityId={activityId} />}
+      {view === 'plan' && <PlanCompare activityId={activityId} />}
+      {view === 'match' && <ActivityMatch id={activityId} onChange={(value) => { setLinkOverride(value); onChange?.() }} />}
     </Sheet>
   )
 }

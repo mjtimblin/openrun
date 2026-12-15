@@ -327,7 +327,7 @@ export default function App() {
               ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
               : <TodayPage plan={plan} reload={reload} go={go} connected={!!gst?.connected && !me?.is_demo} />)}
             {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
-            {tab === 'activities' && <ActivitiesPage />}
+            {tab === 'activities' && <ActivitiesPage onChanged={reload} />}
             {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
             {tab === 'progress' && <ProgressPage goal={plan?.goal} />}
             {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={setMe} />}

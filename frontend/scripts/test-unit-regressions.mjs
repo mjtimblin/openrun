@@ -191,7 +191,7 @@ test('Activities totals and race pace tooltips use the selected units', () => {
   vm.runInContext(compile(`exports.label = ${formatter.getText(strategy)}`), Object.assign(context, { TERRAIN_LABEL: { llano: 'flat' } }))
   for (const [system, elevation, label] of [['imperial', '100 ft', 'mi'], ['metric', '30 m', 'km']]) {
     units.setUnitSystem(system)
-    const html = renderToStaticMarkup(context.exports.default())
+    const html = renderToStaticMarkup(context.exports.default({ onChanged: noop }))
     assert.ok(html.includes(elevation), html)
     assert.match(context.exports.label('1', [{ payload: { terrain: 'llano', cum_s: 500, grade_pct: 0 } }]), new RegExp(`^${label} 1`))
     assert.equal(context.exports.label('2', []), `${label} 2`)

@@ -187,6 +187,7 @@ ES = {
     "service.run": "Carrera",
     "service.sGoalRaceGenerate": "Es tu carrera objetivo: genera un plan con esta fecha de carrera para periodizar y afinar hacia ella.",
     "service.shallWeMakeUp": "¿Recuperamos la sesión?",
+    "service.reviewActivityMatch": "Revisa una posible coincidencia con tu entreno",
     "service.someFatigue": "algo de fatiga",
     "service.stableLoad": "Carga estable.",
     "service.strengthSessionOpenSee": "Sesión de fuerza. Ábrela para ver los ejercicios.",

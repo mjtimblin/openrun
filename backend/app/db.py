@@ -102,6 +102,9 @@ class PlannedWorkout(SQLModel, table=True):
     activity_id: int | None = None
     note: str | None = None
     automatic_change: dict[str, Any] | None = Field(default=None, sa_column=Column(JSON))
+    activity_link_source: str | None = None  # automatic | confirmed; null for legacy links
+    activity_link_previous_status: str | None = None
+    match_review_started_at: str | None = None
 
 
 @tenant
@@ -133,6 +136,7 @@ class Activity(SQLModel, table=True):
     trimp: float = 0.0
     # Survives workout deletion and replacement of the synced activity data.
     workout_linked_once: bool | None = None
+    keep_unplanned: bool | None = None
 
 
 @tenant

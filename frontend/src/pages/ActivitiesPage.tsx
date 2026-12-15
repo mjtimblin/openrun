@@ -66,14 +66,14 @@ export function ActFacts({ a }: { a: Act }) {
   return <div className="meta num act-facts">{parts}</div>
 }
 
-export default function ActivitiesPage() {
+export default function ActivitiesPage({ onChanged }: { onChanged: () => void }) {
   const [days, setDays] = useState<'90' | '365' | 'all'>('90')
   const periods = { '90': t('activities.threeMonths'), '365': t('common.twelveMonths'), all: t('progress.allTime') }
   const { data, loading, error, reload } = useApi<Act[]>(`/api/activities?${days === 'all' ? 'all_history=true' : `days=${days}`}`)
   const [upMsg, setUpMsg] = useState<UploadNotice | null>(null)
   const [f, setF] = useState<'running' | 'strength_training' | 'all'>('running')
   const [open, setOpen] = useState<Pick<Act, 'id' | 'name' | 'analysis' | 'external_id'> | null>(null)
-  const linked = data?.find(a => a.id === open?.id)?.linked_workout
+  const selected = data?.find(a => a.id === open?.id)
   const list = (data ?? []).filter((a) => f === 'all' || (f === 'running' ? isRun(a) : a.sport === f))
   const runs = list.filter(isRun)
   const weeks = new Map<string, Act[]>()
@@ -93,7 +93,7 @@ export default function ActivitiesPage() {
           <Segmented label={t('common.period')} value={days} onChange={setDays} options={[['90', periods[90]], ['365', periods[365]], ['all', periods.all]]} />
         </div>
         <div className="activity-upload">
-          <UploadActivity onDone={(notice) => { setUpMsg(notice); if (notice?.tone === 'ok') reload() }} />
+          <UploadActivity onDone={(notice) => { setUpMsg(notice); if (notice?.tone === 'ok') { reload(); onChanged() } }} />
           <small className="muted">{t('activities.fitGpxTcxFiles')}</small>
         </div>
       </div>
@@ -144,7 +144,7 @@ export default function ActivitiesPage() {
           ))}
         </>
       )}
-      {open && <ActivityAnalysisSheet activityId={open.id} title={open.name} linked={linked} laps={!!open.analysis || !!open.external_id?.startsWith('garmin:')} onClose={() => setOpen(null)} />}
+      {open && <ActivityAnalysisSheet activityId={open.id} title={open.name} linked={selected?.linked_workout} running={!selected || isRun(selected)} laps={!!open.analysis || !!open.external_id?.startsWith('garmin:')} onChange={() => { reload(); onChanged() }} onClose={() => setOpen(null)} />}
     </div>
   )
 }
