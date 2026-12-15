@@ -12,7 +12,7 @@ from app import auth  # noqa: E402
 from app import services as S  # noqa: E402
 from app.db import GarminWorkoutUpload, PlannedWorkout, User, engine, init_db  # noqa: E402
 from app.tenancy import as_user  # noqa: E402
-from app.training import analysis, load, replan  # noqa: E402
+from app.training import load, replan  # noqa: E402
 
 init_db()
 TODAY = dt.date.today()
@@ -175,8 +175,7 @@ def test_undo_automatic_adjustment(monkeypatch, completed):
             history = S.workout_change_history(s, wid)
             assert history["activity_id"] == aid and history["activity"]["name"] == "Morning Run"
             assert history["status"] == "done" and history["linked_at"] and history["can_restore"]
-            laps = analysis.normalize_laps([{"lapIndex": 1, "wktStepIndex": 1, "distance": 8500, "duration": 2400}])
-            S._save_activity_analysis(s, act, laps, workout)
+            S.analyze_activity(s, act, [{"lapIndex": 1, "wktStepIndex": 1, "distance": 8500, "duration": 2400}])
             adjusted_key = act.data["analysis"]["comparison_key"]
             with pytest.raises(ValueError):
                 S.restore_workout_change(s, wid, None, "modified")

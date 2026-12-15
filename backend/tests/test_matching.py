@@ -344,6 +344,8 @@ def test_first_garmin_sync_uses_laps_before_assigning_a_late_run(database, monke
         return raw_laps
 
     monkeypatch.setattr(S.garmin, "fetch_laps", fetch_laps)
+    feedback = {"source": "garmin", "rpe": 7, "feeling": "strong"}
+    monkeypatch.setattr(S.garmin, "fetch_self_evaluation", lambda _: feedback)
     monkeypatch.setattr(S.garmin, "fetch_all_activities", lambda: [recording])
     monkeypatch.setattr(S.garmin, "fetch_activities", lambda *_: [recording])
     monkeypatch.setattr(S.garmin, "status", lambda: {"connected": True})
@@ -354,6 +356,9 @@ def test_first_garmin_sync_uses_laps_before_assigning_a_late_run(database, monke
     with Session(database) as s:
         late = add_workout(s, day(-1), data={**intervals(), "sport": "running"})
         sync(s)
-        assert late.status == "done" and S.load_activity_analysis(s, late.activity_id)["planned_id"] == late.id
+        assert late.status == "done"
+        analysis = S.load_activity_analysis(s, late.activity_id)
+        assert analysis["planned_id"] == late.id and analysis["self_evaluation"] == feedback
         sync(s)
         assert calls == ["garmin:intervals"]
+        assert S.load_activity_analysis(s, late.activity_id)["self_evaluation"] == feedback

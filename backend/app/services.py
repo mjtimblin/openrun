@@ -10,6 +10,7 @@ import math
 import os
 from collections import defaultdict
 from dataclasses import asdict
+from time import time as epoch_time
 
 from sqlalchemy import and_, or_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -19,7 +20,7 @@ from sqlmodel import Session, col, select
 from . import i18n, share_image
 from .db import Activity, Athlete, GarminWorkoutUpload, Meta, Plan, PlannedWorkout, Race, User, Wellness, engine
 from .i18n import N_, _, language_name
-from .integrations.garmin import GARMIN_FORMAT, auth_error_message, cleanup_stop_reason, garmin, note_error
+from .integrations.garmin import GARMIN_FORMAT, auth_error_message, cleanup_stop_reason, cooling_down, garmin, note_error
 from .tenancy import current_user_id
 from .training import adapt, load, matching
 from .training import records as R
@@ -649,19 +650,25 @@ def push_upcoming(s: Session, days: int = 7) -> list[dict]:
 # ---------------------------------------------------------------- data ingest
 
 
-def upsert_activity(s: Session, act: dict) -> Activity:
+def upsert_activity(s: Session, act: dict, *, feedback_update: dict | None = None) -> Activity:
     a = get_athlete(s)
     _match_write_guard(s)
     existing = s.exec(select(Activity).where(Activity.external_id == act["external_id"])
                       .execution_options(populate_existing=True)).first()
     row = existing or Activity(external_id=act["external_id"], date=act["date"])
-    if existing and "analysis" in existing.data and "analysis" not in act:
-        act = {**act, "analysis": existing.data["analysis"]}
-    row.sport, row.data, row.date = act.get("sport", "running"), act, act["date"]
-    if existing and "analysis" in act:
+    data = dict(act)
+    if "analysis" in row.data:
+        data.setdefault("analysis", row.data["analysis"])
+    answers, state, _changed = _merge_listed_feedback(row.data, act.get("self_evaluation", {}))
+    if answers:
+        data["self_evaluation"] = answers
+    if state:
+        data[FEEDBACK_STATE] = state
+    data.update(feedback_update or {})
+    row.sport, row.data, row.date = act.get("sport", "running"), data, act["date"]
+    if existing and "analysis" in data:
         pw = _linked_workout(s, row)
-        cached = act["analysis"]
-        if not _comparison_is_current(s, cached, pw):
+        if not _comparison_is_current(s, data["analysis"], pw):
             _refresh_link_analysis(s, row, pw)
             _invalidate_match_weeks(s, {row.date, pw.date} if pw else {row.date})
     row.trimp = load.trimp((act.get("duration_s") or 0) / 60, act.get("avg_hr") or 0, a.rest_hr or 55, a.max_hr or 190, a.sex)
@@ -764,6 +771,109 @@ def _invalidate_match_weeks(s: Session, dates: set[str]) -> None:
     cache = s.exec(select(Meta).where(Meta.key == "weekly_reviews").execution_options(populate_existing=True)).first()
     if cache and weeks & cache.value.keys():
         cache.value = {week: review for week, review in cache.value.items() if week not in weeks}
+
+
+FEEDBACK_STATE = "_garmin_self_evaluation_fetch"
+FEEDBACK_DAYS = 21
+FEEDBACK_REQUESTS = 5
+FEEDBACK_RECHECK_S = 2 * 60 * 60
+
+
+def _merge_listed_feedback(previous: dict, listed: dict) -> tuple[dict, dict, dict]:
+    state = previous.get(FEEDBACK_STATE, {})
+    last_listed = state.get("listed", {})
+    # Repeated list values can lag behind a correction from the summary.
+    changed = {k: v for k, v in listed.items() if k not in last_listed or last_listed[k] != v}
+    if listed:
+        state = {**state, "listed": {**last_listed, **listed}}
+    return {**previous.get("self_evaluation", {}), **changed}, state, changed
+
+
+def _fetch_garmin_feedback(external_id: str) -> tuple[dict, str | None]:
+    """One optional request; return a stop reason for provider-wide failures."""
+    try:
+        return garmin.fetch_self_evaluation(external_id), None
+    except Exception as e:  # noqa: BLE001 - feedback must never block importing the run
+        reason = cleanup_stop_reason(e)
+        note_error(e)
+        log.debug("Garmin feedback lookup failed (%s)", type(e).__name__)
+        return {}, reason or "failed"
+
+
+def _garmin_feedback_updates(s: Session, acts: list[dict], end: dt.date) -> dict[str, dict]:
+    """Select recent runs from the incoming batch and from already-imported history."""
+    cutoff = (end - dt.timedelta(days=FEEDBACK_DAYS - 1)).isoformat()
+    latest = end.isoformat()
+    recent = (end - dt.timedelta(days=1)).isoformat()
+    stored = {r.external_id: {**r.data, "date": r.date} for r in s.exec(select(Activity).where(
+        Activity.date >= cutoff, Activity.date <= latest, Activity.sport == "running",
+        col(Activity.external_id).startswith("garmin:"),
+    )).all()}
+    incoming = {a["external_id"]: a for a in acts}
+    candidates = {**stored, **incoming}
+    ordered = sorted(candidates, key=lambda key: (key not in stored, candidates[key].get("start_time") or candidates[key]["date"], key), reverse=True)
+    updates = {}
+    attempts = 0
+    provider_stopped = False
+    now = epoch_time()
+    for key in ordered:
+        act = candidates[key]
+        if (act.get("sport", "running") != "running" or not cutoff <= act["date"] <= latest
+                or attempts >= FEEDBACK_REQUESTS or provider_stopped or cooling_down()):
+            continue
+        previous = stored.get(key, {})
+        listed = incoming.get(key, {}).get("self_evaluation", {})
+        answers, state, changed = _merge_listed_feedback(previous, listed)
+        checks, failures = state.get("checks", 0), state.get("failures", 0)
+        # An activity from today/yesterday can gain answers after its first upload.
+        max_checks = 2 if act["date"] >= recent or state.get("recheck") else 1
+        if ("rpe" in answers and "feeling" in answers) or checks >= max_checks or failures >= 3 or state.get("after", 0) > now:
+            continue
+        fetched, error = _fetch_garmin_feedback(key)
+        attempts += 1
+        if error in ("rate_limit", "reconnect_required"):
+            provider_stopped = True
+        # A shared rate limit already has its own cooldown. Record auth failures
+        # per run so a rejected summary cannot block the rest of the next sync.
+        if error == "rate_limit":
+            continue
+        state = {**state, "checks": checks + (error is None), "failures": failures + 1 if error else 0,
+                  "after": now + FEEDBACK_RECHECK_S, "recheck": max_checks == 2}
+        updates[key] = {FEEDBACK_STATE: state}
+        if answers := {**answers, **fetched, **changed}:
+            updates[key]["self_evaluation"] = answers
+    return updates
+
+
+def _import_garmin_activities(s: Session, start: dt.date, end: dt.date, *, intraday: bool = False,
+                              full: bool = False) -> tuple[list[int], int, dict, dict[int, list[dict] | None]]:
+    with garmin.activity_sync_lock:
+        if intraday and not garmin.status().get("connected"):
+            return [], 0, {"skipped": "garmin"}, {}
+        first_sync = not intraday and s.exec(select(Activity.id).limit(1)).first() is None
+        acts = garmin.fetch_all_activities() if full or first_sync else garmin.fetch_activities(start, end)
+        updates = _garmin_feedback_updates(s, acts, end)
+        with garmin.workout_lock:
+            ids, dates = _ingest_garmin_runs(s, acts, start, updates)
+            if updates:
+                # Backfill modifies feedback only: no matching, sharing or notifications.
+                _match_write_guard(s)
+                rows = s.exec(select(Activity).where(col(Activity.external_id).in_(updates))
+                              .execution_options(populate_existing=True)).all()
+                for row in rows:
+                    row.data = {**row.data, **updates[row.external_id]}
+                    s.add(row)
+                s.commit()
+            lap_runs = select(Activity).where(Activity.sport == "running")
+            if intraday:
+                lap_runs = lap_runs.where(col(Activity.id).in_(ids))
+            else:
+                cutoff = max(start, end - dt.timedelta(days=30))
+                lap_runs = lap_runs.where(Activity.date >= cutoff.isoformat())
+            laps = _collect_garmin_laps(s.exec(lap_runs).all())
+            assign_imported_runs(s, dates, {aid: AN.normalize_laps(raw) for aid, raw in laps.items() if raw is not None})
+            cleanup = _cleanup_garmin_workouts(s, end)
+    return ids, len(acts), cleanup, laps
 
 
 def assign_imported_runs(s: Session, dates: set[str], recorded_laps: dict[int, list[dict]] | None = None) -> None:
@@ -990,13 +1100,7 @@ def sync_garmin(s: Session, days: int = 14, full: bool = False) -> dict:
     """Pull activities (last `days`, or the whole history when `full`), wellness and watch metrics."""
     end = dt.date.today()
     start = end - dt.timedelta(days=days)
-    with garmin.workout_lock:
-        acts = garmin.fetch_all_activities() if full or not s.exec(select(Activity)).first() else garmin.fetch_activities(start, end)
-        _, dates = _ingest_garmin_runs(s, acts, start)
-        cutoff = end - dt.timedelta(days=min(days, 30))
-        laps = _collect_garmin_laps(s.exec(select(Activity).where(Activity.sport == "running", Activity.date >= cutoff.isoformat())).all())
-        assign_imported_runs(s, dates, {aid: AN.normalize_laps(raw) for aid, raw in laps.items() if raw is not None})
-        cleanup = _cleanup_garmin_workouts(s, end)
+    _, activities, cleanup, laps = _import_garmin_activities(s, start, end, full=full)
     n_w = 0
     for i in range(min(days, 30) + 1):
         upsert_wellness(s, garmin.fetch_wellness(end - dt.timedelta(days=i)))
@@ -1014,10 +1118,10 @@ def sync_garmin(s: Session, days: int = 14, full: bool = False) -> dict:
     a = get_athlete(s)
     if rhr and not a.rest_hr:
         update_athlete(s, rest_hr=int(sorted(rhr)[len(rhr) // 2]))
-    return {"activities": len(acts), "wellness_days": n_w, "analyzed": analyzed, "metrics": metrics, "workout_cleanup": cleanup}
+    return {"activities": activities, "wellness_days": n_w, "analyzed": analyzed, "metrics": metrics, "workout_cleanup": cleanup}
 
 
-def _ingest_garmin_runs(s: Session, activities: list[dict], start: dt.date) -> tuple[list[int], set[str]]:
+def _ingest_garmin_runs(s: Session, activities: list[dict], start: dt.date, feedback_updates: dict[str, dict]) -> tuple[list[int], set[str]]:
     # Only fetch existing IDs in the incoming batch. A full refresh shouldn't rematch old history.
     external_ids = [a["external_id"] for a in activities]
     existing = set()
@@ -1025,7 +1129,7 @@ def _ingest_garmin_runs(s: Session, activities: list[dict], start: dt.date) -> t
         existing.update(s.exec(select(Activity.external_id).where(col(Activity.external_id).in_(external_ids[i:i + 500]))).all())
     dates, new = set(), []
     for data in activities:
-        row = upsert_activity(s, data)
+        row = upsert_activity(s, data, feedback_update=feedback_updates.pop(data["external_id"], None))
         if row.sport != "running":
             continue
         if row.external_id not in existing:
@@ -1155,6 +1259,7 @@ def training_load(s: Session, days: int = 90) -> dict:
 
 def _present_activity(act: Activity, units: str) -> dict:
     data = dict(act.data)
+    data.pop(FEEDBACK_STATE, None)
     demo_title = data.pop("_demo_title", None)
     if act.external_id.startswith("demo:") and demo_title:
         title = W.present_workout({"title_measurements": demo_title}, units)["title"]
@@ -1175,7 +1280,7 @@ def recent_activities(s: Session, days: int | None = 28) -> list[dict]:
         d["id"], d["trimp"] = r.id, round(r.trimp, 1)
         d["linked_workout"] = r.id in linked
         if d.get("analysis"):  # laps stay in /activities/{id}/analysis; keep lists and the coach light
-            an = present_analysis(s, d["analysis"])
+            an = present_analysis(s, d["analysis"], r)
             d["analysis"] = {k: an.get(k) for k in ("verdict", "on_target_pct", "avg_dev_pct", "work_hr", "notes", "planned_title")}
         if d.get("distance_m") and d.get("duration_s"):
             d["pace_s_km"] = round(d["duration_s"] / (d["distance_m"] / 1000))
@@ -1904,7 +2009,7 @@ def _recorded_laps(cached: dict) -> list[dict]:
     return [{k: row.get(k) for k in fields} for row in cached["laps"]]
 
 
-def _save_activity_analysis(s: Session, act: Activity, laps: list[dict], pw: PlannedWorkout | None) -> dict:
+def _save_activity_analysis(s: Session, act: Activity, laps: list[dict]) -> dict:
     _match_write_guard(s)
     act = _match_activity(s, act.id)
     pw = _linked_workout(s, act)
@@ -1912,7 +2017,7 @@ def _save_activity_analysis(s: Session, act: Activity, laps: list[dict], pw: Pla
     act.data = {**act.data, "analysis": res}
     s.add(act)
     s.commit()
-    return present_analysis(s, res)
+    return present_analysis(s, res, act)
 
 
 def analyze_activity(s: Session, act: Activity, laps_raw: list[dict] | None = None) -> dict | None:
@@ -1920,7 +2025,7 @@ def analyze_activity(s: Session, act: Activity, laps_raw: list[dict] | None = No
         return None
     if laps_raw is None:
         laps_raw = garmin.fetch_laps(act.external_id)
-    return _save_activity_analysis(s, act, AN.normalize_laps(laps_raw), _linked_workout(s, act))
+    return _save_activity_analysis(s, act, AN.normalize_laps(laps_raw))
 
 
 def load_activity_analysis(s: Session, activity_id: int, refresh: bool = False) -> dict:
@@ -1935,16 +2040,16 @@ def load_activity_analysis(s: Session, activity_id: int, refresh: bool = False) 
     pw = _linked_workout(s, act)
     if isinstance(cached, dict) and isinstance(cached.get("laps"), list) and (not refresh or not act.external_id.startswith("garmin:")):
         if _comparison_is_current(s, cached, pw):
-            return present_analysis(s, cached)
+            return present_analysis(s, cached, act)
         # Discard old targets, not recorded data. Also upgrades legacy caches without a fingerprint.
-        return _save_activity_analysis(s, act, _recorded_laps(cached), pw)
+        return _save_activity_analysis(s, act, _recorded_laps(cached))
     if not act.external_id.startswith("garmin:"):
         raise ActivityAnalysisUnavailable("Recorded lap analysis is only available for Garmin running activities")
     try:
         raw = garmin.fetch_laps(act.external_id)
     except Exception as e:  # noqa: BLE001 - shared typed boundary for website 502 / tool partial result
         raise ActivityLapProviderError("Could not read the Garmin laps") from e
-    return _save_activity_analysis(s, act, AN.normalize_laps(raw), pw)
+    return _save_activity_analysis(s, act, AN.normalize_laps(raw))
 
 
 ACTIVITY_TOOL_BYTE_BUDGET = 55_000
@@ -1983,6 +2088,8 @@ def get_activity(s: Session, activity_id: int, lap_offset: int = 0, lap_limit: i
                 "source": act.external_id.split(":", 1)[0], "distance_m": dist, "duration_s": dur,
                 "pace_s_km": avg_pace, "avg_hr": data.get("avg_hr"), "max_hr": data.get("max_hr"),
                 "trimp": act.trimp, "training_effect": data.get("training_effect")}
+    if evaluation := data.get("self_evaluation"):
+        activity["self_evaluation"] = evaluation
     warning = None
     try:
         an = load_activity_analysis(s, activity_id)
@@ -2036,11 +2143,17 @@ def get_activity(s: Session, activity_id: int, lap_offset: int = 0, lap_limit: i
     return result
 
 
-def present_analysis(s: Session, analysis: dict) -> dict:
+def present_analysis(s: Session, analysis: dict, act: Activity | None = None) -> dict:
     out = dict(analysis)
     pw = s.exec(select(PlannedWorkout).where(PlannedWorkout.id == analysis["planned_id"])).first() if analysis.get("planned_id") else None
     if pw:
         out["planned_title"] = W.present_workout(pw.data, get_settings(s)["unit_system"])["title"]
+    if act and (evaluation := act.data.get("self_evaluation")):
+        out["self_evaluation"] = evaluation
+        # Derive feedback at presentation time so late answers and corrections do
+        # not invalidate the recorded laps or change the measured pace verdict.
+        if note := AN.perceived_effort_note(evaluation, pw.data.get("type") if pw else None):
+            out["notes"] = [*out.get("notes", []), note]
     return out
 
 
@@ -2240,19 +2353,14 @@ VERDICT_TEXT = {"on_target": N_("service.target"), "too_easy": N_("service.easie
 def intraday_sync(s: Session) -> dict:
     """Light sync during the day: new runs get analysed and notified right away."""
     end = dt.date.today()
-    with garmin.workout_lock:
-        if not garmin.status().get("connected"):
-            return {"skipped": "garmin"}
-        start = end - dt.timedelta(days=1)
-        ids, dates = _ingest_garmin_runs(s, garmin.fetch_activities(start, end), start)
-        laps = _collect_garmin_laps(s.exec(select(Activity).where(col(Activity.id).in_(ids))).all())
-        assign_imported_runs(s, dates, {aid: AN.normalize_laps(raw) for aid, raw in laps.items() if raw is not None})
-        cleanup = _cleanup_garmin_workouts(s, end)
+    ids, _activity_count, cleanup, laps = _import_garmin_activities(s, end - dt.timedelta(days=1), end, intraday=True)
+    if cleanup.get("skipped") == "garmin":
+        return cleanup
     new = s.exec(select(Activity).where(col(Activity.id).in_(ids))).all()
     for act in new:
         try:
             res = analyze_activity(s, act, raw) if (raw := laps.get(act.id)) is not None else (
-                present_analysis(s, act.data["analysis"]) if "analysis" in act.data else None)
+                present_analysis(s, act.data["analysis"], act) if "analysis" in act.data else None)
         except Exception:  # noqa: BLE001
             res = None
         km = (act.data.get("distance_m") or 0) / 1000
@@ -2551,19 +2659,41 @@ def km_splits(st: dict) -> list[dict]:
     return [{**r, "km": r["segment"]} for r in segment_splits(st)]
 
 
-def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict:
+def activity_detail(s: Session, activity_id: int, refresh: bool = False, refresh_feedback: bool = False) -> dict:
     from .db import ActivityStream
 
-    act = s.get(Activity, activity_id)
+    act = s.exec(select(Activity).where(Activity.id == activity_id)).first()
     if not act:
         raise ValueError(_("service.activityDoesNotExist"))
+    feedback_available = act.sport == "running" and act.external_id.startswith("garmin:")
+    feedback_refresh_failed = False
+    if (refresh or refresh_feedback) and feedback_available:
+        with garmin.activity_sync_lock:
+            answers, error = ({}, "rate_limit") if cooling_down() else _fetch_garmin_feedback(act.external_id)
+            feedback_refresh_failed = error is not None
+            if not error:
+                with garmin.workout_lock:
+                    _match_write_guard(s)
+                    s.refresh(act)
+                    data = {**act.data, FEEDBACK_STATE: {**act.data.get(FEEDBACK_STATE, {}), "checks": 2}}
+                    if answers:
+                        data["self_evaluation"] = {**data.get("self_evaluation", {}), **answers}
+                    act.data = data
+                    s.add(act)
+                    s.commit()
     row = s.get(ActivityStream, activity_id)
+    streams_unavailable = False
     if (row is None or refresh) and act.external_id.startswith("garmin:"):
-        streams = garmin.fetch_streams(act.external_id)
-        row = row or ActivityStream(activity_id=activity_id)
-        row.data = streams
-        s.add(row)
-        s.commit()
+        try:
+            streams = garmin.fetch_streams(act.external_id)
+        except Exception as e:  # noqa: BLE001 - keep the stored activity visible offline
+            note_error(e)
+            streams_unavailable = row is None
+        else:
+            row = row or ActivityStream(activity_id=activity_id)
+            row.data = streams
+            s.add(row)
+            s.commit()
     st = row.data if row else {}
     lat, lon = st.get("lat") or [], st.get("lon") or []
     coords = [[a, b] for a, b in zip(lat, lon) if a is not None and b is not None]
@@ -2576,6 +2706,8 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict
     activity = _present_activity(act, units)
     activity.pop("analysis", None)
     return {"activity": {**activity, "id": act.id, "date": act.date},
+            "can_refresh_feedback": feedback_available, "feedback_refresh_failed": feedback_refresh_failed,
+            "streams_unavailable": streams_unavailable,
             "has_streams": bool(st), "streams": {k: v for k, v in st.items() if k not in ("lat", "lon")},
             "coords": coords, "splits": km_splits(st),
             "segments": segment_splits(st, MILE_M if units == "imperial" else 1000),
@@ -2589,14 +2721,36 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False) -> dict
 REVIEW_SYSTEM = """You are the athlete's running coach (OpenRun). Write in {language}, warm and direct, no greetings or
 sign-offs. From the JSON data of their week (keys are in Spanish) write 3 short paragraphs (90 words max. in total):
 1) how the week went (completion, how the key sessions felt, load); 2) what it means (fitness, fatigue, risk);
-3) a concrete focus for next week. Don't make up data that isn't in the JSON. No lists or headings."""
+3) a concrete focus for next week. Treat Garmin effort and feeling as optional, whole-run self-reports;
+give the number of responding runs if present. Compare only like sessions. Don't infer injury, readiness
+or missing answers from feedback. Don't make up data that isn't in the JSON. No lists or headings."""
 
 
 def _monday(d: dt.date) -> dt.date:
     return d - dt.timedelta(days=d.weekday())
 
 
-def weekly_facts(s: Session, week_start: dt.date) -> dict:
+def run_feedback_summary(s: Session, start: dt.date, end: dt.date) -> dict:
+    oldest = (start - dt.timedelta(days=AN.FEEDBACK_HISTORY_DAYS)).isoformat()
+    runs = s.exec(select(Activity).where(Activity.sport == "running", Activity.date >= oldest,
+                                         Activity.date <= end.isoformat())).all()
+    # IDs reflect import order; Garmin full history arrives newest first.
+    rated = sorted((r for r in runs if r.data.get("self_evaluation")),
+                   key=lambda r: (r.date, r.data.get("start_time") or "", r.id or 0))
+    types = {}
+    if rated:
+        links = s.exec(select(PlannedWorkout).where(col(PlannedWorkout.activity_id).in_([r.id for r in rated]))
+                       .order_by(col(PlannedWorkout.id))).all()
+        for link in links:
+            types.setdefault(link.activity_id, link.data.get("type"))
+    current, prior = [], []
+    for run in rated:
+        record = {"id": run.id, "date": run.date, "workout_type": types.get(run.id), **run.data["self_evaluation"]}
+        (current if run.date >= start.isoformat() else prior).append(record)
+    return {"responding_runs": len(current), "runs": current, "comparable_sessions": AN.feedback_trends(current, prior)}
+
+
+def weekly_facts(s: Session, week_start: dt.date, feedback: dict | None = None) -> dict:
     end = week_start + dt.timedelta(days=6)
     a0, a1 = week_start.isoformat(), end.isoformat()
     planned = [workout_dict(pw, get_settings(s)["unit_system"]) for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= a0, PlannedWorkout.date <= a1)).all()]
@@ -2609,7 +2763,7 @@ def weekly_facts(s: Session, week_start: dt.date) -> dict:
     skipped = [w for w in planned if w["status"] == "skipped"]
     key = []
     for x in runs:
-        an = present_analysis(s, x.data.get("analysis") or {})
+        an = present_analysis(s, x.data.get("analysis") or {}, x)
         if an.get("planned_title") or an.get("verdict"):
             key.append({"fecha": x.date, "sesion": an.get("planned_title") or x.data.get("name"), "veredicto": an.get("verdict"),
                         "en_rango_pct": an.get("on_target_pct"), "notas": (an.get("notes") or [])[:2]})
@@ -2638,6 +2792,7 @@ def weekly_facts(s: Session, week_start: dt.date) -> dict:
         "baja_intensidad_plan_pct": round(100 * low / tot) if tot else None,
         "salidas": outings[:10],
         "sesiones_clave": key[:4],
+        "self_evaluation": feedback if feedback is not None else run_feedback_summary(s, week_start, end),
         "carga": {"ctl": l_end and l_end["ctl"], "ctl_cambio": l_end and l_start and round(l_end["ctl"] - l_start["ctl"], 1),
                   "tsb": l_end and l_end["tsb"], "acwr": l_end and l_end["acwr"]},
         "vdot": get_athlete(s).vdot,
@@ -2657,7 +2812,24 @@ def _fallback_comment(f: dict, units: str = "metric") -> str:
     c = f["carga"]
     if c.get("acwr"):
         parts.append(_("service.trainedLotMoreThan") if c["acwr"] > 1.3
-                     else _("service.stableLoad") if c["acwr"] >= 0.8 else _("service.easyWeekGoodTime"))
+                      else _("service.stableLoad") if c["acwr"] >= 0.8 else _("service.easyWeekGoodTime"))
+    feedback = f.get("self_evaluation", {})
+    if feedback.get("responding_runs"):
+        parts.append(_("service.weeklyRunFeedback", n=feedback["responding_runs"], total=f["carreras"]))
+        latest = feedback["runs"][-1]
+        if "rpe" in latest:
+            parts.append(_("service.weeklyLatestEffort", rpe=latest["rpe"]))
+        if "feeling" in latest:
+            labels = {
+                "very_weak": _("service.garminFeeling.veryWeak"), "weak": _("service.garminFeeling.weak"),
+                "normal": _("service.garminFeeling.normal"), "strong": _("service.garminFeeling.strong"),
+                "very_strong": _("service.garminFeeling.veryStrong"),
+            }
+            parts.append(_("service.weeklyLatestFeeling", feeling=labels[latest["feeling"]]))
+        trend = next((t for t in feedback["comparable_sessions"] if "personal_median_rpe" in t), None)
+        if trend:
+            parts.append(_("service.weeklyComparableEffort", current=trend["median_rpe"],
+                           prior=trend["personal_median_rpe"], n=trend["prior_rated_runs"]))
     if f["proxima_semana"]["clave"]:
         parts.append(_("service.nextWeekWhatMatters") + ", ".join(f["proxima_semana"]["clave"]) + ".")
     return " ".join(parts)
@@ -2670,9 +2842,12 @@ def weekly_review(s: Session, week_start: str | None = None, regenerate: bool = 
     units = get_settings(s)["unit_system"]
     store = meta_get(s, "weekly_reviews")
     key = ws.isoformat()
-    if key in store and not regenerate and store[key].get("lang", "es") == i18n.lang() and store[key].get("unit_system", "metric") == units:  # pre-i18n reviews were Spanish
+    feedback = run_feedback_summary(s, ws, ws + dt.timedelta(days=6))
+    if (key in store and not regenerate and store[key].get("lang", "es") == i18n.lang()
+            and store[key].get("unit_system", "metric") == units
+            and store[key]["facts"].get("self_evaluation") == feedback):
         return store[key]
-    facts = weekly_facts(s, ws)
+    facts = weekly_facts(s, ws, feedback)
     text = None
     if ai:
         from .ai import coach

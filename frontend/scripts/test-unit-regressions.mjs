@@ -32,6 +32,36 @@ test('shared message IDs render the correct plural form in English and Spanish',
   assert.equal(t('readiness.workoutsChangedRecoveryRuns', { n: 1 }), '1 workout changed to a recovery run.')
 })
 
+test('activity feedback remains visible without streams in both languages and unit systems', () => {
+  const file = ast('components/ActivityDetail.tsx')
+  const code = compile(['ActivityFeedback', 'ActivityDetail'].map((name) => declaration(file, name)).join('\n'))
+  const detail = { activity: { self_evaluation: { source: 'garmin', rpe: 7, feeling: 'strong' } },
+    coords: [], streams: {}, has_streams: false, streams_unavailable: true, can_refresh_feedback: true }
+  for (const [locale, system, expected] of [
+    ['en-US', 'metric', 'Effort 7/10 · Feeling Strong · Garmin'],
+    ['en-US', 'imperial', 'Effort 7/10 · Feeling Strong · Garmin'],
+    ['es-ES', 'metric', 'Esfuerzo 7/10 · Sensación: Fuerte · Garmin'],
+    ['es-ES', 'imperial', 'Esfuerzo 7/10 · Sensación: Fuerte · Garmin'],
+  ]) {
+    units.setUnitSystem(system)
+    let slot = 0
+    const context = vm.createContext({
+      React, Fragment: React.Fragment, exports: {}, t: loadI18n(locale).t,
+      useState: (initial) => [slot++ === 0 ? detail : initial, noop], useEffect: noop, useMemo: (fn) => fn(),
+      Summary: noop, tokens: () => ({}), Icon: noop, Banner: ({ children }) => React.createElement('p', null, children),
+    })
+    vm.runInContext(code, context)
+    const html = renderToStaticMarkup(context.exports.default({ activityId: 1 }))
+    assert.equal(html.split(expected).length, 2)
+    const feedback = (evaluation) => renderToStaticMarkup(React.createElement(context.exports.ActivityFeedback, { evaluation }))
+    assert.equal(feedback(undefined), '')
+    assert.equal(feedback({ source: 'garmin' }), '')
+    assert.match(feedback({ source: 'garmin', rpe: 7 }), /7\/10 · Garmin/)
+    assert.match(feedback({ source: 'garmin', feeling: 'very_weak' }), /(?:Very Weak|Muy débil) · Garmin/)
+  }
+  units.setUnitSystem('metric')
+})
+
 test('HRV readings translate the whole result and format its numbers for the selected language', () => {
   const i18n = loadI18n('es-ES')
   const context = vm.createContext({ exports: {}, require: () => i18n })

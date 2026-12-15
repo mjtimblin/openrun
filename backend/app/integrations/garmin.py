@@ -117,7 +117,7 @@ def is_rate_limit(e: BaseException) -> bool:
 
 def note_error(e: BaseException) -> None:
     import time
-    if is_rate_limit(e):
+    if is_rate_limit(e) or _failure_kind(e) == "rate_limit":
         _cooldown["until"] = time.time() + COOLDOWN_S
         log.warning("garmin rate limit hit: pausing automatic syncs for %s min", COOLDOWN_S // 60)
 
@@ -192,6 +192,9 @@ class GarminService:
         # Workout writes and the activity-import/cleanup phase share this per-user lock.
         # An explicit account change must wait until those operations finish.
         self.workout_lock = RLock()
+        # Serialize activity imports and explicit feedback refreshes without holding
+        # the workout lock during optional summary requests.
+        self.activity_sync_lock = RLock()
         self._auth_lock = RLock()
 
     # --- auth
@@ -223,7 +226,7 @@ class GarminService:
                 return {"connected": False, "state": state, "error": auth_error_message(e)}
 
     def login(self, email: str, password: str) -> dict:
-        with self.workout_lock, self._auth_lock:
+        with self.activity_sync_lock, self.workout_lock, self._auth_lock:
             self._pending_mfa = None
             g = self._new(email, password)
             try:
@@ -266,7 +269,7 @@ class GarminService:
             # request may restore the old client while a new login awaits MFA.
 
     def submit_mfa(self, code: str) -> dict:
-        with self.workout_lock, self._auth_lock:
+        with self.activity_sync_lock, self.workout_lock, self._auth_lock:
             if not self._pending_mfa:
                 raise GarminError(_("garmin.noLoginWaitingMfa"))
             g, state = self._pending_mfa
@@ -283,7 +286,7 @@ class GarminService:
             return self._connected()
 
     def logout(self) -> None:
-        with self.workout_lock, self._auth_lock:
+        with self.activity_sync_lock, self.workout_lock, self._auth_lock:
             previous = self._client
             self._client = None
             self._pending_mfa = None
@@ -380,6 +383,15 @@ class GarminService:
         aid = external_id.split(":", 1)[1]
         return (self.client().get_activity_splits(aid) or {}).get("lapDTOs") or []
 
+    def fetch_self_evaluation(self, external_id: str) -> dict:
+        """Read the activity summary, not the get_activity_details streams endpoint."""
+        aid = external_id.split(":", 1)[1]
+        payload = self.client().get_activity(aid)
+        summary = payload.get("summaryDTO") if isinstance(payload, dict) else None
+        if not isinstance(summary, dict):
+            raise GarminError("Garmin activity summary unavailable")
+        return normalize_self_evaluation(summary)
+
     def fetch_streams(self, external_id: str) -> dict:
         """Second-by-second-ish series of an activity (Garmin returns up to 2000 samples)."""
         aid = external_id.split(":", 1)[1]
@@ -452,10 +464,25 @@ class GarminService:
         return out
 
 
+FEELINGS = {0: "very_weak", 25: "weak", 50: "normal", 75: "strong", 100: "very_strong"}
+
+
+def normalize_self_evaluation(payload: dict) -> dict:
+    raw_rpe, raw_feel = payload.get("directWorkoutRpe"), payload.get("directWorkoutFeel")
+    answers = {}
+    # Missing/null cannot distinguish a skipped response from a cleared response.
+    if type(raw_rpe) in (int, float) and raw_rpe in range(10, 101, 10):
+        answers["rpe"] = int(raw_rpe) // 10
+    if type(raw_feel) in (int, float) and raw_feel in FEELINGS:
+        answers["feeling"] = FEELINGS[raw_feel]
+    return {"source": "garmin", **answers} if answers else {}
+
+
 def normalize_activity(a: dict) -> dict:
     type_key = ((a.get("activityType") or {}).get("typeKey") or "").lower()
     sport = "running" if "running" in type_key or type_key in ("track_running", "treadmill_running", "trail_running") else type_key
     start = a.get("startTimeLocal") or ""
+    evaluation = normalize_self_evaluation(a) if sport == "running" else {}
     return {
         "external_id": f"garmin:{a.get('activityId')}",
         "date": start[:10],
@@ -477,6 +504,7 @@ def normalize_activity(a: dict) -> dict:
         # fastest contiguous segment per distance, e.g. {"1000": 257.9, "5000": 1376.3}
         "best_efforts": {k.split("_", 1)[1]: v for k, v in a.items() if k.startswith("fastestSplit_") and v},
         "source": "garmin",
+        **({"self_evaluation": evaluation} if evaluation else {}),
     }
 
 

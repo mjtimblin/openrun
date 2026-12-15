@@ -228,13 +228,15 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
       {nextRace && (raceSoon || !plan) && <RaceSoonCard r={nextRace} />}
 
       {!plan ? (
-        <div className="card">
-          <Empty icon="calendar" title={t('today.noActivePlan')}>{t('today.createPlanGoalAsk')}</Empty>
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <button className="btn btn-primary" onClick={() => go('plan')}>{t('today.createPlan')}</button>
-            <button className="btn" onClick={() => go('coach')}>{t('today.talkCoach')}</button>
+        <>
+          <div className="card">
+            <Empty icon="calendar" title={t('today.noActivePlan')}>{t('today.createPlanGoalAsk')}</Empty>
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <button className="btn btn-primary" onClick={() => go('plan')}>{t('today.createPlan')}</button>
+              <button className="btn" onClick={() => go('coach')}>{t('today.talkCoach')}</button>
+            </div>
           </div>
-        </div>
+        </>
       ) : (
         <>
           {!started && (
@@ -272,7 +274,7 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
             <div className="stack">
               {nextRace && !raceSoon && <RaceSoonCard r={nextRace} />}
               <LatestActivity onChange={refreshWorkout} />
-               <ReplanCard data={replan.data} onChanged={refreshWorkout} />
+              <ReplanCard data={replan.data} onChanged={refreshWorkout} />
             </div>
           </div>
         </>

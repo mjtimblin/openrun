@@ -2,7 +2,7 @@ import { fmtDistance, fmtPaceRange, paceUnit } from '../units'
 import { useEffect, useState } from 'react'
 import { api, fmtPace, VERDICT, ZONE_LABEL, zoneLevel, zoneVar, type Analysis, type LapRow } from '../api'
 import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
-import ActivityDetail from './ActivityDetail'
+import ActivityDetail, { ActivityFeedback } from './ActivityDetail'
 import ActivityMatch from './ActivityMatch'
 import { t } from '../i18n'
 
@@ -99,6 +99,7 @@ function PlanCompare({ activityId }: { activityId: number }) {
     <>
       {err ? <Banner tone="bad">{err}</Banner> : !a ? <><Skeleton h={28} /><Skeleton h={180} style={{ marginTop: 12 }} /></> : (
         <div className="stack">
+          <ActivityFeedback evaluation={a.self_evaluation} />
           {a.planned_title ? <div className="small muted">{t('activity.analysis.compared')}: <b>{a.planned_title}</b></div>
             : <Banner tone="info">{t('activity.analysis.noLinkedOpenrunWorkout')}</Banner>}
           <AnalysisSummary a={a} />

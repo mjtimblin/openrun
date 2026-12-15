@@ -18,12 +18,52 @@ This is conservative on purpose: one great day (or a hot one) should not move al
 from __future__ import annotations
 
 import datetime as dt
+from statistics import median
+from typing import Final
 
 from ..i18n import _
 
 QUALITY_ZONES = {"marathon", "half", "threshold", "ten_k", "five_k", "interval", "repetition"}
 HR_CHECKED = {"marathon", "half", "threshold"}  # HR lags too much in short I/R reps to judge
 EASY_ZONES = {"recovery", "easy", "long"}
+
+# Broad estimates for the entire planned session (including easy parts), not
+# targets for repetitions or thresholds for changing the training plan.
+SESSION_RPE = {
+    "recovery": (1, 3), "easy": (2, 4), "strides": (2, 5), "long": (3, 6),
+    "progression": (4, 7), "fartlek": (4, 7), "hills": (5, 8), "tempo": (5, 8),
+    "threshold": (5, 8), "intervals": (6, 9), "reps": (5, 8), "race_pace": (5, 8),
+    "race": (7, 10),
+}
+FEEDBACK_HISTORY_DAYS: Final = 42
+MIN_PERSONAL_RATINGS = 5
+
+
+def perceived_effort_note(evaluation: dict, workout_type: str | None) -> str | None:
+    bounds = SESSION_RPE.get(workout_type or "")
+    rpe = evaluation.get("rpe")
+    if bounds and rpe is not None and not bounds[0] <= rpe <= bounds[1]:
+        return _("training.analysis.perceivedEffortEstimate", rpe=rpe, low=bounds[0], high=bounds[1])
+    return None
+
+
+def feedback_trends(current: list[dict], prior: list[dict]) -> list[dict]:
+    """Compare only recorded RPE on like-for-like planned session types."""
+    out = []
+    for kind in SESSION_RPE:
+        ratings = [r["rpe"] for r in current if r.get("workout_type") == kind and "rpe" in r]
+        if not ratings:
+            continue
+        previous = [r["rpe"] for r in prior if r.get("workout_type") == kind and "rpe" in r]
+        if not previous:
+            continue
+        trend = {"workout_type": kind, "rated_runs": len(ratings), "median_rpe": median(ratings),
+                 "prior_rated_runs": len(previous)}
+        # A sparse sample can be counted, but isn't an athlete baseline.
+        if len(previous) >= MIN_PERSONAL_RATINGS:
+            trend["personal_median_rpe"] = median(previous)
+        out.append(trend)
+    return out
 
 
 def step_index_map(steps: list[dict]) -> dict[int, dict]:
