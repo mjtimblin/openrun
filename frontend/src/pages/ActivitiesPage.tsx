@@ -1,6 +1,6 @@
 import { paceUnit, fmtDistance, fmtElevation } from '../units'
 import { useState } from 'react'
-import { addDays, api, fmtDate, fmtPace, fmtTime, garminActivityUrl, useApi, VERDICT } from '../api'
+import { addDays, api, fmtDate, fmtPace, fmtTime, garminActivityUrl, useApi, VERDICT, type SelfEvaluation } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import { Banner, Empty, Icon, Segmented, Skeleton } from '../ui'
 import { t } from '../i18n'
@@ -10,6 +10,7 @@ export type Act = {
   id: number; date: string; name: string; sport: string; distance_m: number; duration_s: number; pace_s_km?: number
   avg_hr?: number; elevation_gain?: number | null; trimp: number; training_effect?: number; external_id?: string
   analysis?: { verdict: string | null } | null
+  self_evaluation?: SelfEvaluation
 }
 
 const isRun = (a: Act) => a.sport === 'running' || a.sport.includes('run')

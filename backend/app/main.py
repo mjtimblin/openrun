@@ -686,9 +686,9 @@ def activity_share_image(aid: int, s: Session = DB):
 
 
 @app.get("/api/activities/{aid}/detail")
-def activity_detail(aid: int, refresh: bool = False, s: Session = DB):
+def activity_detail(aid: int, refresh: bool = False, s: Session = DB, refresh_feedback: bool = False):
     try:
-        return S.activity_detail(s, aid, refresh)
+        return S.activity_detail(s, aid, refresh, refresh_feedback)
     except ValueError as e:
         raise HTTPException(404, str(e)) from e
     except Exception as e:  # noqa: BLE001 - Garmin down / not connected: say so

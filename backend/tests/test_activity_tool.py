@@ -32,6 +32,7 @@ PLAN = {"title": "My 2 km session", "type": "intervals", "sport": "running", "di
                           {"kind": "run", "zone": "threshold", "pace_fast": 270, "pace_slow": 280},
                           {"kind": "recovery", "zone": "recovery", "pace_fast": 360, "pace_slow": 390}]}]},
                   {"kind": "cooldown", "zone": "easy", "pace_fast": 330, "pace_slow": 360}]}
+FEEDBACK = {"source": "garmin", "rpe": 1, "feeling": "very_weak"}
 
 
 def recorded_laps():
@@ -57,8 +58,8 @@ def env(monkeypatch):
         for uid in (1, 2):
             s.add(User(id=uid, username=f"user{uid}", api_token_hash=auth.token_hash(f"or_test_{uid}")))
         s.commit()
-    for module, names in ((S, ("activity_detail", "push_to_garmin", "sync_garmin", "update_athlete", "pace_insights", "adapt_today", "notify")),
-                          (S.garmin, ("fetch_streams", "upload_workout", "schedule_workout", "delete_workout", "fetch_activities"))):
+    for module, names in ((S, ("push_to_garmin", "sync_garmin", "update_athlete", "pace_insights", "adapt_today", "notify")),
+                          (S.garmin, ("fetch_streams", "fetch_self_evaluation", "upload_workout", "schedule_workout", "delete_workout", "fetch_activities"))):
         for name in names:
             monkeypatch.setattr(module, name, lambda *a, **kw: pytest.fail("activity lookup must not sync, adapt, upload or fetch streams"))
     calls = []
@@ -72,7 +73,8 @@ def env(monkeypatch):
         s.add(Athlete(lthr=172, vdot=45))
         act = Activity(external_id="garmin:123", date=dt.date.today().isoformat(), data={
             "name": "My measured 2 km run", "distance_m": 5432.1, "duration_s": 1800,
-            "avg_hr": 150, "max_hr": 180, "training_effect": 3.1, "start_lat": 42, "raw": {"secret": 1}})
+            "avg_hr": 150, "max_hr": 180, "training_effect": 3.1, "start_lat": 42, "raw": {"secret": 1},
+            "self_evaluation": FEEDBACK, S.FEEDBACK_STATE: {"checks": 1}})
         s.add(act)
         s.commit()
         s.refresh(act)
@@ -100,8 +102,9 @@ def test_comparison_allowlist_and_side_effects(env):
         out = S.get_activity(s, env.aid)
         web = main.activity_analysis(env.aid, False, s)
         expected = AN.analyze(AN.normalize_laps(recorded_laps()), PLAN, 172)
-        for key in ("verdict", "n_work", "on_target_pct", "avg_dev_pct", "work_hr", "notes"):
+        for key in ("verdict", "n_work", "on_target_pct", "avg_dev_pct", "work_hr"):
             assert out["analysis"][key] == web[key] == expected[key]
+        assert out["analysis"]["notes"] == web["notes"] == [*expected["notes"], AN.perceived_effort_note(FEEDBACK, "intervals")]
         assert out["analysis"]["status"] == "available"
         assert out["planned_workout"]["id"] == env.pid
         assert out["planned_workout"]["distance_m"] == 5432.1
@@ -138,6 +141,7 @@ def test_units_and_cached_switch(env, units, monkeypatch):
         assert out["laps"][1]["target_pace_fast_s_km"] == 270 and out["laps"][1]["target_pace_slow_s_km"] == 280
         assert out["planned_workout"]["title"] == "Intervals " + distance(1000, units)
         assert out["activity"]["name"] == "My measured 2 km run"
+        assert out["activity"]["self_evaluation"] == FEEDBACK
         assert s.get(Activity, env.aid).data == before
         assert main.activity_analysis(env.aid, False, s)["planned_title"] == out["planned_workout"]["title"]
 
@@ -274,6 +278,8 @@ def test_discovery_http_and_both_mcp_transports(env, monkeypatch):
     args = {"activity_id": env.aid}
     with Session(env.engine) as s:
         direct = coach.run_tool(s, "get_activity", args)
+    assert direct["activity"]["self_evaluation"] == FEEDBACK
+    assert S.FEEDBACK_STATE not in json.dumps(direct)
     local = mcp_server.call("get_activity", args)
     assert not local.is_error and json.loads(local.content[0].text) == direct
     client = TestClient(main.app)
@@ -285,6 +291,13 @@ def test_discovery_http_and_both_mcp_transports(env, monkeypatch):
     assert client.post("/api/tools/get_activity", json={"args": {"activity_id": 0}}, headers=env.headers[1]).json()["ok"] is False
     assert client.get(f"/api/activities/{env.aid}/analysis", headers=env.headers[1]).json()["laps"]
     assert client.get(f"/api/activities/{env.aid}/analysis", headers=env.headers[2]).status_code == 404
+    def offline(_):
+        raise OSError("synthetic outage")
+
+    monkeypatch.setattr(S.garmin, "fetch_streams", offline)
+    detail = client.get(f"/api/activities/{env.aid}/detail", headers=env.headers[1]).json()
+    assert detail["streams_unavailable"] and detail["activity"]["self_evaluation"] == FEEDBACK
+    assert S.FEEDBACK_STATE not in json.dumps(detail)
     monkeypatch.setattr(mcp_server, "REMOTE_URL", "https://run.example")
     monkeypatch.setattr(mcp_server, "REMOTE_TOKEN", "or_test_1")
     monkeypatch.setattr(httpx, "post", lambda url, json, timeout, headers: client.post(url.replace("https://run.example", ""), json=json, headers=headers))
@@ -327,6 +340,7 @@ def test_coach_delivers_activity_result(env, monkeypatch, provider):
         messages = requests[-1]["messages"]
         text = messages[-1]["content"][0]["content"] if provider == "anthropic" else messages[-1]["content"]
         assert json.loads(text)["activity"]["id"] == env.aid
+        assert json.loads(text)["activity"]["self_evaluation"] == FEEDBACK
 
 
 def test_initial_unlinked_activity_keeps_recorded_compliance(env):

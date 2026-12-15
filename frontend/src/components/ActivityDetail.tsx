@@ -2,7 +2,7 @@ import { fmtDistanceValue, fmtSmallLength, unitSystem, distanceUnit, paceUnit, e
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, XAxis, YAxis, type TooltipContentProps, type TooltipValueType } from 'recharts'
 import ChartTooltip from './ChartTooltip'
-import { api, fmtPace, fmtTime } from '../api'
+import { api, fmtPace, fmtTime, type SelfEvaluation } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { t } from '../i18n'
 import type { Mark } from './RouteMap'
@@ -12,9 +12,22 @@ const RouteMap = lazy(() => import('./RouteMap'))
 type Streams = Partial<Record<'t' | 'd' | 'hr' | 'speed' | 'gap' | 'ele' | 'cad' | 'power' | 'stride' | 'gct' | 'vo', (number | null)[]>>
 type Split = { km: number; segment: number; distance_m: number; time_s: number; pace_s: number | null; hr: number | null; cad: number | null; gain_m: number }
 export type Detail = {
-  activity: { id: number; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number }
+  activity: { id: number; name?: string; date?: string; start_time?: string; distance_m?: number; duration_s?: number; avg_hr?: number; max_hr?: number; elevation_gain?: number; avg_cadence?: number; self_evaluation?: SelfEvaluation }
   has_streams: boolean; streams: Streams; coords: [number, number][]; splits: Split[]; segments: Split[]
   dynamics: { cadence: number | null; stride_cm: number | null; gct_ms: number | null; vertical_osc_cm: number | null; power_w: number | null }
+  streams_unavailable?: boolean; can_refresh_feedback?: boolean; feedback_refresh_failed?: boolean
+}
+
+export function ActivityFeedback({ evaluation }: { evaluation?: SelfEvaluation }) {
+  const parts: string[] = []
+  if (evaluation?.rpe != null) parts.push(t('activity.feedback.effort', { rpe: evaluation.rpe }))
+  if (evaluation?.feeling) {
+    const labels = { very_weak: t('activity.feedback.veryWeak'), weak: t('activity.feedback.weak'),
+      normal: t('activity.feedback.normal'), strong: t('activity.feedback.strong'), very_strong: t('activity.feedback.veryStrong') }
+    parts.push(t('activity.feedback.feeling', { feeling: labels[evaluation.feeling] }))
+  }
+  if (!parts.length) return null
+  return <div className="small text-2">{parts.join(' · ')} · Garmin</div>
 }
 
 function tokens() {
@@ -67,6 +80,8 @@ function Summary({ d }: { d: Detail }) {
 export default function ActivityDetail({ activityId }: { activityId: number }) {
   const [d, setD] = useState<Detail | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshFailed, setRefreshFailed] = useState(false)
   const [hover, setHover] = useState<number | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
   const [activeChart, setActiveChart] = useState<string | null>(null)
@@ -80,6 +95,19 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   useEffect(() => {
     api.get<Detail>(`/api/activities/${activityId}/detail`).then(setD).catch((e) => setErr((e as Error).message))
   }, [activityId])
+  const refreshFeedback = async () => {
+    setRefreshing(true)
+    setRefreshFailed(false)
+    try {
+      const updated = await api.get<Detail>(`/api/activities/${activityId}/detail?refresh_feedback=true`)
+      setD(updated)
+      setRefreshFailed(!!updated.feedback_refresh_failed)
+    } catch {
+      setRefreshFailed(true)
+    } finally {
+      setRefreshing(false)
+    }
+  }
   const rows = useMemo(() => {
     if (!d?.streams.d) return []
     const s = d.streams
@@ -93,7 +121,19 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
 
   if (err) return <Banner tone="bad">{err}</Banner>
   if (!d) return <div className="stack"><Skeleton h={220} /><Skeleton h={120} /></div>
-  if (!d.has_streams) return <div className="stack"><Summary d={d} /><Banner tone="info">{t('activity.detail.activityHasNoDetailed')}</Banner></div>
+  const summary = <>
+    <Summary d={d} />
+    {(d.activity.self_evaluation || d.can_refresh_feedback) && <div className="row">
+      <ActivityFeedback evaluation={d.activity.self_evaluation} />
+      {d.can_refresh_feedback && <button className="btn btn-ghost btn-sm" disabled={refreshing} onClick={refreshFeedback}>
+        <Icon name="refresh" size={16} />{t('activity.feedback.refresh')}
+      </button>}
+    </div>}
+    {refreshFailed && <Banner tone="bad">{t('activity.feedback.refreshFailed')}</Banner>}
+  </>
+  if (!d.has_streams) return <div className="stack">{summary}<Banner tone="info">
+    {d.streams_unavailable ? t('activity.detail.streamsUnavailable') : t('activity.detail.activityHasNoDetailed')}
+  </Banner></div>
 
   const n = Math.max(1, rows.length - 1)
   const point = rows[hover ?? selected ?? -1]
@@ -127,7 +167,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
 
   return (
     <div className="stack">
-      <Summary d={d} />
+      {summary}
       {d.coords.length < 2 && <p className="small muted">{t('activity.detail.noRoute')}</p>}
       {!d.streams.hr?.some(Boolean) && <p className="small muted">{t('activity.detail.noHeart')}</p>}
       {rows.length > 1 && <div className="activity-cursor">

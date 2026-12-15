@@ -51,6 +51,8 @@ How to work:
   (the physiological adaptation sought and the evidence). Offer to send it to Garmin with push_to_garmin.
 - To change an existing workout use create_workout with replace_id.
 - To review an individual activity or execution of a planned session, use get_activity with its internal ID from get_recent_activities.
+- Garmin self_evaluation is optional whole-run feedback from the athlete. Keep it separate from measured pace,
+  morning readiness and coaching estimates. Don't infer missing answers, pain, weather or injury. Use like-for-like sessions for comparisons.
 - Be concrete: numbers, dates, paces (read paces from the tools). Keep answers short.
 - Only running workouts can be sent to Garmin (not strength). Don't promise actions your tools can't do.
 - NEVER use tools that change data (generate_plan, create_workout, move_workout, delete_workout, add_extra_run,
@@ -101,7 +103,7 @@ TOOLS: list[dict[str, Any]] = [
      "input_schema": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}, "required": ["start", "end"]}},
     {"name": "get_recent_activities", "description": "Recent real activities: distance, pace, HR, TRIMP, training effect.",
      "input_schema": {"type": "object", "properties": {"days": {"type": "integer", "default": 21}}}},
-    {"name": "get_activity", "description": "Review one activity by positive internal OpenRun activity_id from get_recent_activities (not a Garmin ID). Includes recorded laps and the website's linked-plan comparison, explicit availability, canonical metric numeric measurements and configured-unit display strings. Paginate laps with lap_offset and lap_limit; aggregates cover the entire activity. No GPS or streams.",
+    {"name": "get_activity", "description": "Review one activity by positive internal OpenRun activity_id from get_recent_activities (not a Garmin ID). Includes optional recorded Garmin effort and feeling, recorded laps and the website's linked-plan comparison, explicit availability, canonical metric numeric measurements and configured-unit display strings. Paginate laps with lap_offset and lap_limit; aggregates cover the entire activity. No GPS or streams.",
      "input_schema": {"type": "object", "properties": {
          "activity_id": {"type": "integer", "minimum": 1},
          "lap_offset": {"type": "integer", "minimum": 0, "default": 0},
@@ -399,7 +401,8 @@ def context_snapshot(s: Session) -> str:
         for a in _recent_activities(s, 14, units)[:8]:
             out.append({"fecha": a["date"], "nombre": (a.get("name") or "")[:40], "deporte": a.get("sport"),
                         "distance_display": a["distance_display"], "pace_display": a["pace_display"],
-                        "fc": a.get("avg_hr"), "analisis": (a.get("analysis") or {}).get("verdict")})
+                        "fc": a.get("avg_hr"), "analisis": (a.get("analysis") or {}).get("verdict"),
+                        **({"self_evaluation": a["self_evaluation"]} if a.get("self_evaluation") else {})})
         return out
 
     def records():
@@ -417,7 +420,9 @@ def context_snapshot(s: Session) -> str:
                  "prioridad": r["priority"]} for r in S.list_races(s) if r["days_to_go"] >= 0]
 
     for key, fn in (("atleta", athlete), ("plan", plan), ("proximos_entrenos", next_days), ("readiness", readiness),
-                    ("carga", load), ("actividades_14d", activities), ("records", records), ("predicciones", predictions),
+                     ("carga", load), ("actividades_14d", activities),
+                     ("self_evaluation_14d", lambda: S.run_feedback_summary(s, today - dt.timedelta(days=13), today)),
+                     ("records", records), ("predicciones", predictions),
                     ("carreras", races)):
         part(key, fn)
     return json.dumps(snap, ensure_ascii=False, default=str)

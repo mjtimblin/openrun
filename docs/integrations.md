@@ -10,6 +10,16 @@ Garmin's official API is only for approved companies, so OpenRun uses [python-ga
 - **Cleanup**: After syncing activities, OpenRun removes the structured workouts it sent to the connected Garmin account, along with their Garmin calendar entries, once the linked workout is complete or the scheduled date is at least 7 calendar days in the past. For example, a workout scheduled for June 1 qualifies on June 8. Change this threshold under *Settings › Garmin › Keep scheduled workouts for (days)*; it takes effect on the next sync. Cleanup also runs when automatic sending is off. Recorded activities stay in both apps, and the OpenRun plan keeps its completion status and activity links.
 - It is an unofficial API: Garmin can change it without notice. Logging in from a datacenter IP can trigger extra verification; logging in at home and copying the tokens to the server avoids it ([self-hosting.md](self-hosting.md#moving-from-your-computer-to-a-server)).
 
+### Post-run effort and feeling
+
+If your watch supports Garmin's [Self Evaluation](https://support.garmin.com/en-US/?faq=8nISJXqSZVAI3Td4IWRqsA), enable it for your running activity and answer on the watch after saving the run. When Garmin Connect receives the answers, OpenRun can show them in the activity opened from **Today** or **Activities**, including unplanned runs and runs without a map or charts. Effort (1–10) and feeling (Very Weak through Very Strong) are independent; a skipped answer stays unknown and OpenRun does not ask again. This import uses the Garmin connection, not uploaded activity files.
+
+Daily and intraday sync read answers Garmin includes in its activity list. To fill missing answers, each sync also checks up to five running summaries within the last 21 calendar days, prioritizing newly imported runs and then the newest remaining runs. A run first checked on the day of the run or the next day can get one more automatic check after at least two hours; individual failures retry up to three total attempts, subject to Garmin's cooldown. For later edits or older runs, open **Map & charts › Refresh Garmin feedback**. Garmin can omit answers without indicating whether they were deleted, so omission never erases a saved answer.
+
+The coach and weekly review use the recorded responses as context. Any expected effort range is a whole-run coaching estimate, separate from measured pace and morning readiness. A personal median uses at least five earlier rated runs of the same planned type within the six weeks before the reporting window. Reported feedback does not change training automatically.
+
+Verified offline with the pinned `garminconnect==0.3.20` list and activity-summary methods, synthetic fixtures, and a [public Garmin summary example](https://github.com/cyberjunky/python-garminconnect/issues/64#issuecomment-1008103857) containing both fields. The watch-to-Garmin Connect round trip was not verified on a live device or account.
+
 ### Saved sessions and reconnect recovery
 
 Only session tokens are persisted, never your Garmin password. Healthy saved sessions restore

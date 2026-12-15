@@ -37,6 +37,7 @@ def env(tmp_path, monkeypatch):
         "workout_account_id": lambda: remote.account,
         "fetch_all_activities": lambda: remote.activities,
         "fetch_activities": lambda *_: remote.activities,
+        "fetch_self_evaluation": lambda _: {},
         "fetch_wellness": lambda date: {"date": date.isoformat()},
         "fetch_profile_metrics": dict,
         "fetch_personal_records": list,

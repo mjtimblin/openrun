@@ -216,9 +216,13 @@ export type LapRow = {
   avg_hr: number | null; max_hr: number | null; compliance: number | null; zone: string | null; kind: string | null
   target: [number, number] | null; status: 'ok' | 'fast' | 'slow' | null; dev_pct: number | null
 }
+export type SelfEvaluation = {
+  source: 'garmin'; rpe?: number; feeling?: 'very_weak' | 'weak' | 'normal' | 'strong' | 'very_strong'
+}
 export type Analysis = {
   laps: LapRow[]; n_work: number; verdict: 'too_easy' | 'too_hard' | 'on_target' | null; notes: string[]
   on_target_pct?: number; avg_dev_pct?: number; work_hr?: number | null; planned_id: number | null; planned_title: string | null
+  self_evaluation?: SelfEvaluation
 }
 export const VERDICT: Record<string, [string, string]> = {
   too_easy: [t('api.easierThanPlanned'), 'chip-good'], on_target: [t('api.target'), 'chip-accent'], too_hard: [t('api.harderThanPlanned'), 'chip-warn'],
