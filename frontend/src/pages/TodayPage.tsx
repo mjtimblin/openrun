@@ -209,8 +209,7 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
   const heroW = dayWs.find((w) => w.sport === 'running') ?? dayWs[0] ?? null
   const otherWs = dayWs.filter((w) => w !== heroW)
   const nextW = heroW ? null : all.filter((w) => w.date > selDay && w.sport === 'running' && w.status !== 'skipped' && w.status !== 'done').sort((a, b) => a.date.localeCompare(b.date))[0]
-  const nextA = races.data?.find((r) => r.priority === 'A' && r.days_to_go >= 0)
-  const nextRace = nextA ?? races.data?.find((r) => r.days_to_go >= 0)
+  const nextRace = races.data?.find((r) => r.days_to_go >= 0)
   const status = readiness.data?.readiness.status
   const warning = selDay === today && (status === 'amber' || status === 'red' || readiness.data?.proposal) ? readiness.data?.proposal?.reason || readiness.data?.readiness.reasons[0] || (status && RADVICE[status]) : undefined
   const raceSoon = nextRace && nextRace.days_to_go <= 7

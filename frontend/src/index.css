@@ -180,6 +180,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .session-stats { display: flex; gap: 12px 40px; flex-wrap: wrap; margin: 16px 0; font-size: 14px; color: var(--text-2); }
 .session-stats b { display: block; color: var(--text); font-size: 27px; line-height: 34px; letter-spacing: -.035em; }
 .readiness .btn-ghost { padding-inline: 0; color: var(--accent-text); }
+.readiness-toggle { margin-top: 8px; }
+.readiness-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .readiness .rparts { margin-top: 24px; gap: 16px; }
 .readiness .ring { width: 80px; height: 80px; border: 0; position: relative; }
 .readiness .ring::before { content: ''; position: absolute; inset: 7px; background: var(--surface); border-radius: 50%; }
@@ -188,6 +190,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .agenda > .progress { margin: 10px 0 16px; }
 @media (max-width: 900px) {
   .today-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .today-grid > .readiness { min-height: 0; }
   .readiness .rparts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 }
 @media (max-width: 600px) { .hero { padding: var(--s4); } }

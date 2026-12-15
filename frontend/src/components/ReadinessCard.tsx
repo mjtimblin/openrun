@@ -68,13 +68,16 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
   const r = view.readiness
   const st = r.status
   const draft = ci ?? view.checkin ?? {}
-  const asked = !!view.checkin && !ci
   const last = [...(rows.data?.rows ?? [])].reverse().find((x) => x.training_readiness || x.body_battery)
-  const sendCheckin = (c: typeof draft) => run(() => api.post<View>('/api/readiness/checkin', c)).then(() => setCi(null))
+  const sendCheckin = () => run(async () => {
+    const updated = await api.post<View>('/api/readiness/checkin', draft)
+    setCi(null)
+    return updated
+  })
 
   return (
     <div className="card readiness">
-      <div className="card-head"><h2>{t('readiness.heading')}</h2><button className="btn btn-ghost btn-sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{t('readiness.checkIn')} <Icon name="chevronDown" size={16} /></button></div>
+      <div className="card-head"><h2>{t('readiness.heading')}</h2></div>
       <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
         <div className={`ring ready-${st}`} style={{ background: `conic-gradient(currentColor ${r.score ?? 0}%, var(--surface-3) 0)` }} aria-label={r.score != null ? t('readiness.scoreOut100', { n: r.score }) : undefined}>
           {r.score != null ? <b className="num" style={{ fontSize: 18 }}>{r.score}</b> : <Icon name={RICON[st]} size={24} />}
@@ -84,10 +87,13 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
           <div className="small text-2">{RADVICE[st]}</div>
         </div>
       </div>
+      <button type="button" className="btn btn-ghost btn-sm readiness-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? t('readiness.showLess') : t('readiness.showMore')} <Icon name="chevronDown" size={16} />
+      </button>
 
-      {!!r.components?.length && (
+      {expanded && !!r.components?.length && (
         <div className="rparts">
-          {[...r.components].sort((a, b) => a.score - b.score).slice(0, expanded ? undefined : 2).map((c) => (
+          {[...r.components].sort((a, b) => a.score - b.score).map((c) => (
             <div key={c.key} className="rpart">
               <span className="small">{c.label}</span>
               <div className="progress" aria-hidden><span style={{ width: `${c.score}%`, background: tone(c.score) }} /></div>
@@ -114,15 +120,15 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
         <div style={{ marginTop: 10 }}><Banner tone="info">{t('navigation.today')}: “{view.workout.title}”. {view.workout.note}</Banner></div>
       )}
 
-      {expanded && <>
-      <hr />
-      <a className="btn btn-ghost btn-sm" href={`${tabHash('settings')}/devices`}>{t('readiness.measureHrv')}</a>
-      {asked ? (
+      {(!view.checkin || expanded) && <hr />}
+      {expanded && <a className="btn btn-ghost btn-sm" href={`${tabHash('settings')}/devices`}>{t('readiness.measureHrv')}</a>}
+      {expanded && view.checkin && !ci && (
         <div className="row small" style={{ justifyContent: 'space-between' }}>
           <span className="muted">{t('readiness.todaysCheck')} {draft.sick ? t('readiness.sick') : `${FEEL[(draft.feel ?? 3) - 1].toLowerCase()}, ${t('readiness.legs')} ${LEGS[(draft.legs ?? 3) - 1].toLowerCase()}`}</span>
           <button className="btn btn-ghost btn-sm" onClick={() => setCi({ ...view.checkin })}>{t('readiness.change')}</button>
         </div>
-      ) : (
+      )}
+      {(!view.checkin || (expanded && ci)) && (
         <div className="stack" style={{ gap: 10 }}>
           <div className="small text-2">{t('readiness.howTodayTwoTaps')}</div>
           <Scale label={t('readiness.overallFeeling')} opts={FEEL} value={draft.feel} onPick={(x) => setCi({ ...draft, feel: x })} />
@@ -131,13 +137,13 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
             <input type="checkbox" checked={!!draft.sick} onChange={(e) => setCi({ ...draft, sick: e.target.checked })} />{t('readiness.imIllColdFever')}
           </label>
           <div className="row">
-            <button className="btn btn-sm btn-primary" disabled={busy || !(draft.feel || draft.legs || draft.sick)} onClick={() => sendCheckin(draft)}>{t('readiness.saveCheck')}</button>
+            <button className="btn btn-sm btn-primary" disabled={busy || !(draft.feel || draft.legs || draft.sick)} onClick={sendCheckin}>{t('readiness.saveCheck')}</button>
             {ci && view.checkin && <button className="btn btn-sm btn-ghost" onClick={() => setCi(null)}>{t('common.cancel')}</button>}
           </div>
         </div>
       )}
 
-      {(last || r.hrv_7d) && (
+      {expanded && (last || r.hrv_7d) && (
         <details className="details-plain" style={{ marginTop: 12 }}>
           <summary className="small">{t('readiness.details')}</summary>
           {r.hrv_7d && <p className="small muted num" style={{ margin: '8px 0' }}>{t('readiness.hrvSevenDayAverage', { v: r.hrv_7d, lo: r.swc_low ?? '–', hi: r.swc_high ?? '–' })}</p>}
@@ -149,7 +155,6 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
           )}
         </details>
       )}
-      </>}
       <div className="row" style={{ marginTop: 12 }}>
         <button className="btn btn-sm btn-ghost" aria-expanded={more} onClick={() => setMore(!more)}>{t('readiness.notFeeling100')}<Icon name="chevronDown" size={16} /></button>
       </div>
