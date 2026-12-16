@@ -171,6 +171,11 @@ test('a background sync refresh changes the data version without remounting the 
   assert.notEqual(app.trainingPage().version, before.version)
 })
 
+const markdownContext = vm.createContext({ React, exports: {} })
+const ui = ast('ui.tsx')
+vm.runInContext(compile(['inline', 'tableCells', 'Markdown'].map((name) => declaration(ui, name)).join('\n')), markdownContext)
+const { Markdown } = markdownContext.exports
+
 function coachHarness(fetch) {
   const states = []
   let index = 0
@@ -184,7 +189,7 @@ function coachHarness(fetch) {
       useEffect: noop, useRef: () => ({ current: null }),
     },
     '../api': { useApi: () => ({ data: { configured: true } }) },
-    '../ui': { Banner: ({ children }) => React.createElement('div', { role: 'alert' }, children), Icon: noop, Markdown: ({ text }) => text },
+    '../ui': { Banner: ({ children }) => React.createElement('div', { role: 'alert' }, children), Icon: noop, Markdown },
     '../i18n': { getLang: () => 'en', t },
     '../routes': { tabHash: (tab) => `#${tab}` },
   }
@@ -209,11 +214,38 @@ function coachHarness(fetch) {
 
 const coachEvents = (...events) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''))
 
+test('coach renders a streamed race prediction table between prose and a list', async () => {
+  const table = 'Source | Predicted 5K\n--- | ---:\nPlan VDOT (38.4) | 24:57 (8:02/mi)\nYour goal | **24:00**'
+  const coach = coachHarness(async () => coachEvents(
+    { type: 'text', delta: 'Your next race is the **Winter time trial**.\n\n' },
+    { type: 'text', delta: table },
+    { type: 'text', delta: '\n\n- Race it as a tune-up.' },
+    { type: 'done' },
+  ))
+  await coach.send(table)
+  const html = coach.html()
+  assert.match(html, /class="msg user">Source \| Predicted 5K/)
+  assert.match(html, /<p>Your next race is the <strong>Winter time trial<\/strong>\.<\/p><div[^>]+><table>/)
+  assert.match(html, /<th scope="col" style="text-align:right">Predicted 5K<\/th>/)
+  assert.match(html, /<td style="text-align:right"><strong>24:00<\/strong><\/td>/)
+  assert.match(html, /<\/table><\/div><ul><li>Race it as a tune-up\.<\/li><\/ul>/)
+})
+
+test('Markdown tables handle escaped pipes and incomplete rows without interpreting HTML', () => {
+  const render = (text) => renderToStaticMarkup(React.createElement(Markdown, { text }))
+  const html = render('| A | B |\n| --- | --- |\n| `a\\|b` | <img> |\n| pending |')
+  assert.match(html, /<code>a\|b<\/code>/)
+  assert.match(html, /&lt;img&gt;/)
+  assert.match(html, /pending<\/td><td[^>]*><\/td>/)
+  assert.doesNotMatch(render('| A | B |\n| --- |'), /<table>/)
+  assert.doesNotMatch(render('```md\n| A | B |\n| --- | --- |\n```'), /<table>/)
+})
+
 test('a truncated coach stream keeps the prompt and partial reply out of the composer', async () => {
   const coach = coachHarness(async () => coachEvents({ type: 'text', delta: 'Partial reply' }))
   await coach.send('Review my training')
   assert.match(coach.html(), /class="msg user">Review my training/)
-  assert.match(coach.html(), /class="msg assistant">Partial reply/)
+  assert.match(coach.html(), /class="msg assistant"><div class="markdown"><p>Partial reply<\/p>/)
   assert.match(coach.html(), /role="alert"[^>]*>.*before sending a follow-up/)
   assert.equal(coach.draft(), '')
 })

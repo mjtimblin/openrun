@@ -140,7 +140,7 @@ export function Banner({ tone = 'warn', children }: { tone?: 'warn' | 'info' | '
   return <div className={`banner ${tone === 'warn' ? '' : tone}`} role={tone === 'bad' ? 'alert' : 'status'}>{children}</div>
 }
 
-// Minimal, safe markdown: paragraphs, bullet/numbered lists, **bold**, `code`. No HTML injection.
+// Minimal, safe Markdown rendered as React elements. No HTML injection.
 function inline(text: string): ReactNode[] {
   const out: ReactNode[] = []
   const re = /(\*\*[^*]+\*\*|`[^`]+`)/g
@@ -154,6 +154,28 @@ function inline(text: string): ReactNode[] {
   if (last < text.length) out.push(text.slice(last))
   return out
 }
+
+function tableCells(line: string): string[] | null {
+  const row = line.trim()
+  const cells: string[] = []
+  let cell = ''
+  let hasPipe = false
+  for (let i = 0; i < row.length; i++) {
+    const char = row[i]
+    if (char === '\\' && (row[i + 1] === '|' || row[i + 1] === '\\')) {
+      cell += row[++i]
+    } else if (char === '|') {
+      hasPipe = true
+      if (i > 0) cells.push(cell.trim())
+      cell = ''
+    } else cell += char
+  }
+  if (!hasPipe) return null
+  // A trailing unescaped pipe already closed the last cell.
+  if (cell || row[row.length - 1] !== '|') cells.push(cell.trim())
+  return cells
+}
+
 export function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = []
   const lines = text.split('\n')
@@ -168,10 +190,18 @@ export function Markdown({ text }: { text: string }) {
       list = null
     }
   }
-  for (const raw of lines) {
-    const line = raw.trimEnd()
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd()
     const b = line.match(/^\s*[-*•]\s+(.*)/), n = line.match(/^\s*\d+[.)]\s+(.*)/), h = line.match(/^#{1,4}\s+(.*)/)
-    if (b || n) {
+    const fence = line.match(/^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/)
+    if (fence) {
+      flush()
+      const marker = fence[1]
+      const close = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}\\s*$`)
+      const code: string[] = []
+      while (++i < lines.length && !close.test(lines[i])) code.push(lines[i])
+      blocks.push(<pre key={blocks.length}><code>{code.join('\n')}</code></pre>)
+    } else if (b || n) {
       if (para.length) { blocks.push(<p key={blocks.length}>{inline(para.join(' '))}</p>); para = [] }
       const ordered = !!n
       if (!list || list.ordered !== ordered) { flush(); list = { ordered, items: [] } }
@@ -180,8 +210,37 @@ export function Markdown({ text }: { text: string }) {
       flush()
       blocks.push(<p key={blocks.length}><strong>{inline(h[1])}</strong></p>)
     } else if (!line.trim()) flush()
-    else { if (list) flush(); para.push(line) }
+    else {
+      const header = tableCells(line)
+      const next = lines[i + 1]?.trim() ?? ''
+      const delimiters = header?.length ? tableCells(next) ?? [next] : []
+      if (header?.length && header.length === delimiters.length && delimiters.every((cell) => /^:?-+:?$/.test(cell))) {
+        flush()
+        const alignments = delimiters.map((cell) => cell.endsWith(':') ? (cell.startsWith(':') ? 'center' : 'right') : 'left')
+        const rows: string[][] = []
+        i++
+        while (i + 1 < lines.length) {
+          const row = tableCells(lines[i + 1])
+          if (!row?.length) break
+          rows.push(row)
+          i++
+        }
+        blocks.push(
+          <div key={blocks.length} className="markdown-table" tabIndex={0}>
+            <table>
+              <thead><tr>{header.map((cell, col) => <th key={col} scope="col" style={{ textAlign: alignments[col] }}>{inline(cell)}</th>)}</tr></thead>
+              {rows.length > 0 && <tbody>{rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>{header.map((_, col) => <td key={col} style={{ textAlign: alignments[col] }}>{inline(row[col] ?? '')}</td>)}</tr>
+              ))}</tbody>}
+            </table>
+          </div>,
+        )
+      } else {
+        if (list) flush()
+        para.push(line)
+      }
+    }
   }
   flush()
-  return <>{blocks}</>
+  return <div className="markdown">{blocks}</div>
 }

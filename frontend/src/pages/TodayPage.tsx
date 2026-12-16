@@ -5,7 +5,7 @@ import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import StepProfile from '../components/StepProfile'
 import WorkoutChangeHistory from '../components/WorkoutChangeHistory'
 import WorkoutDetail, { WorkoutMeta } from '../components/WorkoutDetail'
-import { Banner, Empty, Icon, Skeleton } from '../ui'
+import { Banner, Empty, Icon, Markdown, Skeleton } from '../ui'
 import ReadinessCard, { type ReadinessView, RADVICE } from '../components/ReadinessCard'
 import { type Act, ActFacts } from './ActivitiesPage'
 import { ReplanCard, type ReplanCheck } from '../components/Replan'
@@ -155,7 +155,9 @@ function WeeklyReviewCard({ request: { data, loading, setData } }: { request: Re
         <div title={t('today.fitnessBuiltOverLast')}><span className="micro">{t('common.fitness')}</span><b>{f.carga.ctl_cambio == null ? '–' : f.carga.ctl_cambio > 0.5 ? t('today.improving') : f.carga.ctl_cambio < -0.5 ? t('today.dropping') : t('today.stable')}</b></div>
         <div title={t('today.lastSevenDaysCompared', { v: f.carga.acwr ?? '–' })}><span className="micro">{t('common.loadVsUsual')}</span><b>{f.carga.acwr == null ? '–' : f.carga.acwr > 1.3 ? t('today.high') : f.carga.acwr >= 0.8 ? t('common.normal') : t('today.low')}</b></div>
       </div>
-      <p className="text-2" style={{ marginTop: 12, marginBottom: 0, whiteSpace: 'pre-wrap' }}>{data.comment}</p>
+      <div className="text-2" style={{ marginTop: 12 }}>
+        {data.ai ? <Markdown text={data.comment} /> : <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{data.comment}</p>}
+      </div>
       {data.ai && <div className="small muted" style={{ marginTop: 6 }}><Icon name="sparkles" size={13} /> {t('today.aiCoachComment')}</div>}
     </div>
   )

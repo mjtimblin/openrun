@@ -1,7 +1,7 @@
 import { fmtDistance } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, useApi, type Decision, type Readiness, type Workout } from '../api'
-import { Banner, Icon, Skeleton } from '../ui'
+import { Banner, Icon, Markdown, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
 import { tabHash } from '../routes'
@@ -115,7 +115,7 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
         <div className="proposal">
           <div className="small"><b>{t('readiness.proposalToday')}</b> “{view.proposal.from}” → <b>“{view.proposal.to}”</b> ({fmtDistance(view.proposal.to_km * 1000)})</div>
           {view.explanation
-            ? <p className="small text-2" style={{ margin: '6px 0 0' }}><Icon name="sparkles" size={14} /> {view.explanation}</p>
+            ? <div className="small text-2 proposal-explanation"><Icon name="sparkles" size={14} /><Markdown text={view.explanation} /></div>
             : <button className="btn btn-ghost btn-sm" style={{ paddingLeft: 0 }} disabled={busy} onClick={() => run(() => api.get<View>('/api/readiness?explain=true'))}><Icon name="sparkles" size={16} />{t('readiness.why')}</button>}
           <div className="row" style={{ marginTop: 8 }}>
             <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.post<View>('/api/readiness/proposal', { accept: true }))}><Icon name="check" size={16} />{t('readiness.easeOff')}</button>
