@@ -1,7 +1,7 @@
 # OpenRun: single container (FastAPI + built React UI). Data lives in the /data volume.
 
 # The web build is plain JS/CSS: build it natively once, not under arm64 emulation
-FROM --platform=$BUILDPLATFORM node:26.12-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26.14-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
