@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, fmtDur, iso, type Workout, useApi } from '../api'
+import { api, fmtDur, type Workout, useApi } from '../api'
+import { useTrainingDay } from '../trainingDay'
 import { locale, t } from '../i18n'
 import { fmtDistance } from '../units'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
@@ -39,6 +40,7 @@ function VersionCard({ version, label, current }: { version: Version; label: str
 }
 
 function ChangeHistorySheet({ w, onClose, onRestored }: { w: Workout; onClose: () => void; onRestored: (w: Workout) => void }) {
+  const today = useTrainingDay()
   const url = `/api/workouts/${w.id}/change-history`
   const { data, loading, error, reload } = useApi<History>(url)
   const [confirm, setConfirm] = useState(false)
@@ -76,7 +78,7 @@ function ChangeHistorySheet({ w, onClose, onRestored }: { w: Workout; onClose: (
       <div className="stack">
         <h3>{t('workout.history.confirm', { title: data.original.title })}</h3>
         <p>{data.status === 'skipped' ? t('workout.history.confirmSkipped') : data.status === 'done'
-          ? t('workout.history.confirmCompleted') : data.activity_id || w.date < iso(new Date())
+          ? t('workout.history.confirmCompleted') : data.activity_id || w.date < today
             ? t('workout.history.confirmPast') : t('workout.history.confirmPending')}</p>
         {data.activity_id && <p>{t('workout.history.confirmLinked', { activity: activityName })}</p>}
         <div className="row">

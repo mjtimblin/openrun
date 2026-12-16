@@ -3,11 +3,12 @@ import { distanceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '../components/ChartTooltip'
-import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, iso, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
+import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import { t } from '../i18n'
+import { useTrainingDay } from '../trainingDay'
 
 
 const GOALS = [['5k', '5K'], ['10k', '10K'], ['half', t('race.distance.halfMarathon')], ['marathon', t('race.distance.marathon')], ['base', t('plan.baseGeneralFitness')]]
@@ -42,11 +43,11 @@ const clock = (v: string) => {
 }
 
 /** The athlete's preferences from the active plan, to pre-fill a new one. */
-export function planPrefs(plan?: Plan | null): Record<string, unknown> | undefined {
+export function planPrefs(plan: Plan | null | undefined, today: string): Record<string, unknown> | undefined {
   if (!plan) return undefined
   const base = {
     goal: plan.goal, ...(plan.level ? { level: plan.level } : {}), goal_time: plan.goal_time ?? '',
-    race_date: plan.race_date && plan.race_date > iso(new Date()) ? plan.race_date : '',  // a past race is not a target any more
+    race_date: plan.race_date && plan.race_date > today ? plan.race_date : '',  // a past race is not a target any more
   }
   if (!plan.run_days) return base
   return {
@@ -71,7 +72,8 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
   const [err, setErr] = useState<string | null>(null)
   const [startDay, setStartDay] = useState('')
   const [startWeekError, setStartWeekError] = useState<string | null>(null)
-  const startWeek = startDay.length === 10 ? addDays(startDay, -((new Date(startDay + 'T12:00').getDay() + 6) % 7)) : ''
+  const today = useTrainingDay()
+  const startWeek = startDay.length === 10 ? addDays(startDay, -((new Date(startDay).getUTCDay() + 6) % 7)) : ''
   const changeStartDay = (day: string) => {
     setStartDay(day)
     setStartWeekError(null)
@@ -88,7 +90,7 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!runDays.length) { setErr(t('plan.pickLeastOneDay')); return }
-    if (f.race_date && f.race_date <= iso(new Date())) { setErr(t('plan.raceDateMustFuture')); return }
+    if (f.race_date && f.race_date <= today) { setErr(t('plan.raceDateMustFuture')); return }
     const km = savedDistance('current_weekly_km'), longest = savedDistance('longest_recent_run_km')
     if (km === undefined || longest === undefined) { setErr(t('plan.fillCurrentWeeklyDistance')); return }
     setBusy(true)
@@ -142,7 +144,7 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
         <div className="field">
           <label htmlFor="pf-race-date">{t('plan.raceDate')}</label>
           <div className="input-clear">
-            <input id="pf-race-date" type="date" min={addDays(iso(new Date()), 1)} value={f.race_date} disabled={busy} onChange={(e) => set('race_date', e.target.value)} />
+            <input id="pf-race-date" type="date" min={addDays(today, 1)} value={f.race_date} disabled={busy} onChange={(e) => set('race_date', e.target.value)} />
             {f.race_date && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => set('race_date', '')} aria-label={t('plan.clearRaceDate')}><Icon name="x" /></button>}
           </div>
         </div>
@@ -244,7 +246,7 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
   const start = plan.weeks[0]?.start ?? plan.start_date
   const total = n * 7
   const pct = (d: string) => (daysBetween(start, d) / total) * 100
-  const today = iso(new Date())
+  const today = useTrainingDay()
   const inRange = (d: string) => d >= start && daysBetween(start, d) < total
   return (
     <div style={{ paddingTop: races.some((r) => inRange(r.date)) ? 22 : 0 }}>
@@ -314,7 +316,7 @@ function VolumeChart({ plan, onPick }: { plan: Plan; onPick: (i: number) => void
 type DnD = ReturnType<typeof useWorkoutDrag>
 
 function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; dnd: DnD }) {
-  const today = iso(new Date())
+  const today = useTrainingDay()
   const movable = w.status !== 'done' && w.date >= today
   const dragging = dnd.drag?.w.id === w.id
   return (
@@ -338,7 +340,7 @@ function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; d
 function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
   w: PlanWeek; open: boolean; current: boolean; toggle: () => void; onPick: (w: Workout) => void; onAdd: (week: PlanWeek, date?: string) => void; dnd: DnD
 }) {
-  const today = iso(new Date())
+  const today = useTrainingDay()
   const days = Array.from({ length: 7 }, (_, i) => addDays(w.start, i))
   const byDay = days.map((d) => w.workouts.filter((x) => x.date === d))
   const pct = w.planned_km ? Math.min(100, (w.done_km / w.planned_km) * 100) : 0
@@ -390,7 +392,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
 }
 
 function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: string; onClose: () => void; onDone: (msg: string, warn: boolean) => void }) {
-  const today = iso(new Date())
+  const today = useTrainingDay()
   const free = Array.from({ length: 7 }, (_, i) => addDays(week.start, i)).filter((d) => d >= today && !week.workouts.some((w) => w.date === d && w.sport === 'running' && w.status !== 'skipped'))
   const [d, setD] = useState(date ?? free[0] ?? '')
   const [km, setKm] = useState('')
@@ -434,7 +436,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const races = useApi<Race[]>('/api/races')
-  const today = iso(new Date())
+  const today = useTrainingDay()
   const current = plan?.weeks.find((w) => w.start <= today && today <= w.end)?.index ?? plan?.weeks.find((w) => w.start > today)?.index ?? 1
   const [expanded, setOpenW] = useState<Set<number> | null>(null)
   const openW = expanded ?? new Set([current])
@@ -460,7 +462,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   }, [toast])
 
   if (plan === undefined) return <div className="stack"><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /><Skeleton h={64} /></div>
-  if (!plan || creating) return <PlanForm replacing={!!plan} initial={planPrefs(plan)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
+  if (!plan || creating) return <PlanForm replacing={!!plan} initial={planPrefs(plan, today)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
 
   const firstUpcoming = plan.weeks.find((w) => w.end >= today)
   const pushWeek = async (week: PlanWeek) => {

@@ -3,7 +3,8 @@ import { paceUnit } from '../units'
 import { useEffect, useState } from 'react'
 import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '../components/ChartTooltip'
-import { api, daysBetween, DIST_LABEL, fmtDate, garminActivityUrl, iso, useApi, VERDICT } from '../api'
+import { api, daysBetween, DIST_LABEL, fmtDate, garminActivityUrl, useApi, VERDICT, type Decision } from '../api'
+import { useTrainingDay } from '../trainingDay'
 import { Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
 import { t } from '../i18n'
 import { tabHash } from '../routes'
@@ -45,10 +46,10 @@ function useTokens() {
 function RecordsView() {
   const { data, loading } = useApi<Records>('/api/records')
   const [win, setWin] = useState<'all' | '1y' | '6m' | '1m'>('all')
+  const today = useTrainingDay()
   if (loading && !data) return <Skeleton h={320} />
   if (!data) return null
   const rec = data.records[win]
-  const today = iso(new Date())
   return (
     <div className="card">
       <div className="card-head" style={{ flexWrap: 'wrap' }}>
@@ -98,14 +99,17 @@ function PredictionsView({ goal }: { goal?: string }) {
   if (loading && !data) return <Skeleton h={320} />
   if (!data) return null
   const models = MODEL_ORDER.filter((m) => data.models[m])
-  if (!models.length) return <div className="card"><Empty icon="trophy" title={t('progress.noDataPredict')}>{t('progress.syncActivitiesEffortsLeast')}</Empty></div>
+  if (!models.length) return <>
+    <div className="card"><Empty icon="trophy" title={t('progress.noDataPredict')}>{t('progress.syncActivitiesEffortsLeast')}</Empty></div>
+    <PaceInsightsCard onApplied={reload} />
+  </>
   return (
     <div className="stack">
       {data.suggest_vdot && (
         <Banner tone="info">
           {t('progress.recentEffortsPointVdot')} <b>{data.suggest_vdot}</b> {t('progress.planUses')} <b>{data.current_vdot}</b>.{' '}
           <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={async () => {
-            const r = await api.post<{ vdot: number; workouts_updated: number; garmin_updated: number }>('/api/athlete/recalibrate', { vdot: data.suggest_vdot, source: t('progress.bestEffortsNinetyD') })
+            const r = await api.post<{ vdot: number; workouts_updated: number; garmin_updated: number }>('/api/athlete/recalibrate', { vdot: data.suggest_vdot, source: 'race_estimate' })
             setMsg(t('progress.vdotWorkoutsRePaced', {
               vdot: r.vdot,
               workouts: t('settings.workoutsRePaced', { n: r.workouts_updated }),
@@ -259,38 +263,99 @@ function HealthView() {
   )
 }
 
-type Insights = { pending: { from: number; to: number; reason: string } | null; log: { date: string; from: number; to: number; reason: string }[]
-  sessions: { date: string; verdict: string }[]; auto: boolean }
+type PaceEvidence = { id: number; date: string; verdict: string; name?: string }
+type PaceProposal = { from: number; to: number; reason: string; token: string; evidence: PaceEvidence[] }
+type PaceRecord = { date: string; from: number; to: number; reason: string; revision?: number; workouts_updated?: number; evidence?: PaceEvidence[] }
+type PaceRestore = Decision & { workouts?: { id: number; date: string; title: string }[]; vdot?: number }
+type Insights = { pending: PaceProposal | null; log: PaceRecord[]; sessions: PaceEvidence[]; auto: boolean; decision: Decision; undo_revision: number | null }
+
+function PaceRuns({ runs }: { runs: PaceEvidence[] }) {
+  return <div className="row">{runs.map((run) => <span key={run.id} className={`chip ${VERDICT[run.verdict]?.[1] ?? ''}`}>
+    {run.name ? `${run.name} · ` : ''}{fmtDate(run.date)} · {VERDICT[run.verdict]?.[0] ?? run.verdict}
+  </span>)}</div>
+}
+
+function paceDecisionText(reason: string) {
+  if (reason === 'activity_coverage_missing') return t('progress.paceDecision.activityCoverageMissing')
+  if (reason === 'pace_laps_incomplete') return t('progress.paceDecision.lapsIncomplete')
+  return t('progress.paceDecision.proposalStale')
+}
 
 function PaceInsightsCard({ onApplied }: { onApplied: () => void }) {
   const { data, reload } = useApi<Insights>('/api/pace-insights')
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
+  const [preview, setPreview] = useState<PaceRestore | null>(null)
   if (!data) return null
+  const pending = data.pending
+  const undoPath = `/api/pace-insights/${data.undo_revision}/undo`
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true)
+    setNote(null)
+    try { await action() } catch (e) { setNote({ tone: 'bad', text: (e as Error).message }) }
+    finally { setBusy(false) }
+  }
   return (
     <div className="card">
       <div className="card-head"><span className="micro">{t('progress.automaticPacesPostRun')}</span><span className={`chip ${data.auto ? 'chip-good' : ''}`}>{data.auto ? t('progress.automatic') : t('common.manual')}</span></div>
       <p className="small text-2">{t('progress.eachQualitySessionCompared')}</p>
       {data.sessions.length > 0 ? (
-        <div className="row" style={{ marginBottom: 10 }}>
-          {data.sessions.map((x) => <span key={x.date} className={`chip ${VERDICT[x.verdict]?.[1] ?? ''}`}>{fmtDate(x.date, { day: 'numeric', month: 'short' })} · {VERDICT[x.verdict]?.[0] ?? x.verdict}</span>)}
-        </div>
+        <PaceRuns runs={data.sessions} />
       ) : <p className="small muted">{t('progress.noOpenrunQualitySessions')}</p>}
-      {data.pending && (
+      {data.decision.status === 'deferred' && <p className="small muted">{paceDecisionText(data.decision.reason)}</p>}
+      {pending && (
         <Banner tone="info">
-          {t('progress.proposal')}: VDOT {data.pending.from} → <b>{data.pending.to}</b> ({data.pending.reason}).{' '}
-          <button className="btn btn-sm" disabled={busy} style={{ marginLeft: 6 }} onClick={async () => {
-            setBusy(true)
-            try { await api.post('/api/pace-insights/apply'); reload(); onApplied() } finally { setBusy(false) }
-          }}>{t('common.apply')}</button>
+          {t('progress.proposal')}: VDOT {pending.from} → <b>{pending.to}</b> ({pending.reason}).
+          <PaceRuns runs={pending.evidence} />
+          <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => {
+            const result = await api.post<Insights>('/api/pace-insights/apply', { token: pending.token })
+            reload()
+            if (result.decision.status === 'applied') {
+              onApplied()
+              setNote({ tone: 'ok', text: t('progress.paceApplied') })
+            } else setNote({ tone: 'bad', text: paceDecisionText(result.decision.reason) })
+          })}>{t('common.apply')}</button>
         </Banner>
       )}
       {data.log.length > 0 && (
         <ul className="small text-2" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-          {data.log.slice().reverse().map((x) => <li key={x.date + x.to}>{fmtDate(x.date, { day: 'numeric', month: 'short' })}: VDOT {x.from} → {x.to} · {x.reason}</li>)}
+          {data.log.slice().reverse().map((x) => <li key={x.revision ?? x.date + x.to}>{fmtDate(x.date, { day: 'numeric', month: 'short' })}: VDOT {x.from} → {x.to} · {paceHistoryReason(x)}
+            {!!x.evidence?.length && <details><summary>{t('progress.paceSupportingRuns')}</summary><PaceRuns runs={x.evidence} /></details>}
+          </li>)}
         </ul>
       )}
+      {data.undo_revision != null && !preview && <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => {
+        const result = await api.get<PaceRestore>(undoPath)
+        if (result.status === 'proposed') setPreview(result)
+        else setNote({ tone: 'bad', text: t('progress.paceDecision.restoreConflict') })
+      })}>{t('progress.pacePreviewRestore')}</button>}
+      {preview && <div className="stack">
+        <p className="small">{t('progress.paceRestoreTo', { vdot: preview.vdot ?? '–' })}</p>
+        <ul className="small">{preview.workouts?.map((w) => <li key={w.id}>{fmtDate(w.date)} · {w.title}</li>)}</ul>
+        <div className="row">
+          <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(async () => {
+            const result = await api.post<PaceRestore>(undoPath)
+            setPreview(null)
+            reload()
+            if (result.status === 'applied') onApplied()
+            setNote(result.status === 'applied' ? { tone: 'ok', text: t('progress.paceRestored') } : { tone: 'bad', text: t('progress.paceDecision.restoreConflict') })
+          })}>{t('progress.paceConfirmRestore')}</button>
+          <button className="btn btn-sm" disabled={busy} onClick={() => setPreview(null)}>{t('common.cancel')}</button>
+        </div>
+      </div>}
+      {note && <Banner tone={note.tone}>{note.text}</Banner>}
     </div>
   )
+}
+
+function paceHistoryReason(change: Insights['log'][number]) {
+  if (change.reason === 'pace_insight') return t('progress.paceEvidenceApplied', { n: change.workouts_updated ?? 0 })
+  if (change.reason === 'undo') return t('progress.paceRestored')
+  if (change.reason === 'return_from_break') return t('progress.paceReturnFromBreak')
+  if (change.reason === 'race_estimate') return t('progress.bestEffortsNinetyD')
+  if (change.reason === 'plan setup') return t('progress.pacePlanSetup')
+  if (change.reason === 'manual' || change.reason === 'profile') return t('common.manual')
+  return change.reason // Historical records may contain a custom description.
 }
 
 export default function ProgressPage({ goal }: { goal?: string }) {

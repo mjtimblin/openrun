@@ -43,6 +43,7 @@ def env(tmp_path, monkeypatch):
         "fetch_personal_records": list,
         "upload_workout": upload,
         "schedule_workout": lambda *args: remote.scheduled.append(args),
+        "workout_is_scheduled": lambda *args: args in remote.scheduled,
         "delete_workout": remote.deleted.append,
     }.items():
         monkeypatch.setattr(S.garmin, method, fake)
@@ -157,6 +158,30 @@ def test_backfill_and_plan_replacement_preserve_original_date(env):
         assert remote.deleted == ["31"]
 
 
+def test_initial_watch_delivery_retries_current_prescription_after_concurrent_repace(env, monkeypatch):
+    engine, remote = env
+
+    def schedule_then_repace(*args):
+        remote.scheduled.append(args)
+        with Session(engine) as other:
+            S.recalibrate_paces(other, 45, "manual")
+
+    with Session(engine) as s:
+        saved = S.save_custom_workout(s, day(3), "Easy run", "easy", [{"kind": "run", "duration_s": 1800, "zone": "easy"}])
+        wid = saved["id"]
+        with monkeypatch.context() as mp:
+            mp.setattr(S.garmin, "schedule_workout", schedule_then_repace)
+            assert not S.push_to_garmin(s, [wid])[0]["ok"]
+        assert s.get(PlannedWorkout, wid).garmin_workout_id is None
+        assert str(wid) in S.meta_get(s, "watch_pending")
+        assert remote.deleted == ["101"]
+        assert S.retry_watch_deliveries(s)[0]["garmin_workout_id"] == "102"
+        assert s.get(PlannedWorkout, wid).garmin_workout_id == "102"
+        assert not S.meta_get(s, "watch_pending")
+        assert S.retry_watch_deliveries(s) == []
+        assert remote.scheduled == [("101", day(3)), ("102", day(3))]
+
+
 def test_partial_upload_and_failed_replacement_and_explicit_delete_retry(env, monkeypatch):
     engine, remote = env
 
@@ -174,13 +199,32 @@ def test_partial_upload_and_failed_replacement_and_explicit_delete_retry(env, mo
         with monkeypatch.context() as mp:
             mp.setattr(S.garmin, "delete_workout", offline)
             assert S.push_to_garmin(s, [pw.id])[0]["ok"]
-            assert pw.garmin_workout_id == "102" and remote.scheduled == [("102", day(4))]
+            assert pw.garmin_workout_id == "101" and remote.scheduled == [("101", day(4))]
             wid = pw.id
             S.delete_workout(s, wid)
             assert s.get(PlannedWorkout, wid) is None
-            assert S.intraday_sync(s)["workout_cleanup"]["failed"] == 3
-        assert S.intraday_sync(s)["workout_cleanup"]["removed"] == 3
-        assert remote.deleted == ["old", "101", "102"]
+            assert S.intraday_sync(s)["workout_cleanup"]["failed"] == 2
+        assert S.intraday_sync(s)["workout_cleanup"]["removed"] == 2
+        assert remote.deleted == ["old", "101"]
+
+
+def test_schedule_timeout_after_remote_commit_is_not_replayed(env, monkeypatch):
+    engine, remote = env
+
+    def schedule(wid, day):
+        remote.scheduled.append((wid, day))
+        raise TimeoutError("calendar write accepted, response lost")
+
+    monkeypatch.setattr(S.garmin, "schedule_workout", schedule)
+    with Session(engine) as s:
+        pw = workout(s, 1)
+        wid = pw.id
+        assert not S.push_to_garmin(s, [wid])[0]["ok"]
+    with Session(engine) as restarted:
+        assert S.push_to_garmin(restarted, [wid], changed_only=True)[0]["ok"]
+        assert restarted.get(PlannedWorkout, wid).garmin_workout_id == "101"
+        assert not S.sync_status(restarted)["watch_pending"]
+    assert remote.scheduled == [("101", day(1))] and remote.next_id == 101
 
 
 @pytest.mark.parametrize("error, reason", [

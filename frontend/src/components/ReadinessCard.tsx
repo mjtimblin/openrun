@@ -1,6 +1,6 @@
 import { fmtDistance } from '../units'
 import { useState } from 'react'
-import { api, useApi, type Readiness, type Workout } from '../api'
+import { api, fmtDate, useApi, type Decision, type Readiness, type Workout } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
@@ -15,6 +15,7 @@ export type ReadinessView = {
   proposal: { workout_id: number; from: string; to: string; to_km: number; reason: string } | null
   checkin: { feel?: number; legs?: number; sick?: boolean } | null
   explanation: string | null
+  decision?: Decision
 }
 type WRow = { date: string; sleep_score?: number; rest_hr?: number; training_readiness?: number; body_battery?: number; hrv_rmssd?: number }
 
@@ -75,6 +76,9 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
     return updated
   })
 
+  const confidenceLabels = { high: t('readiness.confidence.high'), moderate: t('readiness.confidence.moderate'), limited: t('readiness.confidence.limited') }
+  const inputs: Record<string, string> = { hrv: t('readiness.input.hrv'), sleep: t('readiness.input.sleep'), rhr: t('readiness.input.rhr'), load: t('readiness.input.load'), feel: t('readiness.input.feel') }
+  const sources: Record<string, string> = { ble: t('readiness.source.ble'), garmin: t('readiness.source.garmin'), zepp: t('readiness.source.zepp'), self: t('readiness.source.self'), activities: t('readiness.source.activities') }
   return (
     <div className="card readiness">
       <div className="card-head"><h2>{t('readiness.heading')}</h2></div>
@@ -84,7 +88,8 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
         </div>
         <div className="grow">
           <div style={{ fontWeight: 700, fontSize: 17 }} className={`ready-${st}`}>{readinessLabel(st)}</div>
-          <div className="small text-2">{RADVICE[st]}</div>
+          <div className="small text-2">{r.illness ? RADVICE.red : r.confidence === 'limited' ? t('readiness.limitedGuidance') : RADVICE[st]}</div>
+          {r.confidence && r.as_of && <div className="small muted">{confidenceLabels[r.confidence]} · {fmtDate(r.as_of)}</div>}
         </div>
       </div>
       <button type="button" className="btn btn-ghost btn-sm readiness-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
@@ -98,10 +103,12 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
               <span className="small">{c.label}</span>
               <div className="progress" aria-hidden><span style={{ width: `${c.score}%`, background: tone(c.score) }} /></div>
               <span className="small muted num">{c.value}</span>
+              {c.date && <span className="small muted">{fmtDate(c.date)}{c.source && sources[c.source] ? ` · ${sources[c.source]}` : ''}{c.baseline_days ? ` · ${t('readiness.baselineDays', { n: c.baseline_days })}` : ''}</span>}
             </div>
           ))}
         </div>
       )}
+      {expanded && !!r.missing_inputs?.length && <p className="small muted">{t('readiness.missingInputs', { inputs: r.missing_inputs.map((key) => inputs[key]).filter(Boolean).join(', ') })}</p>}
       {!!r.reasons.length && <ul className="small text-2" style={{ margin: '12px 0', paddingLeft: 18 }}>{r.reasons.slice(0, expanded ? undefined : 2).map((x) => <li key={x}>{x}</li>)}</ul>}
 
       {view.proposal && (
@@ -148,10 +155,13 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
           <summary className="small">{t('readiness.details')}</summary>
           {r.hrv_7d && <p className="small muted num" style={{ margin: '8px 0' }}>{t('readiness.hrvSevenDayAverage', { v: r.hrv_7d, lo: r.swc_low ?? '–', hi: r.swc_high ?? '–' })}</p>}
           {last && (
+            <>
+            <p className="small muted">{fmtDate(last.date)}</p>
             <div className="mini-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
               <div><span className="micro">{t('readiness.garminReadiness')}</span><b>{last.training_readiness ?? '–'}</b></div>
               <div><span className="micro">Body Battery</span><b>{last.body_battery ?? '–'}</b></div>
             </div>
+            </>
           )}
         </details>
       )}

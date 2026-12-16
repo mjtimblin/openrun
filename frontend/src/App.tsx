@@ -1,6 +1,7 @@
 import { setUnitSystem, type UnitSystem } from './units'
 import { Fragment, useCallback, useEffect, useState } from 'react'
-import { api, type GStatus, type Plan } from './api'
+import { api, TrainingDataVersion, type GStatus, type Plan } from './api'
+import { TrainingDay } from './trainingDay'
 import CoachPage from './pages/CoachPage'
 import ActivitiesPage from './pages/ActivitiesPage'
 import PlanPage from './pages/PlanPage'
@@ -218,24 +219,27 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null)
   const [authError, setAuthError] = useState<string | null>(null)
   const [unitsReady, setUnitsReady] = useState(false)
+  const [trainingDay, setTrainingDay] = useState<{ date: string; next_day_at: string; updated_at?: string } | null>(null)
+  const loadDay = useCallback(() => api.get<NonNullable<typeof trainingDay>>('/api/training-day').then(setTrainingDay).catch(() => {}), [])
   const [units, setUnits] = useState<UnitSystem>('metric')
   const [onb, setOnb] = useState<OnbState | null>(null)
   const loadMe = useCallback(() => {
     setAuthError(null)
     setUnitsReady(false)
+    setTrainingDay(null)
     setUnitSystem('metric'); setUnits('metric')
     setPlan(undefined); setOnb(null)
     api.get<{ authed: boolean; user: Me | null }>('/api/auth').then((r) => {
       setMe(r.user)
       setUnitsReady(false)
       setUnitSystem('metric'); setUnits('metric')
-      if (r.authed) api.get<{ unit_system: UnitSystem }>('/api/settings').then((st) => { setUnitSystem(st.unit_system); setUnits(st.unit_system); setUnitsReady(true) }).catch(() => setUnitsReady(true))
+      if (r.authed) Promise.all([loadDay(), api.get<{ unit_system: UnitSystem }>('/api/settings').then((st) => { setUnitSystem(st.unit_system); setUnits(st.unit_system) }).catch(() => {})]).then(() => setUnitsReady(true))
       if (!r.authed) setNeedPin(true)
       // the account's language wins (same on every device); a new account takes this browser's
       if (r.user?.lang && r.user.lang !== getLang()) setLang(r.user.lang)
       else if (r.user && !r.user.lang) api.put('/api/account', { lang: getLang() }).catch(() => {})
     }).catch((e) => setAuthError(e.message))
-  }, [])
+  }, [loadDay])
   useEffect(() => { queueMicrotask(loadMe) }, [loadMe])
   useEffect(() => { if (me) api.get<OnbState>('/api/onboarding').then(setOnb).catch(() => {}) }, [me])
   // one-minute tour: once per account (after the welcome steps), and again from Settings
@@ -269,14 +273,23 @@ export default function App() {
     api.get<Plan | null>('/api/plan').then((p) => { setPlan(p); setErr(null) }).catch((e) => setErr(e.message))
   }, [])
   const loadStatus = useCallback(() => { api.get<GStatus>('/api/garmin/status').then(setGst).catch(() => {}) }, [])
-  useEffect(() => { if (unitsReady) { reload(); loadStatus() } }, [reload, loadStatus, unitsReady, units])
+  useEffect(() => { if (unitsReady) { reload(); loadStatus() } }, [reload, loadStatus, unitsReady, units, trainingDay?.updated_at])
   useEffect(() => {
+    if (!unitsReady) return
     // the daily routine syncs in the background: keep the sync chip fresh
-    const id = window.setInterval(loadStatus, 5 * 60000)
-    const onVis = () => { if (document.visibilityState === 'visible') loadStatus() }
+    const refresh = () => { loadStatus(); void loadDay() }
+    const id = window.setInterval(refresh, 5 * 60000)
+    const onVis = () => { if (document.visibilityState === 'visible') refresh() }
     document.addEventListener('visibilitychange', onVis)
-    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis) }
-  }, [loadStatus])
+    window.addEventListener('openrun:training-timezone', loadDay)
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('openrun:training-timezone', loadDay) }
+  }, [loadStatus, loadDay, unitsReady])
+  const rollover = trainingDay?.next_day_at
+  useEffect(() => {
+    if (!unitsReady || !rollover) return
+    const id = window.setTimeout(loadDay, Math.max(1000, Date.parse(rollover) - Date.now() + 500))
+    return () => window.clearTimeout(id)
+  }, [rollover, loadDay, unitsReady])
   useEffect(() => {
     localizeHash()
     const on = () => {
@@ -298,6 +311,7 @@ export default function App() {
     {authError ? <Banner tone="bad">{t('app.connectionError', { err: authError })} <button className="btn btn-ghost" onClick={loadMe}>{t('common.retry')}</button></Banner> : <p className="muted">{t('common.loading')}</p>}
   </main>
   return (
+    <TrainingDay.Provider value={trainingDay?.date ?? null}>
     <div className="shell">
       <nav className="sidebar" aria-label={t('app.main')}>
         <div className="brand"><img src="/icon.svg" width={34} height={34} alt="" style={{ borderRadius: 10 }} /><span>OpenRun</span></div>
@@ -323,14 +337,16 @@ export default function App() {
         <main className={tab === 'coach' ? 'main main-coach' : 'main'} key={me?.id}>
           {err && !needPin && <Banner tone="bad">{t('app.connectionError', { err })}</Banner>}
           <Fragment key={`${units}:${tick}`}>
-            {tab === 'today' && (onb?.needed && plan === null
-              ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
-              : <TodayPage plan={plan} reload={reload} go={go} connected={!!gst?.connected && !me?.is_demo} />)}
-            {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
-            {tab === 'activities' && <ActivitiesPage onChanged={reload} />}
-            {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
-            {tab === 'progress' && <ProgressPage goal={plan?.goal} />}
-            {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={setMe} />}
+            <TrainingDataVersion.Provider value={tab === 'settings' || onb?.needed ? '' : `${trainingDay?.date}:${trainingDay?.updated_at}`}>
+              {tab === 'today' && (onb?.needed && plan === null
+                ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
+                : <TodayPage plan={plan} reload={reload} go={go} connected={!!gst?.connected && !me?.is_demo} />)}
+              {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
+              {tab === 'activities' && <ActivitiesPage onChanged={reload} />}
+              {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
+              {tab === 'progress' && <ProgressPage goal={plan?.goal} />}
+              {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={setMe} />}
+            </TrainingDataVersion.Provider>
           </Fragment>
           {/* Keep the active stream alive across navigation and page refresh triggers. */}
           <CoachPage active={tab === 'coach'} onChange={reload} />
@@ -345,5 +361,6 @@ export default function App() {
         ))}
       </nav>
     </div>
+    </TrainingDay.Provider>
   )
 }

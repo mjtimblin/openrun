@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { api, fmtDate } from '../api'
+import { api, fmtDate, type Decision } from '../api'
 import { Banner, Icon, Sheet } from '../ui'
 import { WorkoutMatch } from './ActivityMatch'
 import { t } from '../i18n'
+import { tabHash } from '../routes'
 
 // Missed sessions and breaks: the plan adapts instead of leaving holes (see backend training/replan.py).
 type Missed = { id: number; date: string; title: string; key: boolean; slot: { date: string; replaces_id: number | null; replaces_title: string | null } | null }
-export type ReplanCheck = { missed: Missed[]; match_review?: { workout_id: number; title: string }[]; days_since_run: number | null; suggest_break: boolean }
+export type ReplanCheck = { missed: Missed[]; match_review?: { workout_id: number; title: string }[]; days_since_run: number | null; suggest_break: boolean; decision?: Decision }
 type BreakRes = { changed: number; vdot: number; notes: string[]; rebuild: boolean; easy_days: number }
 
 const day = (d: string) => fmtDate(d, { weekday: 'long', day: 'numeric' })
@@ -49,7 +50,8 @@ export function ReplanCard({ data, onChanged, hasPlan = true }: { data: ReplanCh
   if (!data) return null
   const keys = hasPlan ? data.missed.filter((m) => m.key) : []
   const suggestBreak = hasPlan && data.suggest_break
-  if (!keys.length && !suggestBreak && !msg && !data.match_review?.length) return null
+  const paused = data.decision?.reason === 'activity_coverage_missing'
+  if (!keys.length && !suggestBreak && !msg && !data.match_review?.length && !paused) return null
   const act = async (id: number, accept: boolean) => {
     setBusy(true)
     try {
@@ -60,6 +62,7 @@ export function ReplanCard({ data, onChanged, hasPlan = true }: { data: ReplanCh
   return (
     <div className="card">
       <div className="card-head"><span className="micro">{t('replan.planAdjustments')}</span><Icon name="calendar" size={18} /></div>
+      {paused && <Banner tone="info">{t('replan.activityChecksPaused')} <a href={`${tabHash('settings')}/devices`}>{t('settings.syncCoverage')}</a></Banner>}
       {data.match_review?.map((item) => <div key={item.workout_id} className="row spread">
         <b>{item.title}</b><button className="btn btn-sm" onClick={() => setReview(item.workout_id)}>{t('match.review')}</button>
       </div>)}

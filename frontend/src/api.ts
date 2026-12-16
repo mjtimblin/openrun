@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { fmtDistance } from './units'
 import { getLang, locale, t } from './i18n'
 
@@ -10,6 +10,8 @@ export type GStatus = {
   error?: string
   last_sync?: string | null
 }
+
+export type Decision = { status: 'applied' | 'proposed' | 'deferred' | 'no_action'; reason: string; evidence_dates: string[]; retry_at?: string | null }
 
 export type Step = {
   kind: 'warmup' | 'run' | 'recovery' | 'rest' | 'cooldown' | 'repeat'
@@ -98,7 +100,11 @@ export type Readiness = {
   swc_low: number | null
   swc_high: number | null
   score?: number | null
-  components?: { key: string; label: string; score: number; value: string }[] | null
+  components?: { key: string; label: string; score: number; value: string; date?: string; source?: string; baseline_days?: number }[] | null
+  confidence?: 'high' | 'moderate' | 'limited'
+  as_of?: string
+  missing_inputs?: string[]
+  illness?: boolean
 }
 
 export class ApiError extends Error {
@@ -176,12 +182,15 @@ export const workoutLevel = (w: Pick<Workout, 'type' | 'intensity' | 'sport'>) =
 export const fmtDate = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
   new Date(d + 'T12:00').toLocaleDateString(locale(), o)
 export { fmtDur } from './units'
-export const daysBetween = (a: string, b: string) => Math.round((new Date(b + 'T12:00').getTime() - new Date(a + 'T12:00').getTime()) / 86400000)
-export const addDays = (d: string, n: number) => iso(new Date(new Date(d + 'T12:00').getTime() + n * 86400000))
+export const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000
+export const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)
 export const garminActivityUrl = (externalId?: string | null) =>
   externalId?.startsWith('garmin:') ? `https://connect.garmin.com/modern/activity/${externalId.slice(7)}` : null
 
+export const TrainingDataVersion = createContext('')
+
 export function useApi<T>(url: string | null) {
+  const version = useContext(TrainingDataVersion)
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(!!url)
   const [error, setError] = useState<string | null>(null)
@@ -194,7 +203,7 @@ export function useApi<T>(url: string | null) {
       .catch((e) => { if (live) setError(e.message) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [url, nonce])
+  }, [url, nonce, version])
   const reload = useCallback(() => { setLoading(true); setNonce((n) => n + 1) }, [])
   return { data, loading, error, reload, setData }
 }

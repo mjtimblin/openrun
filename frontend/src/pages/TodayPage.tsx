@@ -1,6 +1,6 @@
 import { distanceUnit, inputKm, fmtDistance, fmtTemperature, fmtDur } from '../units'
 import { useState } from 'react'
-import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, iso, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
+import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import StepProfile from '../components/StepProfile'
 import WorkoutChangeHistory from '../components/WorkoutChangeHistory'
@@ -10,6 +10,7 @@ import ReadinessCard, { type ReadinessView, RADVICE } from '../components/Readin
 import { type Act, ActFacts } from './ActivitiesPage'
 import { ReplanCard, type ReplanCheck } from '../components/Replan'
 import { t } from '../i18n'
+import { useTrainingDay } from '../trainingDay'
 import { raceStrategyHash, tabHash, type Tab } from '../routes'
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -33,7 +34,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
   const [err, setErr] = useState<string | null>(null)
   const [an, setAn] = useState(false)
   const [restored, setRestored] = useState(false)
-  const today = iso(new Date())
+  const today = useTrainingDay()
   const label = week ?? (date === today ? t('navigation.today') : t('navigation.plan'))
   if (!w)
     return (
@@ -73,7 +74,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
         {w.duration_min > 0 && <div><b>{fmtDur(w.duration_min)}</b>{t('common.time')}</div>}
       </div>
       {w.sport === 'running' && <StepProfile key={w.automatic_change_status} steps={w.steps} legend={false} />}
-      {w.status !== 'done' && date >= iso(new Date()) && daysBetween(iso(new Date()), date) <= 2 && <WeatherChip date={date} w={w} />}
+      {w.status !== 'done' && date >= today && daysBetween(today, date) <= 2 && <WeatherChip date={date} w={w} />}
       {w.note && <div style={{ marginTop: 12 }}><Banner>{w.note}</Banner></div>}
       {warning && w.status !== 'done' && <div role="status" style={{ marginTop: 12 }}><Banner>{warning}</Banner></div>}
       <div className="row" style={{ marginTop: 16 }}>
@@ -106,7 +107,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
 }
 
 function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map<string, Workout[]>; sel: string; onSel: (d: string) => void }) {
-  const today = iso(new Date())
+  const today = useTrainingDay()
   return (
     <div className="weekstrip" role="group" aria-label={t('today.week')}>
       {DAY_NAMES.map((dn, i) => {
@@ -187,7 +188,7 @@ function LatestActivity({ onChange }: { onChange: () => void }) {
 }
 
 export default function TodayPage({ plan, reload, go, connected }: { plan: Plan | null | undefined; reload: () => void; go: (t: Tab) => void; connected: boolean }) {
-  const today = iso(new Date())
+  const today = useTrainingDay()
   const races = useApi<Race[]>('/api/races')
   const [sel, setSel] = useState<string | null>(null)
   const [pick, setPick] = useState<Workout | null>(null)
@@ -204,7 +205,7 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
   const started = plan ? today >= plan.start_date : false
   const weekNow = plan?.weeks.find((w) => w.start <= today && today <= w.end)
   const focusWeek = weekNow ?? (plan && !started ? plan.weeks[0] : null)
-  const monday = focusWeek?.start ?? addDays(today, -((new Date().getDay() + 6) % 7))
+  const monday = focusWeek?.start ?? addDays(today, -((new Date(today).getUTCDay() + 6) % 7))
   const selDay = sel ?? (focusWeek && !weekNow ? (focusWeek.workouts.find((w) => w.sport === 'running')?.date ?? monday) : today)
   const dayWs = (byDate.get(selDay) ?? []).filter((w) => w.status !== 'skipped')
   const heroW = dayWs.find((w) => w.sport === 'running') ?? dayWs[0] ?? null

@@ -1,6 +1,7 @@
 import { fmtPaceRange, fmtDistance, fmtStepDuration } from '../units'
 import { useState } from 'react'
-import { api, fmtDate, fmtDur, iso, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
+import { api, fmtDate, fmtDur, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
+import { useTrainingDay } from '../trainingDay'
 import { ExerciseList, RoutineBlock } from './Exercises'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import StepProfile, { KIND } from './StepProfile'
@@ -87,6 +88,7 @@ function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: 
 }
 
 export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Workout; onClose: () => void; onChange: () => void }) {
+  const today = useTrainingDay()
   const [w, setW] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<Notice | null>(null)
@@ -194,7 +196,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
           {open && (
             <div className="moverow">
               <label className="field">{t('workout.detail.moveAnotherDay')}
-                <input type="date" value={newDate} min={iso(new Date())} disabled={busy} onChange={(e) => setNewDate(e.target.value)} />
+                <input type="date" value={newDate} min={today} disabled={busy} onChange={(e) => setNewDate(e.target.value)} />
               </label>
               <button className="btn" disabled={busy || !newDate || newDate === w.date}
                  onClick={() => act(() => api.post<WorkoutUpdate>(`/api/workouts/${w.id}/move`, { date: newDate }),

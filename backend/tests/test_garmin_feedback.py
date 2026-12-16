@@ -159,6 +159,25 @@ def test_backfill_budget_and_retry_bounds(env):
         assert (1, "garmin:21") not in remote.calls and not remote.notified
 
 
+def test_exhausted_optional_feedback_clears_retry(env):
+    engine, remote = env
+    remote.rows = [run(1)]
+    remote.answers[1, "garmin:1"] = OSError("summary offline")
+    with as_user(1), Session(engine) as s:
+        for _ in range(3):
+            S.intraday_sync(s)
+            remote.now += S.FEEDBACK_RECHECK_S
+        assert activity(s, 1).data[S.FEEDBACK_STATE]["failures"] == 3
+        result = S.sync_status(s)["sources"]["feedback"]
+        assert not result.get("retry_at")
+        # Upgrading can leave an expired retry from before terminal failures were cleared.
+        S._sync_outcome(s, "feedback", False, reason="failed")
+        assert S.sync_status(s)["sources"]["feedback"]["retry_at"]
+        S.intraday_sync(s)
+        assert not S.sync_status(s)["sources"]["feedback"].get("retry_at")
+    assert remote.calls == [(1, "garmin:1")] * 3
+
+
 def test_tenant_boundaries_disconnect_and_provider_cooldown(env):
     engine, remote = env
     remote.rows = [run(1), run(2)]

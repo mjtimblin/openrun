@@ -53,6 +53,8 @@ How to work:
 - To review an individual activity or execution of a planned session, use get_activity with its internal ID from get_recent_activities.
 - Garmin self_evaluation is optional whole-run feedback from the athlete. Keep it separate from measured pace,
   morning readiness and coaching estimates. Don't infer missing answers, pain, weather or injury. Use like-for-like sessions for comparisons.
+- Respect deferred decisions. Missing activity coverage means missed-session checks are paused. Cite observation dates and confidence
+  for readiness; don't describe old measurements as today's or interpret missing data as recovery.
 - Be concrete: numbers, dates, paces (read paces from the tools). Keep answers short.
 - Only running workouts can be sent to Garmin (not strength). Don't promise actions your tools can't do.
 - NEVER use tools that change data (generate_plan, create_workout, move_workout, delete_workout, add_extra_run,
@@ -202,7 +204,7 @@ def _recent_activities(s: Session, days: int, units: str) -> list[dict]:
 
 
 def run_tool(s: Session, name: str, args: dict) -> Any:
-    today = dt.date.today()
+    today = S.training_today(s)
     if name == "get_athlete_profile":
         profile = S.athlete_profile(s)
         units = S.get_settings(s)["unit_system"]
@@ -354,7 +356,7 @@ def _openai_client():
 
 def context_snapshot(s: Session) -> str:
     """Compact JSON of what the coach usually needs, so small models answer in 1 round instead of 6."""
-    today = dt.date.today()
+    today = S.training_today(s)
     units = S.get_settings(s)["unit_system"]
     snap: dict[str, Any] = {"hoy": today.isoformat(), "unit_system": units}
 
@@ -429,7 +431,7 @@ def context_snapshot(s: Session) -> str:
 
 
 def system_prompt(s: Session) -> str:
-    base = SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language_name())
+    base = SYSTEM.format(today=S.training_today(s).strftime("%A %d/%m/%Y"), language=language_name())
     units = S.get_settings(s)["unit_system"]
     return f"{base}\n\nThe athlete prefers {units} units.\n{UNIT_INSTRUCTIONS}{SNAPSHOT_INTRO}{context_snapshot(s)}"
 

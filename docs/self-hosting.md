@@ -154,6 +154,8 @@ Stop the app, replace `openrun.db` with the restored file (and delete `openrun.d
 
 **Upgrading**: `docker compose pull && docker compose up -d` (or `git pull` and restart `run.sh`). Database migrations run automatically on start, and the first start after a structural migration keeps a full copy of the old database next to it.
 
+For the training reliability upgrade, take a database snapshot before switching versions. The new decision and coverage records are additive; the account timezone is optional and defaults to server local time. Set it under **Settings › Automation** to move the routine to athlete-local time. Changing the setting does not move recorded runs or plan dates. If Garmin checks are paused, see **Settings › Garmin › Sync coverage** and retry or reconnect there. For rollback, stop the app, restore the pre-upgrade snapshot as above, and restart the previous image or checkout. A snapshot rollback discards changes made after that snapshot, including new imports and edits.
+
 **SQLite or Postgres?** SQLite in the volume is enough for a household or a group of friends: zero maintenance and no extra RAM. For more, set `OPENRUN_DATABASE_URL` (e.g. `postgresql+psycopg://…`) and add the `psycopg[binary]` driver to the image.
 
 ## Sharing the server with friends

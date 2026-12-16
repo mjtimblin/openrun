@@ -68,7 +68,9 @@ def deload_workouts(workouts: list[dict], vdot: float, mode: str = "reduce") -> 
 def repace_workout(workout: dict, new_vdot: float) -> dict:
     """Recompute pace targets of a workout for a new VDOT (keeps structure)."""
     w = W.Workout.from_dict(workout)
-    paces = training_paces(new_vdot)
+    if not w.steps:
+        return workout  # Standalone summaries may carry totals without structured steps.
+    paces = training_paces(new_vdot, w.prescription_policy)
 
     def fix(steps):
         for s in steps:

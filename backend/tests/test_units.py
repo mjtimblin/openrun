@@ -197,6 +197,7 @@ def test_per_user_settings_policy_persistence_and_export_resync(monkeypatch):
             with pytest.raises(ValueError):
                 S.update_settings(s, unit_system="yards")
     pushes = []
+    monkeypatch.setattr(S.garmin, "status", lambda: {"connected": True})
     monkeypatch.setattr(S.garmin, "workout_account_id", lambda: "test-account")
     monkeypatch.setattr(S.garmin, "upload_workout", lambda data: pushes.append(data) or str(len(pushes)))
     monkeypatch.setattr(S.garmin, "schedule_workout", lambda *_: None)
