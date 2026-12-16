@@ -5,7 +5,9 @@ import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '../components/ChartTooltip'
 import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, localizeDates, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
-import { DragGhost, useWorkoutDrag } from '../components/dnd'
+import { DragGhost } from '../components/dnd'
+import { useWorkoutDrag } from '../components/useWorkoutDrag'
+import { planPrefs } from '../planPrefs'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import { t } from '../i18n'
 import { useTrainingDay } from '../trainingDay'
@@ -40,20 +42,6 @@ const clock = (v: string) => {
   if (/[:.]/.test(v)) return v.replace(/[.]/g, ':').replace(/[^0-9:]/g, '')
   const d = v.replace(/\D/g, '').slice(0, 6)
   return d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, -2)}:${d.slice(-2)}` : `${d.slice(0, -4)}:${d.slice(-4, -2)}:${d.slice(-2)}`
-}
-
-/** The athlete's preferences from the active plan, to pre-fill a new one. */
-export function planPrefs(plan: Plan | null | undefined, today: string): Record<string, unknown> | undefined {
-  if (!plan) return undefined
-  const base = {
-    goal: plan.goal, ...(plan.level ? { level: plan.level } : {}), goal_time: plan.goal_time ?? '',
-    race_date: plan.race_date && plan.race_date > today ? plan.race_date : '',  // a past race is not a target any more
-  }
-  if (!plan.run_days) return base
-  return {
-    ...base, run_days: plan.run_days, long_run_day: plan.long_run_day ?? 6, max_weekly_km: plan.max_weekly_km ?? '',
-    include_strength: !!plan.strength_days?.length, strength_days: plan.strength_days ?? [], hills: plan.hills ?? true,
-  }
 }
 
 type PlanPreview = { name: string; weekly_km: number[]; longest_km: number; warnings: string[] }

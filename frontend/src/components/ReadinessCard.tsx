@@ -5,7 +5,7 @@ import { Banner, Icon, Markdown, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
 import { tabHash } from '../routes'
-import { readinessLabel } from '../readiness'
+import { RADVICE, readinessLabel } from '../readiness'
 
 // Daily readiness: 0-100 score from HRV, sleep, resting HR, load and a 2-question check-in. When it
 // is low and today's session is hard, the app proposes a softer version; the athlete decides.
@@ -19,12 +19,6 @@ export type ReadinessView = {
 }
 type WRow = { date: string; sleep_score?: number; rest_hr?: number; training_readiness?: number; body_battery?: number; hrv_rmssd?: number }
 
-export const RADVICE = {
-  green: t('readiness.haveRecoveredTrainPlanned'),
-  amber: t('readiness.someFatigueDoSession'),
-  red: t('readiness.bodyNeedsRecoverGo'),
-  unknown: t('readiness.syncWatchDoCheck'),
-}
 const RICON = { green: 'check', amber: 'alert', red: 'x', unknown: 'heart' } as const
 const FEEL = [t('readiness.awful'), t('readiness.bad'), t('common.normal'), t('readiness.good'), t('readiness.great')]
 const LEGS = [t('readiness.veryHeavy'), t('readiness.heavy'), t('common.normal'), t('readiness.fresh'), t('readiness.veryFresh')]

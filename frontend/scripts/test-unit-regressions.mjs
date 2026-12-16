@@ -305,8 +305,9 @@ test('workout step rows and profile legends use imperial time symbols', () => {
   vm.runInContext(compile(declaration(ast('components/WorkoutDetail.tsx'), 'dur')), context)
   assert.equal(context.dur({ duration_type: 'time', duration_value: 30 }), '30 s')
   assert.equal(context.dur({ duration_type: 'time', duration_value: 90 }), '1 min 30 s')
-  const file = ast('components/StepProfile.tsx')
-  vm.runInContext(compile(['stepSeconds', 'flatten', 'zoneMinutes', 'StepProfile'].map((name) => declaration(file, name)).join('\n')), context)
+  const model = ast('components/stepProfileModel.ts')
+  const profile = ast('components/StepProfile.tsx')
+  vm.runInContext(compile([...['stepSeconds', 'flatten', 'zoneMinutes'].map((name) => declaration(model, name)), declaration(profile, 'StepProfile')].join('\n')), context)
   const html = renderToStaticMarkup(context.exports.default({ steps: [{ kind: 'run', duration_type: 'time', duration_value: 3900 }] }))
   assert.match(html, /1 h 05 min/)
   assert.match(html, /65 min/)
@@ -452,10 +453,11 @@ test('the race form converts manual entries and calendar presets without changin
 
 
 test('workout steps, profile tooltips, plan zones and lap targets render fastest first', () => {
-  const files = ['components/WorkoutDetail.tsx', 'components/StepProfile.tsx', 'pages/PlanPage.tsx', 'components/ActivityAnalysis.tsx']
+  const files = ['components/WorkoutDetail.tsx', 'components/stepProfileModel.ts', 'pages/PlanPage.tsx', 'components/ActivityAnalysis.tsx']
   for (const path of files) assert.ok(read(path).includes('fmtPaceRange('), path)
   const context = vm.createContext({ React, exports: {}, ...units, t, ZONE_LABEL: {}, zoneLevel: () => 2, zoneVar: () => 'blue', KIND: {}, LAP_TYPE: {}, StatusChip: noop })
-  vm.runInContext(compile(declaration(ast('components/StepProfile.tsx'), 'flatten') + '\n' + declaration(ast('components/StepProfile.tsx'), 'stepSeconds') + '\n' + declaration(ast('components/ActivityAnalysis.tsx'), 'LapsTable')), context)
+  const model = ast('components/stepProfileModel.ts')
+  vm.runInContext(compile(declaration(model, 'flatten') + '\n' + declaration(model, 'stepSeconds') + '\n' + declaration(ast('components/ActivityAnalysis.tsx'), 'LapsTable')), context)
   const step = { kind: 'run', duration_type: 'time', duration_value: 60, pace_slow: 435, pace_fast: 380 }
   for (const mode of ['metric', 'imperial']) {
     units.setUnitSystem(mode)
