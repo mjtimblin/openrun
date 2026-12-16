@@ -12,7 +12,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 from garminconnect.client import Client, _MFARequired
-from requests import Response
+from requests import HTTPError, Response
 
 CONNECTAPI = Client.connectapi
 
@@ -121,6 +121,28 @@ def test_restore_failure_preserves_cache(tmp_path, network, monkeypatch, error, 
     assert not status["connected"]
     assert status["error"]
     assert token_file.read_bytes() == old
+
+
+def test_failure_kind_ignores_suppressed_context():
+    try:
+        try:
+            raise GarminConnectAuthenticationError("unrelated")
+        except GarminConnectAuthenticationError:
+            raise GarminConnectConnectionError("network") from None
+    except GarminConnectConnectionError as error:
+        assert module._failure_kind(error) == "unavailable"
+
+
+def test_failure_kind_preserves_http_rejection_in_cause():
+    response = Response()
+    response.status_code = 401
+    try:
+        try:
+            raise HTTPError("rejected", response=response)
+        except HTTPError as error:
+            raise GarminConnectAuthenticationError("wrapped") from error
+    except GarminConnectAuthenticationError as error:
+        assert module._failure_kind(error) == "reconnect_required"
 
 
 @pytest.mark.parametrize("payload", ["not json", "{}"])

@@ -10,10 +10,11 @@ if [ "$HOST" != "127.0.0.1" ] && [ "$HOST" != "localhost" ] && [ -z "${OPENRUN_P
   echo "Para abrir OpenRun en la red local define un PIN: OPENRUN_HOST=$HOST OPENRUN_PIN=<pin> ./run.sh" >&2
   exit 1
 fi
-if [ ! -d backend/.venv ]; then
-  "$PY" -m venv backend/.venv
+if ! command -v uv >/dev/null 2>&1; then
+  echo "uv is required: https://docs.astral.sh/uv/getting-started/installation/" >&2
+  exit 1
 fi
-backend/.venv/bin/pip install -q -r backend/requirements.txt
+(cd backend && uv sync --locked --quiet --python "$PY")
 if [ ! -d frontend/dist ] || [ -n "$(find frontend/src frontend/index.html frontend/public -newer frontend/dist -print -quit 2>/dev/null)" ]; then
   (cd frontend && npm install --silent && npm run build)
 fi

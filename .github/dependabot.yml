@@ -1,7 +1,7 @@
 # Monthly dependency updates, grouped so each ecosystem is one pull request.
 version: 2
 updates:
-  - package-ecosystem: pip
+  - package-ecosystem: uv
     directory: /backend
     schedule: { interval: monthly }
     groups: { python: { patterns: ["*"] } }

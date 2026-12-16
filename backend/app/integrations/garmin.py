@@ -131,11 +131,24 @@ class GarminError(RuntimeError):
     pass
 
 
-def _failure_kind(error: BaseException) -> str:
-    """Profile loading wraps transport/rate-limit errors in authentication errors.
+def _http_status(error: BaseException) -> int | None:
+    """Return an attached HTTP status without matching arbitrary error text."""
+    response = getattr(error, "response", None)
+    status = getattr(response, "status_code", None)
+    if status is None:
+        status = getattr(error, "status_code", None)
+    if status is None:
+        status = getattr(error, "code", None)
+    return status if isinstance(status, int) and 100 <= status <= 599 else None
 
-    Prefer the underlying typed cause; never infer rejection from arbitrary error text.
-    A structurally invalid cache is a connection error at its outer boundary.
+
+def _failure_kind(error: BaseException) -> str:
+    """Inspect the explicit exception cause chain, preferring the deepest typed cause.
+
+    Garmin's library wraps errors in both directions: profile loading can wrap a
+    transport error in an authentication error, or wrap an authentication error
+    in a status-less connection error. Never infer rejection from arbitrary error
+    text; a structurally invalid cache is a connection error at its boundary.
     """
     from garminconnect import (
         GarminConnectAuthenticationError,
@@ -145,22 +158,35 @@ def _failure_kind(error: BaseException) -> str:
 
     seen = set()
     kind = "unavailable"
+    generic_connections = 0
     while error is not None and id(error) not in seen:
         seen.add(id(error))
+        status = _http_status(error)
         if isinstance(error, GarminConnectTooManyRequestsError):
             return "rate_limit"
         if isinstance(error, GarminConnectConnectionError):
             # The pinned transport uses connection errors for HTTP failures too.
-            status = getattr(getattr(error, "response", None), "status_code", None)
             if status in (401, 403):
-                return "reconnect_required"
-            if status == 429:
+                kind = "reconnect_required"
+            elif status == 429:
                 return "rate_limit"
-            return "unavailable"
-        if isinstance(error, OSError):
-            return "unavailable"
-        if isinstance(error, GarminConnectAuthenticationError):
-            kind = "reconnect_required"
+            else:
+                generic_connections += 1
+                kind = "unavailable"
+        elif isinstance(error, OSError):
+            # requests.HTTPError is an OSError; preserve its HTTP rejection status.
+            if status in (401, 403):
+                kind = "reconnect_required"
+            elif status == 429:
+                return "rate_limit"
+            else:
+                kind = "unavailable"
+        elif isinstance(error, GarminConnectAuthenticationError):
+            # A single status-less connection wrapper is profile loading's wrapper
+            # around the real failure. Nested connection errors instead describe a
+            # structural cache failure (e.g. malformed tokens wrapping a parse error).
+            if generic_connections <= 1:
+                kind = "reconnect_required"
         error = error.__cause__
     return kind
 
@@ -239,7 +265,13 @@ class GarminService:
                 self._pending_mfa = (g, state)
                 return {"connected": False, "needs_mfa": True}
             # Required authentication completion, not optional profile enrichment.
-            g._load_profile_and_settings()
+            try:
+                g._load_profile_and_settings()
+            except Exception as e:
+                if _failure_kind(e) == "reconnect_required":
+                    from garminconnect import GarminConnectAuthenticationError
+                    raise GarminConnectAuthenticationError(str(e)) from e
+                raise
             self._activate(g)
             return self._connected()
 

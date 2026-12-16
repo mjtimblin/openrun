@@ -82,7 +82,7 @@ Docker Desktop (or Docker Engine) must be running when the client starts.
 
 ```bash
 git clone https://github.com/mandel2000/openrun.git
-cd openrun/backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd openrun/backend && uv sync --locked
 ```
 
 ```json

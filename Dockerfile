@@ -9,6 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM python:3.15-slim
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /bin/
 LABEL org.opencontainers.image.title="OpenRun" \
       org.opencontainers.image.description="Open-source, evidence-based running coach: plans, Garmin, HRV readiness and an AI coach" \
       org.opencontainers.image.source="https://github.com/mandel2000/openrun" \
@@ -20,10 +21,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
 WORKDIR /app
 # curl: Coolify's health check runs curl/wget inside the container
 RUN apt-get update && apt-get install -y --no-install-recommends curl fonts-dejavu-core tzdata && rm -rf /var/lib/apt/lists/*
-COPY backend/requirements.txt backend/requirements.txt
-RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY backend/pyproject.toml backend/uv.lock backend/
+RUN cd backend && uv sync --locked --no-dev --no-cache
 COPY backend/ backend/
 COPY --from=web /web/dist frontend/dist
+ENV PATH="/app/backend/.venv/bin:$PATH"
 RUN useradd --uid 1000 --create-home openrun && mkdir -p /data && chown openrun:openrun /data
 USER openrun
 VOLUME /data

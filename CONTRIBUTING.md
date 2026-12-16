@@ -11,11 +11,11 @@ Thanks for helping! Bug reports, training-science corrections, translations and 
 
 ## Development setup
 
-Requirements: Python ≥ 3.12, Node ≥ 20.
+Requirements: Python ≥ 3.12, Node ≥ 20, [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 ```bash
 git clone https://github.com/<you>/openrun.git && cd openrun
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cd ..
+cd backend && uv sync --locked && cd ..
 cd frontend && npm ci && cd ..
 ```
 
@@ -31,7 +31,7 @@ Use a throwaway database (`OPENRUN_DB`) and `OPENRUN_SCHEDULER=0` if you don't w
 Checks (CI runs the same on every pull request):
 
 ```bash
-cd backend && .venv/bin/ruff check . && .venv/bin/python -m pytest -q
+cd backend && uv run --no-sync ruff check . && uv run --no-sync python -m pytest -q
 cd frontend && npm run lint && npm run i18n:check && npm run build
 ```
 
