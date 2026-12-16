@@ -20,6 +20,18 @@ def test_vdot_matches_daniels_tables():
     assert predict_race_time(50, 10000) == pytest.approx(parse_time("41:21"), abs=15)
 
 
+def test_training_day_across_midnight_and_dst():
+    from app import clock
+
+    instant = dt.datetime(2027, 3, 15, 0, 30, tzinfo=dt.UTC)
+    assert clock.local_date("America/New_York", instant) == dt.date(2027, 3, 14)
+    assert clock.local_date("Europe/Madrid", instant) == dt.date(2027, 3, 15)
+    start, stop = clock.day_bounds(dt.date(2027, 3, 14), "America/New_York")
+    assert stop - start == dt.timedelta(hours=23)
+    start, stop = clock.day_bounds(dt.date(2027, 11, 7), "America/New_York")
+    assert stop - start == dt.timedelta(hours=25)
+
+
 def test_pace_order():
     p = training_paces(50)
     order = [p.easy.mid(), p.marathon.mid(), p.threshold.mid(), p.interval.mid(), p.repetition.mid()]

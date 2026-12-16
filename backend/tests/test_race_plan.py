@@ -44,7 +44,7 @@ def test_gpx_profile_and_watch_steps():
 
 def test_race_strategy_service(monkeypatch):
     init_db()
-    monkeypatch.setattr(S, "race_weather", lambda *a: {"temp": 22, "dew": 14, "slowdown_pct": 2.5, "hour": 10})
+    monkeypatch.setattr(S, "race_weather", lambda *a, **kw: {"temp": 22, "dew": 14, "slowdown_pct": 2.5, "hour": 10})
     with Session(engine) as s:
         S.update_athlete(s, vdot=46.0)
         r = S.add_race(s, "Behobia-San Sebastián", "2027-11-14", 20000, "A")

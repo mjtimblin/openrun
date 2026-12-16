@@ -2,6 +2,7 @@ import { unitSystem, fmtPace, paceUnit } from '../units'
 import { type UnitSystem } from '../units'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, useApi, type GStatus } from '../api'
+import { browserTimezone, trainingTimezoneChanged, useTrainingDay } from '../trainingDay'
 import type { Me } from '../App'
 import { DONATE_URL, REPO_URL } from '../project'
 import { Banner, Icon, Segmented, Sheet, type IconName } from '../ui'
@@ -86,6 +87,45 @@ function GarminWorkoutRetention() {
       {(msg || settings.error) && <div style={{ marginTop: 10 }}><Banner tone={msg?.tone ?? 'bad'}>{msg?.text ?? settings.error}</Banner></div>}
     </form>
   )
+}
+
+type Coverage = { configured: boolean; watch_pending: number; sources: Record<string, { last_success?: string; covered?: Record<string, string>; observation_dates?: string[]; reason?: string; retry_at?: string }> }
+
+function GarminCoverage({ connected, onSynced }: { connected: boolean; onSynced: () => void }) {
+  const { data, reload } = useApi<Coverage>('/api/garmin/coverage')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!data?.configured) return null
+  const localTime = (instant: string) => new Date(instant).toLocaleString(locale())
+  const sources: Record<string, string> = {
+    activities: t('settings.syncSource.activities'), hrv: t('settings.syncSource.hrv'), sleep: t('settings.syncSource.sleep'),
+    stats: t('settings.syncSource.stats'), provider_readiness: t('settings.syncSource.providerReadiness'),
+    laps: t('settings.syncSource.laps'), feedback: t('settings.syncSource.feedback'), watch: t('settings.syncSource.watch'),
+  }
+  return <details className="details-plain" style={{ marginTop: 12 }}>
+    <summary>{t('settings.syncCoverage')}</summary>
+    <ul className="small">
+      {Object.entries(data.sources).map(([source, outcome]) => {
+        const [day] = Object.keys(outcome.covered ?? {}).sort().slice(-1)
+        const [observation] = outcome.observation_dates?.slice(-1) ?? []
+        return <li key={source}><b>{sources[source]}</b> · {outcome.last_success ? localTime(outcome.last_success) : t('common.never')}
+          {day && ` · ${t('settings.syncCoveredThrough', { date: fmtDate(day) })}`}
+          {observation && ` · ${t('settings.syncObserved', { date: fmtDate(observation) })}`}
+          {outcome.reason && ` · ${t('settings.syncPartial')}`}
+          {outcome.retry_at && ` · ${t('settings.syncRetryAt', { date: localTime(outcome.retry_at) })}`}
+        </li>
+      })}
+    </ul>
+    {!!data.watch_pending && <p className="small">{t('settings.watchWaiting', { n: data.watch_pending })}</p>}
+    {connected && <button className="btn btn-sm" disabled={busy} onClick={async () => {
+      setBusy(true)
+      setError('')
+      try { await api.post('/api/garmin/sync?days=7'); onSynced() }
+      catch (e) { setError((e as Error).message) }
+      finally { setBusy(false); reload() }
+    }}>{t('settings.retrySync')}</button>}
+    {error && <Banner tone="bad">{error}</Banner>}
+  </details>
 }
 
 export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetention }: { onChange: () => void; onAuthChange?: () => void; demo?: boolean; showRetention?: boolean }) {
@@ -184,7 +224,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetent
         )}
       </div>
       {msg && <div style={{ marginTop: 10 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
-      {showRetention && <GarminWorkoutRetention />}
+      {showRetention && <><GarminCoverage key={`${st?.state}:${st?.last_sync}`} connected={!!st?.connected} onSynced={onChange} /><GarminWorkoutRetention /></>}
     </div>
   )
 }
@@ -557,7 +597,7 @@ function CoachCard({ admin }: { admin: boolean }) {
   )
 }
 
-type Settings = { auto_sync: boolean; sync_time: string; auto_adapt: boolean; auto_push: boolean; auto_share_garmin: boolean; auto_pace: boolean; run_hour: number; lat: number | null; lon: number | null; notify_morning: boolean; notify_analysis: boolean; notify_weekly: boolean }
+type Settings = { timezone: string | null; auto_sync: boolean; sync_time: string; auto_adapt: boolean; auto_push: boolean; auto_share_garmin: boolean; auto_pace: boolean; run_hour: number; lat: number | null; lon: number | null; notify_morning: boolean; notify_analysis: boolean; notify_weekly: boolean }
 type DailyLog = { items?: { at: string; steps: { step: string; ok: boolean; result?: unknown; error?: string }[] }[]; last_date?: string }
 
 function Toggle({ label, help, checked, onChange }: { label: string; help: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -598,7 +638,11 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null)
   if (!st) return null
   const save = async (patch: Partial<Settings>) => {
-    try { setData(await api.put<Settings>('/api/settings', patch)) } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
+    try {
+      setData(await api.put<Settings>('/api/settings', patch))
+      setMsg(null)
+      if ('timezone' in patch) trainingTimezoneChanged()
+    } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) }
   }
   const last = log.data?.items?.[log.data.items.length - 1]
   return (
@@ -609,6 +653,15 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
         : t('settings.everyMorningServerSyncs')}</p>
       <Toggle label={t('settings.dailyRoutine')} help={selfHost ? t('settings.needsOpenrunRunningSee') : t('settings.runsServerTimeEven')} checked={st.auto_sync} onChange={(v) => save({ auto_sync: v })} />
       <div className="row" style={{ paddingLeft: 32, marginBottom: 6 }}>
+        <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => {
+          e.preventDefault()
+          const zone = String(new FormData(e.currentTarget).get('timezone') ?? '').trim()
+          void save({ timezone: zone || null })
+        }}>
+          <label className="field">{t('settings.trainingTimezone')}<input key={st.timezone} name="timezone" defaultValue={st.timezone ?? ''} placeholder={t('settings.serverTimezone')} /></label>
+          <button className="btn btn-sm">{t('common.save')}</button>
+          <button className="btn btn-sm" type="button" onClick={() => save({ timezone: browserTimezone() || null })}>{t('settings.useBrowserTimezone')}</button>
+        </form>
         <label className="field" style={{ width: 140 }}>{t('settings.routineTime')}<input type="time" value={st.sync_time} onChange={(e) => e.target.value && save({ sync_time: e.target.value })} /></label>
         <label className="field" style={{ width: 160 }}>{t('settings.usuallyTrain')}
           <select value={st.run_hour} onChange={(e) => save({ run_hour: +e.target.value })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}</select>
@@ -1054,6 +1107,7 @@ const settingsPath = () => window.location.hash.split('/')[1] ?? ''
 
 export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; onUnits: (value: UnitSystem) => void; me: Me | null; onMe: (me: Me) => void }) {
   const net = useApi<Net>('/api/network')
+  const today = useTrainingDay()
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
   const [path, setPath] = useState(settingsPath)
@@ -1096,7 +1150,7 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
       <div className="settings-detail stack">
         <a className="btn btn-ghost" id="settings-back" href={tabHash('settings')}>‹ {t('settings.backIndex')}</a>
         {sections.map(([id, , , panel]) => (visited.has(id) || id === (selected || 'appearance')) && <section key={id} className="stack" hidden={id !== (selected || 'appearance')}>{panel}</section>)}
-        <p className="small muted">OpenRun · {t('settings.onlySeeData')} · {fmtDate(new Date().toISOString().slice(0, 10), { year: 'numeric' })}</p>
+        <p className="small muted">OpenRun · {t('settings.onlySeeData')} · {fmtDate(today, { year: 'numeric' })}</p>
       </div>
     </div>
   )

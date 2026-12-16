@@ -35,7 +35,15 @@ Every data table carries `user_id`. The current user lives in a context variable
 
 ### Daily routine
 
-At each user's sync time (06:30 by default): Garmin sync → post-run analysis → missed sessions → pace insights → weekly review (Mondays) → readiness adjustment → push changed workouts for the next 7 days → morning notification. Each step is logged and failures don't stop the others. Between 9:00 and 22:00 a lighter sync every ~2 h picks up new runs and notifies their analysis.
+At each user's local sync time (06:30 by default): Garmin sync → post-run analysis → missed sessions → pace insights → weekly review (Mondays) → readiness adjustment → push changed workouts for the next 7 days → at most one morning notification. The routine uses an optional IANA timezone; unset means server local time. A skipped clock hour runs on the first scheduler pass after the target time, and completion is persisted across a repeated hour or restart. The API publishes the training day and its next rollover for the web app. Recorded runs keep their original local dates; elapsed limits (including the 48-hour match review hold) use UTC instants. Backups use the server clock.
+
+Training decisions report `applied`, `proposed`, `deferred`, or `no_action`, with a reason code, the relevant dates, and a retry time when known. The scheduler records completion independently from decisions waiting for evidence. Activity coverage advances after import and matching. An empty day from a complete retrieval is covered; provider failure or a disconnected saved connection is not. File-only athletes do not need Garmin coverage. Intraday sync (9:00–22:00 local) and bounded retries reconcile coverage and recheck only affected actions.
+
+### Pace and readiness evidence
+
+Pace recalibration uses at most the latest three eligible quality runs in 21 days. At least two distinct supporting runs must have been performed against the current prescription since the last effective change. The seven-day cooldown, half-point VDOT step and goal-race guard remain. A revision records the effective UTC instant, evidence IDs and affected prescriptions. Applying a proposal checks its revision and evidence under the athlete's write lock. Undo is another revision and keeps the evidence consumed; it refuses to overwrite conflicting edits. Watch delivery runs after the local commit.
+
+Readiness reports a score separately from confidence and includes observation dates, source and baseline coverage. The current day and previous day can contribute usable readings; only current readings are described as current, and only today's check-in can contribute. High confidence needs two independent current physiological signals with their required baselines and current load; moderate needs two usable inputs with at least one current observation or today's check-in. Related metrics count once. Limited confidence leaves automatic adjustments for review; normal reductions need moderate confidence, and major substitutions need high confidence. Explicit illness guidance is independent of sensor coverage. Manual adjustments and restoration remain available.
 
 ### Matching recorded runs to workouts
 
@@ -57,4 +65,6 @@ React + TypeScript + Vite, no UI framework. `pages/` are the six tabs (Today, Pl
 
 ## Tests
 
-`backend/tests/` covers the training rules, imports, the plan and readiness adaptations, multi-user isolation, auth, the coach tool loop and the MCP endpoints. Run `pytest` in `backend/`; CI also runs `ruff` and builds the frontend.
+`backend/tests/` covers the training rules, imports, the plan and readiness adaptations, multi-user isolation, auth, the coach tool loop and the MCP endpoints. The automation fixture runs four weeks of frozen time with a fake Garmin provider, including outage recovery, link correction, restoration, the fall clock change and a goal race. Run `pytest` in `backend/`; CI runs Ruff and the frontend lint, translation checks, Garmin auth and unit regression scripts, and build.
+
+A read-only replay with two qualifying runs and no fresh evidence produced three proposals under the old rule and one under the new rule. A low sleep score from three days earlier triggered a “poor sleep last night” warning under the old rule; the new rule returned unknown readiness and no sleep warning.

@@ -157,12 +157,19 @@ def activity_detail(u, row):
             "pagination": fields(row["pagination"], "total returned offset next_offset truncated")}
 
 
+def training_decision(row):
+    return fields(row, "status reason retry_at") | {
+        "evidence_dates": [date for date in row.get("evidence_dates", []) if isinstance(date, str)],
+    } if row else None
+
+
 def readiness(u, row):
     r = row.get("readiness") or {}
     proposal = row.get("proposal")
     checkin = row.get("checkin")
-    return {"readiness": fields(r, "status score hrv_7d hrv_baseline swc_low swc_high") | {
-                "components": [fields(c, "key score status weight") | {
+    return {"readiness": fields(r, "status score hrv_7d hrv_baseline swc_low swc_high as_of confidence illness") | {
+                "missing_inputs": [key for key in (r.get("missing_inputs") or []) if key in ("hrv", "sleep", "rhr", "load", "feel")],
+                "components": [fields(c, "key score status weight date source baseline_days") | {
                     k: u.context_text(c[k]) if isinstance(c[k], str) else c[k]
                     for k in fields(c, "value label")
                 } for c in r.get("components") or []],
@@ -171,7 +178,8 @@ def readiness(u, row):
             "proposal": (fields(proposal, "workout_id") | {"distance": u.from_km(proposal.get("to_km")),
                          "reason": u.context_text(proposal.get("reason")),
                          "workout": workout(u, proposal["workout"]) if proposal.get("workout") else None}) if proposal else None,
-            "checkin": fields(checkin, "feel legs sick") if checkin else None,
+             "checkin": fields(checkin, "feel legs sick") if checkin else None,
+             "decision": training_decision(row.get("decision")),
             "last_14_days": [fields(w, "date hrv_rmssd hrv_status rest_hr sleep_score sleep_hours feel legs sick")
                              for w in row.get("last_14_days", [])]}
 
@@ -242,6 +250,7 @@ def strategy(u, row):
 
 def missed(u, row):
     return fields(row, "days_since_run suggest_break") | {
+        "decision": training_decision(row.get("decision")),
         "missed": [fields(w, "id date key") | {"title": u.context_text(w.get("title")) or "Workout",
                    "slot": fields(w["slot"], "date replaces_id") if w.get("slot") else None}
                    for w in row.get("missed", [])],
@@ -284,7 +293,8 @@ PROJECTIONS = {
     "add_race": lambda u, r: {"race": race(u, r), "change_count": len(r.get("changes", [])),
                                "suggest_plan": bool(r.get("suggestion"))},
     "delete_race": acknowledge,
-    "adapt_today_to_readiness": lambda u, r: {"changed_workouts": [fields(w, "id") for w in r["changes"]]},
+    "adapt_today_to_readiness": lambda u, r: {"changed_workouts": [fields(w, "id") for w in r["changes"]],
+                                             "decision": training_decision(r.get("decision"))},
     "not_feeling_100": lambda u, r: {"workouts": [workout(u, w) for w in r]},
     "get_missed_sessions": missed, "reschedule_missed": missed,
     "report_break": lambda u, r: fields(r, "easy_days reduce_days reduce_pct changed vdot"),

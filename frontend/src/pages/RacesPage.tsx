@@ -1,6 +1,7 @@
 import { distanceUnit, distanceMeters, distanceValue, fmtDistance, fmtDistanceValue, type DistanceUnit } from '../units'
 import { useEffect, useState } from 'react'
-import { api, fmtDate, fmtKm, fmtTime, iso, useApi, type Plan, type Race } from '../api'
+import { api, fmtDate, fmtKm, fmtTime, useApi, type Plan, type Race } from '../api'
+import { useTrainingDay } from '../trainingDay'
 import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import { PlanForm, planPrefs } from './PlanPage'
 import RaceStrategy from '../components/RaceStrategy'
@@ -30,6 +31,7 @@ function DateBox({ d }: { d: string }) {
 }
 
 function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: AddResult) => void }) {
+  const today = useTrainingDay()
   const [mode, setMode] = useState<'search' | 'manual'>('search')
   const [q, setQ] = useState('')
   const cal = useApi<CalItem[]>('/api/race-calendar')
@@ -116,7 +118,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
           {ev && <div className="small text-2" style={{ marginBottom: 12 }}>{[ev.location, ev.time, ev.route && `${t('common.course')}: ${ev.route}`, ev.price].filter(Boolean).join(' · ')}</div>}
           <div className="form-grid">
             <label className="field">{t('common.name')}<input value={form.name} required onChange={(e) => set('name', e.target.value)} /></label>
-            <label className="field">{t('races.date')}<input type="date" value={form.date} min={iso(new Date())} required onChange={(e) => set('date', e.target.value)} /></label>
+            <label className="field">{t('races.date')}<input type="date" value={form.date} min={today} required onChange={(e) => set('date', e.target.value)} /></label>
             <div className="field-action">
               <label className="field">{t('common.distance')}
                 <input type="number" step="any" inputMode="decimal" value={shownDistance()} onChange={(e) => setDistance(e.target.value ? { value: e.target.value, unit } : null)} />
@@ -220,6 +222,7 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
 }
 
 export default function RacesPage({ plan, reload }: { plan: Plan | null; reload: () => void }) {
+  const today = useTrainingDay()
   const { data, loading, reload: reloadRaces, setData } = useApi<Race[]>('/api/races')
   const [adding, setAdding] = useState(false)
   const [openId, setOpen] = useState<number | null>(null)
@@ -309,7 +312,7 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
         <Sheet title={t('races.plan', { name: planFor.name })} onClose={() => setPlanFor(null)} labelledBy="pf-title">
           <Banner tone="info">{t('races.replacesActivePlan')}{plan ? ` (“${plan.name}”)` : ''}.</Banner>
           <div style={{ marginTop: 12 }}>
-            <PlanForm replacing={!!plan} initial={{ ...planPrefs(plan), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
+            <PlanForm replacing={!!plan} initial={{ ...planPrefs(plan, today), goal: goalFor(planFor.distance_m), race_date: planFor.date }} onCreated={() => { setPlanFor(null); changed() }} onCancel={() => setPlanFor(null)} />
           </div>
         </Sheet>
       )}

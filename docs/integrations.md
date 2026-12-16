@@ -49,6 +49,14 @@ does not continuously validate an already active Garmin session on every status 
 
 See [Docker storage troubleshooting](self-hosting.md#garmin-session-storage-troubleshooting).
 
+### Coverage and retry
+
+**Settings › Garmin › Sync coverage** shows the last successful retrieval by source, covered dates, measurement dates and any scheduled retry. Activity coverage, lap comparisons, each wellness source, optional feedback and workout delivery can succeed independently. A successful request does not make a measurement current. Overnight Garmin sleep is labeled by wake date when provided; otherwise OpenRun uses the provider's calendar date. Missing feedback does not delay pace analysis or morning readiness.
+
+If activity coverage is missing, Today pauses missed-session checks until the affected days have been fetched and matched. Recovery catches up over the most recent seven days; use manual sync for older history. Retries back off and respect Garmin's throttling cooldown. A saved account that became unavailable still requires coverage; explicitly disconnecting switches to file-only behavior. After a pace or readiness change, the local plan remains updated during a delivery outage. OpenRun retries the latest workout version and checks the Garmin calendar before repeating an uncertain schedule request.
+
+The reliability checks use provider fixtures, including partial wellness and interrupted workout scheduling. No live watch-to-Connect-to-OpenRun round trip was available for this release.
+
 ## Any other watch, app or Strava
 
 - **Upload runs** in *Progress › Activities › Upload activity*: `.fit`, `.gpx`, `.tcx` (also `.gz`) from any device or app. FIT and TCX use the device's distance; GPX distance is computed from the track with light smoothing. Uploaded runs get a map, pace/HR/elevation charts and km splits, match the planned session of that day (or of the previous two days) and feed records, load and predictions.

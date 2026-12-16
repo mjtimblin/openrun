@@ -345,6 +345,12 @@ class GarminService:
         # 0.3.20 returns the schedule DTO; an HTTP error raises before we record the date.
         self.client().schedule_workout(workout_id, date)
 
+    def workout_is_scheduled(self, workout_id: str, date: str) -> bool:
+        rows = self.client().get_scheduled_workouts_by_period(date, date)
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ValueError("Incomplete Garmin workout schedule response")
+        return any(str(row.get("workoutId")) == workout_id for row in rows)
+
     def delete_workout(self, workout_id: int | str) -> None:
         from garminconnect import GarminConnectNotFoundError
 
@@ -364,14 +370,18 @@ class GarminService:
         g.client.post("connectapi", url, files={"file": ("openrun.png", image, "image/png")})
 
     def fetch_activities(self, start: dt.date, end: dt.date) -> list[dict]:
-        raw = self.client().get_activities_by_date(start.isoformat(), end.isoformat()) or []
+        raw = self.client().get_activities_by_date(start.isoformat(), end.isoformat())
+        if not isinstance(raw, list):
+            raise ValueError("Incomplete Garmin activity response")
         return [normalize_activity(a) for a in raw]
 
     def fetch_all_activities(self, max_n: int = 5000) -> list[dict]:
         """Whole history (summaries only), newest first."""
         c, out, start = self.client(), [], 0
         while start < max_n:
-            page = c.get_activities(start, 100) or []
+            page = c.get_activities(start, 100)
+            if not isinstance(page, list):
+                raise ValueError("Incomplete Garmin activity history response")
             out += [normalize_activity(a) for a in page]
             if len(page) < 100:
                 break
@@ -412,31 +422,47 @@ class GarminService:
         c = self.client()
         d = day.isoformat()
         row: dict[str, Any] = {"date": d, "source": "garmin"}
+        outcomes = row["_outcomes"] = dict.fromkeys(("hrv", "sleep", "stats", "provider_readiness"), True)
         try:
             hrv = c.get_hrv_data(d) or {}
             summ = hrv.get("hrvSummary") or {}
-            row["hrv_rmssd"] = summ.get("lastNightAvg")
-            row["hrv_status"] = summ.get("status")
-        except Exception:  # noqa: BLE001
+            if summ.get("calendarDate", d) == d:
+                row["hrv_rmssd"] = summ.get("lastNightAvg")
+                row["hrv_status"] = summ.get("status")
+        except Exception as exc:  # noqa: BLE001
+            outcomes["hrv"] = False
+            note_error(exc)
             log.debug("hrv fetch failed", exc_info=True)
         try:
             sleep = (c.get_sleep_data(d) or {}).get("dailySleepDTO") or {}
             row["sleep_score"] = ((sleep.get("sleepScores") or {}).get("overall") or {}).get("value")
             row["sleep_hours"] = round((sleep.get("sleepTimeSeconds") or 0) / 3600, 2) or None
-        except Exception:  # noqa: BLE001
+            if wake := sleep.get("sleepEndTimestampLocal"):
+                # Garmin encodes local wall time here as epoch milliseconds.
+                row["_sleep_date"] = dt.datetime.fromtimestamp(wake / 1000, dt.UTC).date().isoformat()
+            else:
+                row["_sleep_date"] = sleep.get("calendarDate") or d
+        except Exception as exc:  # noqa: BLE001
+            outcomes["sleep"] = False
+            note_error(exc)
             log.debug("sleep fetch failed", exc_info=True)
         try:
             stats = c.get_stats(d) or {}
+            row["_stats_date"] = dt.date.fromisoformat(stats.get("calendarDate") or d).isoformat()
             row["rest_hr"] = stats.get("restingHeartRate")
             row["body_battery"] = stats.get("bodyBatteryMostRecentValue")
             row["stress"] = stats.get("averageStressLevel")
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            outcomes["stats"] = False
+            note_error(exc)
             log.debug("stats fetch failed", exc_info=True)
         try:
             tr = c.get_training_readiness(d) or []
             if tr:
                 row["training_readiness"] = tr[0].get("score")
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            outcomes["provider_readiness"] = False
+            note_error(exc)
             log.debug("readiness fetch failed", exc_info=True)
         return row
 
@@ -487,6 +513,7 @@ def normalize_activity(a: dict) -> dict:
         "external_id": f"garmin:{a.get('activityId')}",
         "date": start[:10],
         "start_time": start,
+        "start_time_utc": a.get("startTimeGMT"),
         "name": a.get("activityName"),
         "sport": sport,
         "distance_m": a.get("distance") or 0,

@@ -148,11 +148,21 @@ def analyze(laps: list[dict], planned: dict | None, lthr: int | None = None) -> 
     return out
 
 
+def session_order(row: dict) -> tuple:
+    return row["date"], row.get("start") or "", row.get("id") or 0
+
+
 def pace_insight(sessions: list[dict], today: dt.date, last_change: str | None, goal_race: str | None,
                  vdot: float) -> dict | None:
-    """sessions: [{date, verdict}] of analysed quality sessions. Returns a proposed change or None."""
-    recent = sorted((x for x in sessions if x.get("verdict") in ("too_easy", "too_hard", "on_target")
-                     and (today - dt.date.fromisoformat(x["date"])).days <= 21), key=lambda x: x["date"])[-3:]
+    """Evaluate the latest three distinct, eligible quality sessions."""
+    ordered = sorted(sessions, key=session_order)
+    eligible = {}
+    for index, row in enumerate(ordered):
+        if (row.get("verdict") in ("too_easy", "too_hard", "on_target")
+                and 0 <= (today - dt.date.fromisoformat(row["date"])).days <= 21
+                and (not last_change or row["date"] > last_change or row.get("after_boundary"))):
+            eligible[row.get("id", f"legacy:{index}")] = row
+    recent = list(eligible.values())[-3:]
     if len(recent) < 2:
         return None
     if last_change and (today - dt.date.fromisoformat(last_change)).days < 7:
@@ -162,7 +172,9 @@ def pace_insight(sessions: list[dict], today: dt.date, last_change: str | None, 
     easy = sum(1 for x in recent if x["verdict"] == "too_easy")
     hard = sum(1 for x in recent if x["verdict"] == "too_hard")
     if easy >= 2 and hard == 0:
-        return {"from": vdot, "to": round(vdot + 0.5, 1), "reason": _("training.analysis.lastQualitySessionsWere", n=easy, total=len(recent))}
-    if hard >= 2:
-        return {"from": vdot, "to": round(vdot - 0.5, 1), "reason": _("training.analysis.lastQualitySessionsWereHarder", n=hard, total=len(recent))}
-    return None
+        direction, reason = 1, _("training.analysis.lastQualitySessionsWere", n=easy, total=len(recent))
+    elif hard >= 2:
+        direction, reason = -1, _("training.analysis.lastQualitySessionsWereHarder", n=hard, total=len(recent))
+    else:
+        return None
+    return {"from": vdot, "to": round(vdot + direction * 0.5, 1), "reason": reason, "evidence": recent}

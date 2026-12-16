@@ -10,7 +10,6 @@ The same tools and evidence-based rules as the in-app coach; the client's model 
 from __future__ import annotations
 
 import asyncio
-import datetime as dt
 import json
 import os
 
@@ -30,7 +29,8 @@ from .tenancy import as_user
 def _instructions(language: str | None = None) -> str:
     if language is None:
         language = i18n.language_name()
-    base = coach.SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language)
+    # MCP instructions can outlive midnight and may be served to multiple athletes.
+    base = coach.SYSTEM.format(today="use get_readiness → readiness.as_of in the athlete's timezone", language=language)
     return f"{base}\n\nRead get_athlete_profile first for unit labels and the current contract revision before measurement writes.\n{coach.UNIT_INSTRUCTIONS}"
 
 

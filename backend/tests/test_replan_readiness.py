@@ -58,6 +58,28 @@ def test_slot_for_missed_key_session():
     assert p["easy_days"] == 6 and p["notes"]
 
 
+def test_illness_only_checkin_and_stale_sleep():
+    result = load.readiness([{"date": day(-4), "sleep_score": 20}, {"date": day(0), "sick": True}], TODAY)
+    assert result.status == "red" and result.score is None
+    assert result.confidence == "limited"
+    assert all(component["key"] != "sleep" for component in result.components)
+
+
+def test_readiness_confidence_is_independent_of_score_and_requires_current_evidence():
+    baseline = [{"date": day(-i), "rest_hr": 50} for i in range(1, 15)]
+    limited = load.readiness([{"date": day(-1), "sleep_score": 75}], TODAY)
+    moderate = load.readiness([{"date": day(-1), "sleep_score": 75, "sleep_hours": 8},
+                               {"date": day(0), "feel": 3, "legs": 5}], TODAY)
+    high = load.readiness(baseline + [{"date": day(0), "sleep_score": 72, "rest_hr": 50}], TODAY,
+                          {"tsb": 0, "acwr": 1, "date": day(0)})
+    assert (limited.confidence, moderate.confidence, high.confidence) == ("limited", "moderate", "high")
+    assert limited.score == high.score == 75
+    assert load.readiness([{"date": day(-1), "feel": 5}, {"date": day(1), "sleep_score": 90}], TODAY).score is None
+    assert load.readiness([], TODAY, {"tsb": 0}).score is None
+    assert not S._auto_readiness_supported({"status": "red", "confidence": "moderate", "as_of": day(0), "illness": False},
+                                           {"type": "threshold"}, {"type": "easy"}, day(0))
+
+
 def test_replan_apply_and_break(monkeypatch):
     monkeypatch.setattr(S, "push_to_garmin", lambda s, ids: [{"id": i, "ok": True} for i in ids])
     uid = new_user("replan")

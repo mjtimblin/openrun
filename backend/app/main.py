@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -570,6 +570,7 @@ def network_info(request: Request):
 
 class SettingsIn(BaseModel):
     unit_system: Literal["metric", "imperial"] = "metric"
+    timezone: str | None = None
     auto_sync: bool | None = None
     sync_time: str | None = None
     auto_adapt: bool | None = None
@@ -591,9 +592,28 @@ def settings_get(s: Session = DB):
     return S.get_settings(s)
 
 
+@app.get("/api/training-day")
+def training_day(s: Session = DB):
+    timezone = S.get_settings(s)["timezone"]
+    today = S.clock.local_date(timezone)
+    attempts = [row["last_attempt"] for row in S.meta_get(s, "sync_coverage").values() if row.get("last_attempt")]
+    runs = S.meta_get(s, "daily_log").get("items", [])
+    if runs:
+        attempts.append(runs[-1]["at"])
+    return {"date": today.isoformat(), "next_day_at": S.clock.day_bounds(today, timezone)[1].isoformat(),
+            "updated_at": max(attempts, default=None)}
+
+
 @app.put("/api/settings")
 def settings_put(body: SettingsIn, s: Session = DB):
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
     d = body.model_dump(exclude_unset=True)
+    if d.get("timezone") is not None:
+        try:
+            ZoneInfo(d["timezone"])
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise HTTPException(400, _("api.invalidTrainingTimezone")) from exc
     if "sync_time" in d and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", d["sync_time"] or ""):
         raise HTTPException(400, _("api.invalidTimeHhMm"))
     if "run_hour" in d and not 0 <= (d["run_hour"] or 0) <= 23:
@@ -746,14 +766,24 @@ def pace_insights_get(s: Session = DB):
 
 
 @app.post("/api/pace-insights/apply")
-def pace_insights_apply(s: Session = DB):
-    return S.pace_insights(s, apply=True)
+def pace_insights_apply(token: str = Body(embed=True), s: Session = DB):
+    return S.pace_insights(s, apply=True, proposal=token)
+
+
+@app.get("/api/pace-insights/{revision}/undo")
+def pace_insights_undo_preview(revision: int, s: Session = DB):
+    return S.undo_pace_change(s, revision, preview=True)
+
+
+@app.post("/api/pace-insights/{revision}/undo")
+def pace_insights_undo(revision: int, s: Session = DB):
+    return S.undo_pace_change(s, revision)
 
 
 @app.get("/api/weather")
 def weather(date: str | None = None, s: Session = DB):
     try:
-        return S.weather_for(s, date or dt.date.today().isoformat()) or {"available": False}
+        return S.weather_for(s, date or S.training_today(s).isoformat()) or {"available": False}
     except Exception as e:  # noqa: BLE001
         return {"available": False, "error": str(e)}
 
@@ -1062,26 +1092,39 @@ def garmin_status(s: Session = DB):
     return {**garmin.status(), "last_sync": S.meta_get(s, "garmin_metrics").get("synced_at")}
 
 
+@app.get("/api/garmin/coverage")
+def garmin_coverage(s: Session = DB):
+    return S.sync_status(s)
+
+
 @app.post("/api/garmin/login")
-def garmin_login(body: GarminLogin):
+def garmin_login(body: GarminLogin, s: Session = DB):
     try:
-        return garmin.login(body.email, body.password)
+        result = garmin.login(body.email, body.password)
+        if result.get("connected"):
+            S.meta_set(s, "garmin_connection", {"configured": True})
+        return result
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, auth_error_message(e)) from e
 
 
 @app.post("/api/garmin/mfa")
-def garmin_mfa(body: MfaIn):
+def garmin_mfa(body: MfaIn, s: Session = DB):
     try:
-        return garmin.submit_mfa(body.code)
+        result = garmin.submit_mfa(body.code)
+        if result.get("connected"):
+            S.meta_set(s, "garmin_connection", {"configured": True})
+        return result
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, auth_error_message(e)) from e
 
 
 @app.post("/api/garmin/logout")
-def garmin_logout():
+def garmin_logout(s: Session = DB):
     try:
         garmin.logout()
+        S.meta_set(s, "garmin_connection", {"configured": False})
+        S.meta_set(s, "sync_coverage", {})
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, auth_error_message(e)) from e
     return {"ok": True}
@@ -1090,7 +1133,10 @@ def garmin_logout():
 @app.post("/api/garmin/sync")
 def garmin_sync(days: int = 14, full: bool = False, s: Session = DB):
     try:
-        return S.sync_garmin(s, days, full)
+        result = S.sync_garmin(s, days, full)
+        S.resume_training_decisions(s, {"activities", "laps", "hrv", "sleep", "stats"})
+        S.retry_watch_deliveries(s, manual=True)
+        return result
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, _("api.syncFailed", e=e)) from e
 
@@ -1128,7 +1174,7 @@ def hrv_reading(body: HrvReading, s: Session = DB):
     value = load.rmssd(body.rr_ms)
     if value is None:
         raise HTTPException(400, _("api.readingTooShortNoisy"))
-    row: dict[str, Any] = {"date": body.date or dt.date.today().isoformat(), "source": "ble", "hrv_rmssd": round(value, 1)}
+    row: dict[str, Any] = {"date": body.date or S.training_today(s).isoformat(), "source": "ble", "hrv_rmssd": round(value, 1)}
     if body.avg_hr:
         row["rest_hr"] = round(body.avg_hr)
     S.upsert_wellness(s, row)

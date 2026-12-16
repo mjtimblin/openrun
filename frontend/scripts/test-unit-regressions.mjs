@@ -72,9 +72,12 @@ test('HRV readings translate the whole result and format its numbers for the sel
 
 function appHarness(api) {
   const states = [], effects = []
+  const TrainingDay = React.createContext(null)
+  const TrainingDataVersion = React.createContext('')
+  const documentListeners = new Map()
   let index = 0
   const context = vm.createContext({
-    React, Fragment: React.Fragment, exports: {}, api, queueMicrotask, ...units, t,
+    React, Fragment: React.Fragment, TrainingDay, TrainingDataVersion, exports: {}, api, queueMicrotask, ...units, t,
     useState(initial) {
       const slot = index++
       if (!(slot in states)) states[slot] = typeof initial === 'function' ? initial() : initial
@@ -85,9 +88,10 @@ function appHarness(api) {
     tabSlug: (tab) => tab, tabHash: (tab) => `#${tab}`, localizeHash() {},
     getLang: () => 'en', setLang() {}, TABS: [], TITLES: {}, REPO_URL: '',
     window: { addEventListener() {}, removeEventListener() {}, setInterval() {}, clearInterval() {}, location: { hash: '' } },
-    document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
+    document: { addEventListener: (name, fn) => documentListeners.set(name, fn),
+      removeEventListener: (name) => documentListeners.delete(name), visibilityState: 'visible' },
     Banner: ({ children }) => React.createElement('div', null, children), Icon: noop, SyncChip: noop,
-    Onboarding: noop, TodayPage: noop, PlanPage: noop, ActivitiesPage: noop, RacesPage: noop,
+    Onboarding: noop, TodayPage: noop, PlanPage: () => React.useContext(TrainingDay), ActivitiesPage: noop, RacesPage: noop,
     ProgressPage: noop, CoachPage: noop, SettingsPage: noop, Tour: noop, AuthScreen: noop,
   })
   vm.runInContext(compile(declaration(ast('App.tsx'), 'App')), context)
@@ -105,6 +109,15 @@ function appHarness(api) {
     async mount() { render(); effects.splice(0).forEach((fn) => fn()); await setImmediate() },
     html: () => renderToStaticMarkup(render()),
     retry: () => visit(render(), 'button').props.onClick(),
+    async refreshOnVisibility() {
+      render(); effects.splice(0).forEach((fn) => fn())
+      documentListeners.get('visibilitychange')()
+      await setImmediate()
+    },
+    trainingPage() {
+      const tree = render()
+      return { key: visit(tree, React.Fragment).key, version: visit(tree, TrainingDataVersion.Provider).props.value }
+    },
   }
 }
 
@@ -117,6 +130,7 @@ test('auth failure stays visible and Retry reloads account preferences before sh
         return { authed: true, user: { id: 2, lang: 'en' } }
       }
       if (url === '/api/settings') return { unit_system: 'imperial' }
+      if (url === '/api/training-day') return { date: '2026-10-31', next_day_at: '2026-11-01T04:00:00+00:00' }
       return null
     },
     async put() {},
@@ -134,7 +148,27 @@ test('auth failure stays visible and Retry reloads account preferences before sh
   await setImmediate()
   assert.equal(units.unitSystem(), 'imperial')
   assert.match(app.html(), /class="shell"/)
+  assert.match(app.html(), /2026-10-31/)
   assert.doesNotMatch(app.html(), /synthetic HTTP 502/)
+})
+
+test('a background sync refresh changes the data version without remounting the training page', async () => {
+  let updatedAt = '2026-10-31T10:00:00Z'
+  const api = {
+    async get(url) {
+      if (url === '/api/auth') return { authed: true, user: { id: 2, lang: 'en' } }
+      if (url === '/api/settings') return { unit_system: 'metric' }
+      if (url === '/api/training-day') return { date: '2026-10-31', updated_at: updatedAt }
+      return null
+    },
+  }
+  const app = appHarness(api)
+  await app.mount()
+  const before = app.trainingPage()
+  updatedAt = '2026-10-31T10:30:00Z'
+  await app.refreshOnVisibility()
+  assert.deepEqual(app.trainingPage(), { key: before.key, version: `2026-10-31:${updatedAt}` })
+  assert.notEqual(app.trainingPage().version, before.version)
 })
 
 function coachHarness(fetch) {
@@ -322,7 +356,7 @@ test('the race form converts manual entries and calendar presets without changin
   let slot = 0
   let submitted
   const context = vm.createContext({
-    React, ...units, t, prioHelp: () => ({}), iso: () => '',
+    React, ...units, t, prioHelp: () => ({}), useTrainingDay: () => '2027-01-01',
     Sheet: noop, Segmented: noop, DateBox: noop, Icon: noop,
     useState(initial) {
       const index = slot++

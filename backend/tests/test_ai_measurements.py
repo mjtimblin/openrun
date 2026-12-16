@@ -40,8 +40,8 @@ def test_all_tools_with_training_data(database, monkeypatch, units, language):
     tomorrow = (today + dt.timedelta(days=1)).isoformat()
     yesterday = (today - dt.timedelta(days=1)).isoformat()
     token = i18n.set_request_lang(language)
-    monkeypatch.setattr(S, "race_weather", lambda *_: {"temp": 20, "dew": 10, "wind_kmh": 16.09344,
-                                                      "rain_pct": 0, "hadley_f": 123, "slowdown_pct": 0})
+    monkeypatch.setattr(S, "race_weather", lambda *_, **__: {"temp": 20, "dew": 10, "wind_kmh": 16.09344,
+                                                            "rain_pct": 0, "hadley_f": 123, "slowdown_pct": 0})
     monkeypatch.setattr(orycron, "_get", lambda _: "<p>Recorrido:</p><p>Media maratón; 9,123456 km</p>")
     monkeypatch.setattr(S.garmin, "workout_account_id", lambda: "fixture")
     monkeypatch.setattr(S.garmin, "upload_workout", lambda row: "123")
@@ -80,7 +80,10 @@ def test_all_tools_with_training_data(database, monkeypatch, units, language):
             assert activity["name"] == "Activity"
             assert activity["pace"] == ("8:03/mi" if context.imperial else "5:00/km")
             assert tool("get_activity", activity_id=activity["id"])["analysis"]
-            assert tool("get_readiness")["last_14_days"] and tool("get_training_load")["series"]
+            readiness = tool("get_readiness")
+            assert readiness["last_14_days"] and tool("get_training_load")["series"]
+            assert readiness["readiness"]["as_of"] == S.training_today(s).isoformat()
+            assert readiness["decision"]["status"] == S.readiness_view(s)["decision"]["status"]
             assert tool("calculate_vdot", event="half", time="1:42:00", save=True, **revision)["predictions"]["half"]
             assert tool("get_personal_records")["records"]["all"]
             assert tool("get_race_predictions")["consensus"]

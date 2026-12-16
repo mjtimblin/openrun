@@ -63,6 +63,10 @@ class Readiness:
     swc_high: float | None = None
     score: int | None = None
     components: list[dict] | None = None
+    confidence: str = "limited"
+    as_of: str | None = None
+    missing_inputs: list[str] | None = None
+    illness: bool = False
 
     def to_dict(self) -> dict:
         return self.__dict__
@@ -85,11 +89,12 @@ def readiness(wellness: list[dict], today: dt.date | None = None, load_today: di
     """wellness rows: {date, hrv_rmssd, rest_hr, sleep_score, sleep_hours, hrv_status, feel, legs};
     load_today: {tsb, acwr} of today (optional)."""
     today = today or dt.date.today()
-    rows = sorted((w for w in wellness if w.get("date")), key=lambda w: w["date"])
+    d0 = today.isoformat()
+    rows = sorted((w for w in wellness if w.get("date") and w["date"] <= d0), key=lambda w: w["date"])
     hrv = [(w["date"], math.log(w["hrv_rmssd"])) for w in rows if w.get("hrv_rmssd")]
     reasons: list[str] = []
     status = "unknown"
-    out = Readiness(status, reasons)
+    out = Readiness(status, reasons, as_of=d0)
     cutoff60 = (today - dt.timedelta(days=60)).isoformat()
     cutoff7 = (today - dt.timedelta(days=7)).isoformat()
     base = [v for d, v in hrv if d >= cutoff60]
@@ -100,13 +105,13 @@ def readiness(wellness: list[dict], today: dt.date | None = None, load_today: di
         lo, hi = mu - 0.5 * sd, mu + 0.5 * sd
         out.hrv_7d, out.hrv_baseline = round(math.exp(r7), 1), round(math.exp(mu), 1)
         out.swc_low, out.swc_high = round(math.exp(lo), 1), round(math.exp(hi), 1)
-        if r7 < lo:
+        if r7 < lo and hrv[-1][0] == d0:
             status = "amber"
             reasons.append(_("training.load.sevenDayHrvAverage"))
             if recent[-1] < mu - 1.0 * sd:
                 status = "red"
                 reasons.append(_("training.load.todaySHrvVery"))
-        else:
+        elif hrv[-1][0] == d0:
             status = "green"
             reasons.append(_("training.load.hrvWithinAboveNormal"))
     else:
@@ -114,11 +119,11 @@ def readiness(wellness: list[dict], today: dt.date | None = None, load_today: di
 
     rhr = [(w["date"], w["rest_hr"]) for w in rows if w.get("rest_hr")]
     base_rhr = [v for d, v in rhr if d >= cutoff60]
-    if len(base_rhr) >= 14 and rhr[-1][0] >= cutoff7:
+    if len(base_rhr) >= 14 and rhr[-1][0] == d0:
         if rhr[-1][1] >= statistics.mean(base_rhr) + 5:
             reasons.append(_("training.load.restingHrFiveBpm"))
             status = "amber" if status in ("green", "unknown") else status
-    sleep = [w for w in rows if w.get("sleep_score") and w["date"] >= cutoff7]
+    sleep = [w for w in rows if w.get("sleep_score") is not None and w["date"] == d0]
     if sleep and sleep[-1]["sleep_score"] < 50:
         reasons.append(_("training.load.poorSleepLastNight"))
         status = "amber" if status in ("green", "unknown") else status
@@ -133,44 +138,66 @@ def _score(out: Readiness, rows: list[dict], today: dt.date, load_today: dict | 
     comps: list[dict] = []
     d0, d1 = today.isoformat(), (today - dt.timedelta(days=1)).isoformat()
     fresh = [w for w in rows if w["date"] in (d0, d1)]
-    last = lambda k: next((w[k] for w in reversed(fresh) if w.get(k) is not None), None)  # noqa: E731
+    def observation(*keys):
+        return next(((w, k) for w in reversed(fresh) for k in keys if w.get(k) is not None), ({}, keys[0]))
 
-    if len(base) >= 14 and recent:
+    def add(key, label, score, value, row, field, baseline=None):
+        comps.append({"key": key, "label": label, "score": score, "value": value,
+                      "date": row.get("date"), "source": row.get(f"{field}_source"), "baseline_days": baseline})
+
+    row, field = observation("hrv_rmssd")
+    if len(base) >= 14 and recent and row.get(field):
         mu, sd = statistics.mean(base), max(statistics.pstdev(base), 0.03)
         z = 0.5 * (statistics.mean(recent) - mu) / sd + 0.5 * (recent[-1] - mu) / sd
         where = _("training.load.belowNormal") if z < -0.5 else _("training.load.aboveNormal") if z > 0.5 else _("training.load.normal")
-        comps.append({"key": "hrv", "label": "HRV", "score": _clip(70 + 20 * z), "value": f"{math.exp(recent[-1]):.0f} ms · {where}"})
-    elif last("hrv_status") in GARMIN_HRV:
-        comps.append({"key": "hrv", "label": "HRV", "score": GARMIN_HRV[last("hrv_status")], "value": str(last("hrv_status")).lower()})
-    if last("sleep_score") is not None:
-        comps.append({"key": "sleep", "label": _("training.load.sleep"), "score": _clip(last("sleep_score")), "value": f"{last('sleep_score'):.0f}/100"})
-    elif last("sleep_hours"):
-        h = last("sleep_hours")
-        comps.append({"key": "sleep", "label": _("training.load.sleep"), "score": _clip(25 * (h - 4)), "value": f"{h:.1f} h"})
+        add("hrv", "HRV", _clip(70 + 20 * z), f"{math.exp(recent[-1]):.0f} ms · {where}", row, field, len(base))
+    else:
+        row, field = observation("hrv_status")
+        if row.get(field) in GARMIN_HRV:
+            add("hrv", "HRV", GARMIN_HRV[row[field]], str(row[field]).lower(), row, field, len(base))
+    row, field = observation("sleep_score", "sleep_hours")
+    if field == "sleep_score" and row.get(field) is not None:
+        add("sleep", _("training.load.sleep"), _clip(row[field]), f"{row[field]:.0f}/100", row, field)
+    elif row.get(field):
+        add("sleep", _("training.load.sleep"), _clip(25 * (row[field] - 4)), f"{row[field]:.1f} h", row, field)
     rhr_base = [w["rest_hr"] for w in rows if w.get("rest_hr") and w["date"] >= (today - dt.timedelta(days=60)).isoformat()]
-    if last("rest_hr") and len(rhr_base) >= 7:
-        delta = last("rest_hr") - statistics.mean(rhr_base)
-        comps.append({"key": "rhr", "label": _("training.load.restingHr"), "score": _clip(75 - 8 * delta), "value": f"{last('rest_hr'):.0f} " + _("training.load.bpm") + (" · " + _("training.load.aboveUsual", n=round(delta)) if round(delta) > 0
-                                                                     else " · " + _("training.load.belowUsual", n=-round(delta)) if round(delta) < 0 else " · " + _("training.load.normal"))})
-    if load_today and load_today.get("tsb") is not None:
+    row, field = observation("rest_hr")
+    if row.get(field) and len(rhr_base) >= 7:
+        delta = row[field] - statistics.mean(rhr_base)
+        where = (_("training.load.aboveUsual", n=round(delta)) if round(delta) > 0
+                 else _("training.load.belowUsual", n=-round(delta)) if round(delta) < 0 else _("training.load.normal"))
+        add("rhr", _("training.load.restingHr"), _clip(75 - 8 * delta),
+            f"{row[field]:.0f} { _('training.load.bpm')} · {where}", row, field, len(rhr_base))
+    if load_today and load_today.get("tsb") is not None and load_today.get("date", d0) == d0:
         tsb, acwr = load_today["tsb"], load_today.get("acwr")
         sc = 80 if tsb >= -5 else 75 + 2 * (tsb + 5)
         if acwr and acwr > 1.5:
             sc -= 15
         # plain words instead of TSB/ACWR: how hard the last days were compared with what you're used to
         word = (_("training.load.risingFast") if acwr and acwr > 1.5 else _("training.load.fresh") if tsb >= -5 else _("training.load.normal") if tsb >= -20 else _("training.load.heavy"))
-        comps.append({"key": "load", "label": _("training.load.recentTraining"), "score": _clip(sc), "value": word})
-    feel = [w for w in rows if w["date"] == d0 and (w.get("feel") or w.get("legs"))]
+        add("load", _("training.load.recentTraining"), _clip(sc), word, {"date": d0, "load_source": "activities"}, "load")
+    feel = [w for w in rows if w["date"] == d0 and (w.get("feel") or w.get("legs") or w.get("sick"))]
     if feel:
         f = feel[-1]
         scale = {1: 15, 2: 35, 3: 60, 4: 80, 5: 95}
         vals = [scale[int(f[k])] for k in ("feel", "legs") if f.get(k) and int(f[k]) in scale]
         if vals:
-            comps.append({"key": "feel", "label": _("training.load.feel"), "score": _clip(sum(vals) / len(vals)), "value": _("training.load.todaySCheck")})
+            add("feel", _("training.load.feel"), _clip(sum(vals) / len(vals)), _("training.load.todaySCheck"), f, "feel")
         if f.get("sick"):
             out.reasons.append(_("training.load.markedReIllRest"))
             out.status = "red"
+            out.illness = True
     out.components = comps
+    present = {c["key"] for c in comps}
+    out.missing_inputs = [key for key in WEIGHTS if key not in present and not (key == "feel" and out.illness)]
+    physiological = [c for c in comps if c["key"] in ("hrv", "sleep", "rhr")]
+    current = [c for c in physiological if c["date"] == d0 and
+               (c["key"] == "sleep" or (c["baseline_days"] or 0) >= 14)]
+    signals = physiological + [c for c in comps if c["key"] == "feel"]
+    if len(current) >= 2 and "load" in present:
+        out.confidence = "high"
+    elif len(signals) >= 2 and any(c["date"] == d0 for c in signals):
+        out.confidence = "moderate"
     if not comps or (len(comps) == 1 and comps[0]["key"] == "load"):
         return
     wsum = sum(WEIGHTS[c["key"]] for c in comps)
@@ -196,12 +223,13 @@ def estimate_vdot_from_run(distance_m: float, duration_s: float, avg_hr: float, 
     return (vo2 - 3.5) / hrr + 3.5
 
 
-def estimate_vdot(activities: list[dict], rest_hr: float, max_hr: float, days: int = 42) -> dict | None:
+def estimate_vdot(activities: list[dict], rest_hr: float, max_hr: float, days: int = 42, *, today: dt.date | None = None) -> dict | None:
     """Median VDOT estimate over recent qualifying runs (robust to outliers)."""
-    cutoff = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+    end = today or dt.date.today()
+    cutoff = (end - dt.timedelta(days=days)).isoformat()
     vals = []
     for a in activities:
-        if a.get("date", "") < cutoff or a.get("sport") != "running":
+        if not cutoff <= a.get("date", "") <= end.isoformat() or a.get("sport") != "running":
             continue
         v = estimate_vdot_from_run(a.get("distance_m"), a.get("duration_s"), a.get("avg_hr"), rest_hr, max_hr)
         if v and 20 < v < 85:

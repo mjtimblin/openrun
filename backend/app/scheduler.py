@@ -9,7 +9,7 @@ import threading
 
 from sqlmodel import Session, select
 
-from . import demo
+from . import clock, demo
 from . import services as S
 from .db import User, engine
 from .i18n import N_, _, route
@@ -20,13 +20,15 @@ log = logging.getLogger("openrun.scheduler")
 _lock = threading.Lock()
 PER_TICK = 2  # routines/syncs per minute: spreads Garmin calls when many users share one time
 STATE: dict = {"running": False, "last_tick": None, "last_backup": None, "backup_error": None}
+_last_served: int | None = None
 
 
 def due(settings: dict, last_date: str | None, now: dt.datetime) -> bool:
     if not settings.get("auto_sync"):
         return False
     hh, mm = (int(x) for x in str(settings.get("sync_time", "06:30")).split(":"))
-    return last_date != now.date().isoformat() and (now.hour, now.minute) >= (hh, mm)
+    local = clock.local_time(settings.get("timezone"), now) if now.tzinfo else now
+    return last_date != local.date().isoformat() and (local.hour, local.minute) >= (hh, mm)
 
 
 def user_ids() -> list[int]:
@@ -36,12 +38,16 @@ def user_ids() -> list[int]:
 
 def tick() -> dict | None:
     """Run the daily routine for every user that is due; returns {user_id: log} (None if busy)."""
+    global _last_served
     if not _lock.acquire(blocking=False):
         return None
     out: dict = {}
     try:
-        for uid in user_ids():
-            if len(out) >= PER_TICK or G.cooling_down():
+        ids = user_ids()
+        if _last_served is not None:
+            ids = [uid for uid in ids if uid > _last_served] + [uid for uid in ids if uid <= _last_served]
+        for uid in ids:
+            if len(out) >= PER_TICK:
                 break  # the rest are still due: next tick
             if demo.is_demo(uid):  # no routine: its data is rebuilt each day instead
                 try:
@@ -52,12 +58,19 @@ def tick() -> dict | None:
                 continue
             try:
                 with as_user(uid), Session(engine) as s:
-                    if due(S.get_settings(s), S.meta_get(s, "daily_log").get("last_date"), dt.datetime.now()):
+                    settings, now = S.get_settings(s), clock.now()
+                    if due(settings, S.meta_get(s, "daily_log").get("last_date"), now) and not S.routine_completed(
+                        S.meta_get(s, "routine_days"), settings, now,
+                    ):
                         log.info("running daily routine for user %s", uid)
                         out[uid] = S.daily_routine(s)
+                    elif S.retry_training_sync(s):
+                        out[uid] = {"retry": True}
+                    if uid in out:
+                        _last_served = uid
             except Exception:  # noqa: BLE001 - one user's failure must not stop the others
                 log.exception("daily routine failed for user %s", uid)
-        if out or _backup_due():
+        if _backup_due():
             try:
                 res = S.backup_db() or {}
                 STATE.update(last_backup=dt.datetime.now().isoformat(timespec="seconds"), backup_error=None,
@@ -108,19 +121,20 @@ def intraday(_ran: dict) -> None:
     """Every ~2 h between 9:00 and 22:00: pick up new runs, analyse and notify them."""
     import time
 
-    now = dt.datetime.now()
-    if not 9 <= now.hour < 22:
-        return
+    now = clock.now()
     done = 0
     for uid in user_ids():
         if done >= PER_TICK or G.cooling_down():
             return
         if time.time() - _last_intraday.get(uid, 0) < INTRADAY_EVERY_S or demo.is_demo(uid):
             continue
-        _last_intraday[uid] = time.time()
         try:
             with as_user(uid), Session(engine) as s:
-                if S.get_settings(s).get("auto_sync") and S.intraday_sync(s).get("skipped") != "garmin":
+                settings = S.get_settings(s)
+                if not settings.get("auto_sync") or not 9 <= clock.local_time(settings.get("timezone"), now).hour < 22:
+                    continue
+                _last_intraday[uid] = time.time()
+                if S.intraday_sync(s).get("skipped") != "garmin":
                     done += 1
         except Exception as e:  # noqa: BLE001
             G.note_error(e)

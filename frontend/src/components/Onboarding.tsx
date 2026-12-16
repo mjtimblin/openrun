@@ -6,6 +6,7 @@ import { GarminCard, HistoryImportCard } from '../pages/SettingsPage'
 import { Banner, Icon } from '../ui'
 import { t } from '../i18n'
 import { tabHash } from '../routes'
+import { browserTimezone, trainingTimezoneChanged } from '../trainingDay'
 
 // First run for a new user: about you → where your runs come from → goal and plan → done.
 export type OnbState = { done: boolean; needed: boolean; activities: number; garmin: boolean; profile: boolean; weekly_km: number | null; longest_km: number | null; vdot: number | null }
@@ -17,6 +18,7 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
   const [savedWeight, setSavedWeight] = useState<number | null>(null)
   const [weightEdited, setWeightEdited] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [timezone, setTimezone] = useState(browserTimezone)
   const set = (k: string, v: string) => setA((p) => ({ ...p, [k]: v }))
   const num = (v: string) => (v.trim() === '' ? null : +v)
   useEffect(() => {  // coming back to this step: show what was saved
@@ -24,6 +26,7 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
       ...p, sex: String(x.sex ?? p.sex),
       ...Object.fromEntries((['age', 'weight_kg', 'max_hr', 'rest_hr'] as const).filter((k) => x[k] != null).map((k) => [k, String(k === 'weight_kg' ? +weightValue(+x[k]!).toFixed(2) : x[k])])),
     })) }).catch(() => {})
+    api.get<{ timezone: string | null }>('/api/settings').then((st) => { if (st.timezone) setTimezone(st.timezone) }).catch(() => {})
   }, [])
   return (
     <form className="stack" onSubmit={async (e) => {
@@ -31,6 +34,8 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
       setErr(null)
       try {
         await api.put('/api/athlete', { name: a.name, sex: a.sex, age: num(a.age), weight_kg: weightEdited ? (num(a.weight_kg) == null ? null : weightKg(+a.weight_kg)) : savedWeight, max_hr: num(a.max_hr), rest_hr: num(a.rest_hr) })
+        await api.put('/api/settings', { timezone: timezone.trim() || null })
+        trainingTimezoneChanged()
         onNext()
       } catch (e) { setErr((e as Error).message) }
     }}>
@@ -42,6 +47,7 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
         <label className="field">{t('onboarding.weight', { unit: weightUnit() })}<input type="number" inputMode="decimal" min={weightValue(30)} max={weightValue(200)} step="any" value={a.weight_kg} onChange={(e) => { setWeightEdited(true); set('weight_kg', e.target.value) }} /></label>
         <label className="field">{t('onboarding.maxHrOptional')}<input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></label>
         <label className="field">{t('onboarding.restingHrOptional')}<input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></label>
+        <label className="field">{t('settings.trainingTimezone')}<input value={timezone} placeholder={t('settings.serverTimezone')} onChange={(e) => setTimezone(e.target.value)} /></label>
       </div>
       <div className="row"><button className="btn btn-primary">{t('onboarding.continue')}<Icon name="chevronRight" size={16} /></button>{err && <span className="err small">{err}</span>}</div>
     </form>
