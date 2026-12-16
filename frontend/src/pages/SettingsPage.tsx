@@ -1,7 +1,7 @@
 import { unitSystem, fmtPace, paceUnit } from '../units'
 import { type UnitSystem } from '../units'
 import { useEffect, useRef, useState } from 'react'
-import { api, fmtDate, useApi, type GStatus } from '../api'
+import { api, fmtDate, fmtHour, fmtTimeOfDay, useApi, type GStatus } from '../api'
 import { browserTimezone, trainingTimezoneChanged, useTrainingDay } from '../trainingDay'
 import type { Me } from '../App'
 import { DONATE_URL, REPO_URL } from '../project'
@@ -647,7 +647,7 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
   const last = log.data?.items?.[log.data.items.length - 1]
   return (
     <div className="card">
-      <ConnHead icon="zap" title={t('settings.dailyAutomation')} status={st.auto_sync ? t('settings.daily', { time: st.sync_time }) : t('settings.off')} tone={st.auto_sync ? 'good' : 'warn'} />
+      <ConnHead icon="zap" title={t('settings.dailyAutomation')} status={st.auto_sync ? t('settings.daily', { time: fmtTimeOfDay(st.sync_time) }) : t('settings.off')} tone={st.auto_sync ? 'good' : 'warn'} />
       <p className="small text-2" style={{ marginTop: 10 }}>{selfHost
         ? t('settings.everyMorningSyncGarmin')
         : t('settings.everyMorningServerSyncs')}</p>
@@ -664,7 +664,7 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
         </form>
         <label className="field" style={{ width: 140 }}>{t('settings.routineTime')}<input type="time" value={st.sync_time} onChange={(e) => e.target.value && save({ sync_time: e.target.value })} /></label>
         <label className="field" style={{ width: 160 }}>{t('settings.usuallyTrain')}
-          <select value={st.run_hour} onChange={(e) => save({ run_hour: +e.target.value })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h}:00</option>)}</select>
+          <select value={st.run_hour} onChange={(e) => save({ run_hour: +e.target.value })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{fmtHour(h)}</option>)}</select>
         </label>
       </div>
       <Toggle label={t('common.sendWatch')} help={t('settings.keepsNextSevenDays')} checked={st.auto_push} onChange={(v) => save({ auto_push: v })} />
@@ -800,7 +800,7 @@ function NotificationsCard() {
               }}>{t('settings.sendTest')}</button>}
             </div>
           )}
-      <Toggle label={t('settings.workoutDay')} help={t('settings.morningAfterRoutine', { time: st.sync_time })} checked={st.notify_morning} onChange={(v) => save({ notify_morning: v })} />
+      <Toggle label={t('settings.workoutDay')} help={t('settings.morningAfterRoutine', { time: fmtTimeOfDay(st.sync_time) })} checked={st.notify_morning} onChange={(v) => save({ notify_morning: v })} />
       <Toggle label={t('settings.analysisEachRun')} help={t('settings.whenNewRunSyncs')} checked={st.notify_analysis} onChange={(v) => save({ notify_analysis: v })} />
       <Toggle label={t('settings.weeklySummary')} help={t('settings.mondaysHowWeekWent')} checked={st.notify_weekly} onChange={(v) => save({ notify_weekly: v })} />
       {msg && <Banner tone={msg.tone}>{msg.text}</Banner>}

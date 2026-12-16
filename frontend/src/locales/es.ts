@@ -912,7 +912,7 @@ export const es = {
   'today.completed': "Completado",
   'today.createPlan': "Crear plan",
   'today.createPlanGoalAsk': "Crea un plan basado en tu objetivo o pídeselo al coach.",
-  'today.dewPointH': "{temp} · rocío {dew} a las {hour}h",
+  'today.dewPointH': "{temp} · rocío {dew} a las {hour}",
   'today.dropping': "↓ bajando",
   'today.extremeHeatRunFirst': "Calor extremo: hazla a primera hora, en cinta o cámbiala por un rodaje suave. Hidrátate antes y durante.",
   'today.fitnessBuiltOverLast': "Forma acumulada en las últimas 6 semanas (CTL)",

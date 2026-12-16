@@ -179,8 +179,37 @@ const TYPE_LEVEL: Record<string, number> = {
 export const workoutLevel = (w: Pick<Workout, 'type' | 'intensity' | 'sport'>) =>
   w.sport === 'strength' ? 0 : TYPE_LEVEL[w.type] ?? ({ low: 2, moderate: 4, high: 5, rest: 0 }[w.intensity] ?? 2)
 
-export const fmtDate = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
-  new Date(d + 'T12:00').toLocaleDateString(locale(), o)
+// Date-only values are local calendar days; instants (timestamps) keep their own timezone.
+const localDate = (d: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00` : d)
+export const fmtDate = (d: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) => {
+  const date = localDate(d)
+  return Number.isNaN(date.getTime()) ? d : date.toLocaleDateString(locale(), o)
+}
+export const fmtMonth = (m: string, o: Intl.DateTimeFormatOptions = { month: 'short', year: 'numeric' }) => {
+  const date = localDate(/^\d{4}-\d{2}$/.test(m) ? `${m}-01` : m)
+  return Number.isNaN(date.getTime()) ? m : date.toLocaleDateString(locale(), o)
+}
+/** Format a wall-clock HH:MM value without applying a timezone conversion. */
+export const fmtTimeOfDay = (value: string, o: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }) => {
+  const match = /^\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*(?:h)?\s*$/.exec(value)
+  if (!match || +match[1] > 23 || +match[2] > 59) return value
+  return new Date(2000, 0, 1, +match[1], +match[2]).toLocaleTimeString(locale(), o)
+}
+/** Format every clock time in free-form text, preserving labels and other text. */
+export const fmtTimeText = (value: string, o: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }) =>
+  value.replace(/\b(\d{1,2}):(\d{2})\b/g, (match, hour: string, minute: string) => (
+    +hour > 23 || +minute > 59 ? match : new Date(2000, 0, 1, +hour, +minute).toLocaleTimeString(locale(), o)
+  ))
+export const fmtHour = (hour: number) => fmtTimeOfDay(`${String(hour).padStart(2, '0')}:00`, { hour: 'numeric', minute: '2-digit' })
+const localizedDate = (year: number, month: number, day: number, withYear: boolean) => {
+  const date = new Date(year, month - 1, day, 12)
+  if (Number.isNaN(date.getTime()) || date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null
+  return date.toLocaleDateString(locale(), withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' })
+}
+/** Localize dates embedded in server-generated messages (ISO dates and legacy DD/MM dates). */
+export const localizeDates = (text: string) => text
+  .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (match, year: string, month: string, day: string) => localizedDate(+year, +month, +day, true) ?? match)
+  .replace(/\b(\d{2})\/(\d{2})\b/g, (match, day: string, month: string) => localizedDate(2000, +month, +day, false) ?? match)
 export { fmtDur } from './units'
 export const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000
 export const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)

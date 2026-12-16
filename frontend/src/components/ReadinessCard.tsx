@@ -1,6 +1,6 @@
 import { fmtDistance } from '../units'
 import { useState } from 'react'
-import { api, fmtDate, useApi, type Decision, type Readiness, type Workout } from '../api'
+import { api, fmtDate, localizeDates, useApi, type Decision, type Readiness, type Workout } from '../api'
 import { Banner, Icon, Markdown, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
@@ -124,7 +124,7 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
         </div>
       )}
       {!view.proposal && view.workout?.status === 'modified' && view.workout.note && (
-        <div style={{ marginTop: 10 }}><Banner tone="info">{t('navigation.today')}: “{view.workout.title}”. {view.workout.note}</Banner></div>
+        <div style={{ marginTop: 10 }}><Banner tone="info">{t('navigation.today')}: “{view.workout.title}”. {localizeDates(view.workout.note)}</Banner></div>
       )}
 
       {(!view.checkin || expanded) && <hr />}

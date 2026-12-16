@@ -1,6 +1,6 @@
 import { distanceUnit, distanceMeters, distanceValue, fmtDistance, fmtDistanceValue, type DistanceUnit } from '../units'
 import { useEffect, useState } from 'react'
-import { api, fmtDate, fmtKm, fmtTime, useApi, type Plan, type Race } from '../api'
+import { api, fmtDate, fmtKm, fmtTime, fmtTimeText, localizeDates, useApi, type Plan, type Race } from '../api'
 import { useTrainingDay } from '../trainingDay'
 import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import { PlanForm, planPrefs } from './PlanPage'
@@ -24,7 +24,7 @@ const goalFor = (m?: number | null) => (!m ? '10k' : m < 7500 ? '5k' : m < 15000
 function DateBox({ d }: { d: string }) {
   return (
     <div className="datebox" aria-hidden>
-      <b>{+d.slice(8)}</b>
+      <b>{fmtDate(d, { day: 'numeric' })}</b>
       <span>{fmtDate(d, { month: 'short' }).replace('.', '')}</span>
     </div>
   )
@@ -115,7 +115,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
             </div>
           )}
           {sel && !ev && <Skeleton h={18} w="60%" />}
-          {ev && <div className="small text-2" style={{ marginBottom: 12 }}>{[ev.location, ev.time, ev.route && `${t('common.course')}: ${ev.route}`, ev.price].filter(Boolean).join(' · ')}</div>}
+          {ev && <div className="small text-2" style={{ marginBottom: 12 }}>{[ev.location, ev.time && fmtTimeText(ev.time), ev.route && `${t('common.course')}: ${ev.route}`, ev.price].filter(Boolean).join(' · ')}</div>}
           <div className="form-grid">
             <label className="field">{t('common.name')}<input value={form.name} required onChange={(e) => set('name', e.target.value)} /></label>
             <label className="field">{t('races.date')}<input type="date" value={form.date} min={today} required onChange={(e) => set('date', e.target.value)} /></label>
@@ -170,7 +170,7 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
     setMsg(null)
     try {
       const x = await api.put<AddResult>(`/api/races/${r.id}`, body)
-      setMsg({ tone: 'ok', text: x.changes.length ? `${t('races.planAdjusted')}:\n${x.changes.join('\n')}` : t('common.saved') })
+      setMsg({ tone: 'ok', text: x.changes.length ? `${t('races.planAdjusted')}:\n${x.changes.map(localizeDates).join('\n')}` : t('common.saved') })
       onChange(x)
       if ('result_time' in body) setResult('')
     } catch (e) { setMsg({ tone: 'bad', text: (e as Error).message }) } finally { setBusy(false) }
@@ -208,7 +208,7 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
         </form>
       )}
       {r.url && <p className="small" style={{ marginTop: 12 }}><a href={r.url} target="_blank" rel="noreferrer">{t('races.infoRegistration')} <Icon name="external" size={13} /></a></p>}
-      {msg && <div style={{ marginTop: 12, whiteSpace: 'pre-wrap' }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
+      {msg && <div style={{ marginTop: 12, whiteSpace: 'pre-wrap' }}><Banner tone={msg.tone}>{localizeDates(msg.text)}</Banner></div>}
       <hr />
       {!confirm ? <button className="btn btn-danger" onClick={() => setConfirm(true)}><Icon name="trash" />{t('races.removeRace')}</button> : (
         <div className="row">
@@ -262,8 +262,8 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
       {last && (
         <Banner tone="ok">
           <strong>{last.name}</strong> {t('races.added')} ({last.priority}).
-          {last.changes.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{last.changes.map((c) => <li key={c}>{c}</li>)}</ul>}
-          {last.suggestion && <div style={{ marginTop: 6 }}>{last.suggestion}</div>}
+          {last.changes.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{last.changes.map((c) => <li key={c}>{localizeDates(c)}</li>)}</ul>}
+          {last.suggestion && <div style={{ marginTop: 6 }}>{localizeDates(last.suggestion)}</div>}
         </Banner>
       )}
       <div className={past.length > 0 ? 'pair-grid' : undefined}>

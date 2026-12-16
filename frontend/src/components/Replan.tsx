@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, fmtDate, type Decision } from '../api'
+import { api, fmtDate, localizeDates, type Decision } from '../api'
 import { Banner, Icon, Sheet } from '../ui'
 import { WorkoutMatch } from './ActivityMatch'
 import { t } from '../i18n'
@@ -56,7 +56,7 @@ export function ReplanCard({ data, onChanged, hasPlan = true }: { data: ReplanCh
     setBusy(true)
     try {
       const r = await api.post<ReplanCheck & { message: string }>('/api/replan', { workout_id: id, accept })
-      setMsg(r.message); onChanged()
+      setMsg(localizeDates(r.message)); onChanged()
     } catch (e) { setMsg(`Error: ${(e as Error).message}`) } finally { setBusy(false) }
   }
   return (
@@ -95,7 +95,7 @@ export function ReplanCard({ data, onChanged, hasPlan = true }: { data: ReplanCh
           )}
         </div>
       ))}
-      {msg && <div style={{ marginTop: 10 }}><Banner tone={msg.startsWith('Error') ? 'bad' : 'ok'}>{msg}</Banner></div>}
+      {msg && <div style={{ marginTop: 10 }}><Banner tone={msg.startsWith('Error') ? 'bad' : 'ok'}>{localizeDates(msg)}</Banner></div>}
     </div>
   )
 }

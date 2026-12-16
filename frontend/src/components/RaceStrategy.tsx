@@ -2,7 +2,7 @@ import { fmtDistanceValue, distanceUnit, paceUnit, distanceValue, fmtElevation, 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from './ChartTooltip'
-import { api, fmtDate, fmtPace, fmtTime, type Race } from '../api'
+import { api, fmtDate, fmtPace, fmtTime, fmtTimeOfDay, type Race } from '../api'
 import { Banner, Icon, Skeleton } from '../ui'
 import type { Mark } from './RouteMap'
 import { t } from '../i18n'
@@ -157,7 +157,7 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
     <div className="stack race-strategy">
       <div><button className="btn btn-ghost btn-sm" onClick={onBack}>← {t('navigation.races')}</button></div>
       <div className="card hero" style={{ ['--hero-zone' as string]: 'var(--accent)' }}>
-        <div className="micro">{t('race.strategy.raceStrategy')} · {fmtDate(st.race.date, { weekday: 'long', day: 'numeric', month: 'long' })} · {st.start_time}</div>
+        <div className="micro">{t('race.strategy.raceStrategy')} · {fmtDate(st.race.date, { weekday: 'long', day: 'numeric', month: 'long' })} · {fmtTimeOfDay(st.start_time)}</div>
         <h2 style={{ marginTop: 6 }}>{st.race.name}</h2>
         <div className="mini-stats strategy-summary">
           <div><span className="micro">{t('common.goal')}</span><b>{fmtTime(st.target_s)}</b></div>

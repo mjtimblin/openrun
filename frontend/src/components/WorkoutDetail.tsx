@@ -1,6 +1,6 @@
 import { fmtPaceRange, fmtDistance, fmtStepDuration } from '../units'
 import { useState } from 'react'
-import { api, fmtDate, fmtDur, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
+import { api, fmtDate, fmtDur, localizeDates, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
 import { useTrainingDay } from '../trainingDay'
 import { ExerciseList, RoutineBlock } from './Exercises'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
@@ -59,7 +59,7 @@ type WorkoutUpdate = Workout & { watch?: { ok: number; failed: number }; warning
 function updateNotice(text: string, update: WorkoutUpdate, watchSuccess: string): Notice {
   const watch = update.watch?.failed ? t('common.couldNotUpdateWatch') : update.watch?.ok ? watchSuccess : ''
   return { tone: update.watch?.failed ? 'bad' : update.warnings.length ? 'info' : 'ok',
-    text: [text, watch, ...update.warnings].filter(Boolean).join(' · ') }
+    text: [text, watch, ...update.warnings.map(localizeDates)].filter(Boolean).join(' · ') }
 }
 
 /** Other sessions that can take this one's place: same stimulus first, an easier option last. */
@@ -162,7 +162,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
           {w.sport === 'running' && <StepProfile key={w.automatic_change_status} steps={w.steps} onHover={setHl} />}
           <p style={{ marginTop: 12 }} className="text-2">{w.description}</p>
           {w.swapped_from && <p className="small muted">{t('workout.detail.replacesOriginalPlan', { title: w.swapped_from })}</p>}
-          {w.note && <Banner>{w.note}</Banner>}
+          {w.note && <Banner>{localizeDates(w.note)}</Banner>}
           {w.sport === 'running' && <Steps steps={w.steps} hl={hl} />}
           {w.sport === 'strength' && w.exercises && <ExerciseList items={w.exercises} storeKey={`ex-${w.id}`} />}
           {w.sport === 'running' && (w.intensity === 'high' || w.intensity === 'moderate' || w.type === 'race') && <RoutineBlock kind="warmup" />}

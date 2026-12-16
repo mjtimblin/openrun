@@ -910,7 +910,7 @@ export const en = {
   'today.completed': "Completed",
   'today.createPlan': "Create plan",
   'today.createPlanGoalAsk': "Create a plan for your goal or ask the coach for one.",
-  'today.dewPointH': "{temp} · dew point {dew} at {hour}h",
+  'today.dewPointH': "{temp} · dew point {dew} at {hour}",
   'today.dropping': "↓ dropping",
   'today.extremeHeatRunFirst': "Extreme heat: run first thing in the morning, on a treadmill, or swap it for an easy run. Drink before and during.",
   'today.fitnessBuiltOverLast': "Fitness built over the last 6 weeks (CTL)",

@@ -1,6 +1,6 @@
 import { distanceUnit, inputKm, fmtDistance, fmtTemperature, fmtDur } from '../units'
 import { useState } from 'react'
-import { addDays, api, DAY_NAMES, type Weather, daysBetween, fmtDate, fmtTime, levelLabel, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
+import { addDays, api, type Weather, daysBetween, fmtDate, fmtTime, levelLabel, localizeDates, PHASE_LABEL, useApi, workoutLevel, zoneVar, type Plan, type Race, type Workout } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
 import StepProfile from '../components/StepProfile'
 import WorkoutChangeHistory from '../components/WorkoutChangeHistory'
@@ -9,7 +9,7 @@ import { Banner, Empty, Icon, Markdown, Skeleton } from '../ui'
 import ReadinessCard, { type ReadinessView, RADVICE } from '../components/ReadinessCard'
 import { type Act, ActFacts } from './ActivitiesPage'
 import { ReplanCard, type ReplanCheck } from '../components/Replan'
-import { t } from '../i18n'
+import { locale, t } from '../i18n'
 import { useTrainingDay } from '../trainingDay'
 import { raceStrategyHash, tabHash, type Tab } from '../routes'
 
@@ -18,10 +18,14 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 function WeatherChip({ date, w }: { date: string; w: Workout }) {
   const { data } = useApi<Weather>(`/api/weather?date=${date}`)
   if (!data || data.available === false || w.sport !== 'running') return null
+  const hour = new Date(2000, 0, 1, data.hour).toLocaleTimeString(
+    typeof locale === 'function' ? locale() : typeof document !== 'undefined' ? document.documentElement.lang : undefined,
+    { hour: 'numeric', minute: '2-digit' },
+  )
   return (
     <div style={{ marginTop: 12 }}>
       <span className="chip" title={t('today.temperatureDewPointF', { f: data.sum_f })}>
-        <Icon name="sun" size={14} />{t('today.dewPointH', { temp: fmtTemperature(data.temp), dew: fmtTemperature(data.dew), hour: data.hour })}
+        <Icon name="sun" size={14} />{t('today.dewPointH', { temp: fmtTemperature(data.temp), dew: fmtTemperature(data.dew), hour })}
       </span>
       {data.too_hot && <div style={{ marginTop: 8 }}><Banner>{t('today.extremeHeatRunFirst')}</Banner></div>}
     </div>
@@ -75,8 +79,8 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
       </div>
       {w.sport === 'running' && <StepProfile key={w.automatic_change_status} steps={w.steps} legend={false} />}
       {w.status !== 'done' && date >= today && daysBetween(today, date) <= 2 && <WeatherChip date={date} w={w} />}
-      {w.note && <div style={{ marginTop: 12 }}><Banner>{w.note}</Banner></div>}
-      {warning && w.status !== 'done' && <div role="status" style={{ marginTop: 12 }}><Banner>{warning}</Banner></div>}
+      {w.note && <div style={{ marginTop: 12 }}><Banner>{localizeDates(w.note)}</Banner></div>}
+      {warning && w.status !== 'done' && <div role="status" style={{ marginTop: 12 }}><Banner>{localizeDates(warning)}</Banner></div>}
       <div className="row" style={{ marginTop: 16 }}>
         {w.status === 'done' && w.activity_id
           ? <button className="btn btn-primary" onClick={() => setAn(true)}><Icon name="activity" />{t('common.actualVsPlan')}</button>
@@ -89,7 +93,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
             try {
               const r = await api.post<{ ok: boolean; error?: string }[]>('/api/garmin/push', { ids: [w.id] })
               if (!r[0]?.ok) throw new Error(r[0]?.error ?? 'error')
-              setSent(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+              setSent(new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))
               onPushed()
             } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
           }}>
@@ -100,7 +104,7 @@ function Hero({ w, date, next, onOpen, onPushed, onRestored, warning, connected,
       {sent && <div role="status" className="small">{t('today.watch')} · {sent}</div>}
       <WorkoutChangeHistory w={w} disabled={busy} onRestored={() => { setErr(null); setRestored(true); onRestored() }} />
       {restored && <div role="status" style={{ marginTop: 10 }}><Banner tone="ok">{t('workout.history.success')}</Banner></div>}
-      {err && <div style={{ marginTop: 10 }}><Banner tone="bad">{err}</Banner></div>}
+      {err && <div style={{ marginTop: 10 }}><Banner tone="bad">{localizeDates(err)}</Banner></div>}
       {an && w.activity_id && <ActivityAnalysisSheet activityId={w.activity_id} title={w.title} linked initial="plan" onChange={onRestored} onClose={() => setAn(false)} />}
     </div>
   )
@@ -110,7 +114,7 @@ function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map
   const today = useTrainingDay()
   return (
     <div className="weekstrip" role="group" aria-label={t('today.week')}>
-      {DAY_NAMES.map((dn, i) => {
+      {Array.from({ length: 7 }, (_, i) => {
         const d = addDays(monday, i)
         const ws = (byDate.get(d) ?? []).filter((w) => w.status !== 'skipped')
         const runs = ws.filter((w) => w.sport === 'running')
@@ -118,7 +122,7 @@ function WeekStrip({ monday, byDate, sel, onSel }: { monday: string; byDate: Map
         return (
           <button key={d} className={`daycell ${d === today ? 'today' : ''}`} aria-pressed={d === sel} onClick={() => onSel(d)}
             aria-label={`${fmtDate(d, { weekday: 'long', day: 'numeric' })}: ${ws.map((w) => w.title).join(', ') || t('common.rest')}`}>
-            <span className="small muted">{dn} {+d.slice(8)}</span>
+            <span className="small muted">{fmtDate(d, { weekday: 'short', day: 'numeric' })}</span>
             <span className="zbar" style={{ ['--zc' as string]: ws.length ? zoneVar(workoutLevel(ws[0])) : 'var(--border-strong)' }} />
             <span className="grow"><b>{ws.map(w => w.title).join(' + ') || t('common.restLabel')}</b><span className="small muted">{ws.map(w => [w.sport === 'running' && levelLabel(workoutLevel(w)), w.duration_min > 0 && fmtDur(w.duration_min)].filter(Boolean).join(' · ')).join(' + ')}</span></span>
             {!!runs.length && <b className="num">{fmtDistance(runs.reduce((a, w) => a + (w.distance_km || 0), 0) * 1000, 1)}</b>}

@@ -3,7 +3,7 @@ import { distanceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '../components/ChartTooltip'
-import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
+import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, localizeDates, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
 import { DragGhost, useWorkoutDrag } from '../components/dnd'
 import { Banner, Icon, Sheet, Skeleton } from '../ui'
@@ -125,7 +125,7 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
       <h2 tabIndex={-1} ref={el => el?.focus()}>{preview.name}</h2>
       <b>{t('plan.weeks', { n: preview.weekly_km.length })} · {t('plan.longest')}: {fmtDistance(preview.longest_km * 1000)}</b>
       <div className="preview-weeks num">{preview.weekly_km.map((km, i) => <span key={i}>{t('plan.w')}{i + 1} · {fmtDistance(km * 1000, 1)}</span>)}</div>
-      {preview.warnings.map(w => <Banner key={w} tone="warn">{w}</Banner>)}
+      {preview.warnings.map(w => <Banner key={w} tone="warn">{localizeDates(w)}</Banner>)}
       <p>{t('plan.replaceNotice')}</p>
       <div className="actions">
         <button className="btn" type="button" disabled={busy} onClick={() => setPreview(null)}>{t('common.back')}</button>
@@ -166,7 +166,7 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
             {startWeek && <>{fmtDate(startWeek, WEEK_DATE_FORMAT)} – {fmtDate(addDays(startWeek, 6), WEEK_DATE_FORMAT)}<br /></>}
             {t('plan.pickAnyDayWeek')}
           </span>
-          {startWeekError && <span id="pf-start-week-error" className="err small" role="alert">{startWeekError}</span>}
+          {startWeekError && <span id="pf-start-week-error" className="err small" role="alert">{localizeDates(startWeekError)}</span>}
         </div>
         <div className="field" style={{ gridColumn: '1 / -1' }}>
           <span>{t('plan.runningDays')} <span className="muted">· {t('plan.perWeek', { n: runDays.length })}</span></span>
@@ -223,7 +223,7 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
           )}
         </div>
       </div>
-      {err && <p className="err" role="alert" style={{ marginTop: 16 }}>{err}</p>}
+      {err && <p className="err" role="alert" style={{ marginTop: 16 }}>{localizeDates(err)}</p>}
       <div className="form-actions" style={{ marginTop: 16 }}>
         {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('common.cancel')}</button>}
         <button className="btn btn-primary" disabled={busy || !runDays.length}>{busy ? t('plan.generating') : replacing ? t('plan.preview') : t('plan.generatePlan')}</button>
@@ -367,7 +367,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
           <div className="days7">
             {days.map((d, i) => (
               <div className={`daycol ${dropCls(d)}`} key={d} data-drop-date={d >= today ? d : undefined}>
-                <div className="dayhead" style={d === today ? { color: 'var(--accent-text)' } : undefined}>{DAY_NAMES[i]} {+d.slice(8)}</div>
+                <div className="dayhead" style={d === today ? { color: 'var(--accent-text)' } : undefined}>{fmtDate(d, { weekday: 'short', day: 'numeric' })}</div>
                 {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
                 {byDay[i].length === 0 && d >= today && <button className="addrun" onClick={() => onAdd(w, d)} aria-label={t('plan.addRun', { date: fmtDate(d) })}>+ {t('plan.run')}</button>}
               </div>
@@ -503,8 +503,8 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
             <button className="btn" onClick={() => setCreating(true)}>{t('plan.newPlan')}</button>
           </div>
         </div>
-        {msg && <div style={{ marginTop: 12 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
-        {plan.warnings.map((w) => <div key={w} style={{ marginTop: 10 }}><Banner>{w}</Banner></div>)}
+        {msg && <div style={{ marginTop: 12 }}><Banner tone={msg.tone}>{localizeDates(msg.text)}</Banner></div>}
+        {plan.warnings.map((w) => <div key={w} style={{ marginTop: 10 }}><Banner>{localizeDates(w)}</Banner></div>)}
         <div style={{ marginTop: 18 }}><PhaseTimeline plan={plan} races={races.data ?? []} /></div>
         <div style={{ marginTop: 14 }}><VolumeChart plan={plan} onPick={scrollTo} /></div>
         <details style={{ marginTop: 8 }}>
@@ -529,7 +529,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
         ))}
       </div>
       <DragGhost drag={dnd.drag} />
-      {toast && <div className="toast" role="status"><Banner tone={toast.tone}>{toast.text}</Banner></div>}
+      {toast && <div className="toast" role="status"><Banner tone={toast.tone}>{localizeDates(toast.text)}</Banner></div>}
       {pick && <WorkoutDetail w={pick} onClose={() => setPick(null)} onChange={reload} />}
       {add && <AddRunSheet week={add.week} date={add.date} onClose={() => setAdd(null)}
         onDone={(text, warn) => { setAdd(null); setMsg({ tone: warn ? 'info' : 'ok', text }); reload() }} />}
