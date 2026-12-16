@@ -9,6 +9,7 @@ from sqlmodel import Session  # noqa: E402
 
 from app import services as S  # noqa: E402
 from app.ai import coach  # noqa: E402
+from app.ai.measurements import Measurements  # noqa: E402
 from app.db import engine, init_db  # noqa: E402
 
 
@@ -30,6 +31,7 @@ class FakeClient:
                 Block(type="tool_use", id="t1", name="create_workout", input={
                     "date": "2026-12-03", "title": "Umbral 3×10'", "type": "threshold", "intensity": "moderate",
                     "description": "Umbral de lactato",
+                    "contract_revision": self.revision,
                     "steps": [{"kind": "warmup", "duration_type": "time", "duration_value": 900, "zone": "easy"},
                               {"kind": "repeat", "repeat": 3, "steps": [
                                   {"kind": "run", "duration_type": "time", "duration_value": 600, "zone": "threshold"},
@@ -45,10 +47,13 @@ def test_chat_tool_loop(monkeypatch):
     monkeypatch.setattr(coach, "_client", lambda: fake)
     with Session(engine) as s:
         S.update_athlete(s, vdot=50)
+        coach.reset(s)
+        fake.revision = Measurements.resolve(s).revision
+        existing_ids = {w["id"] for w in S.list_workouts(s, "2026-12-03", "2026-12-03")}
         out = coach.chat(s, "Hazme un umbral el jueves")
         assert out["reply"] == "Listo: 3×10' a umbral."
         assert out["tools"] == [{"tool": "create_workout", "ok": True}]
-        ws = S.list_workouts(s, "2026-12-03", "2026-12-03")
+        ws = [w for w in S.list_workouts(s, "2026-12-03", "2026-12-03") if w["id"] not in existing_ids]
         assert len(ws) == 1
         rep = ws[0]["steps"][1]
         assert rep["steps"][0]["pace_slow"] and rep["steps"][0]["pace_fast"] < rep["steps"][0]["pace_slow"]
@@ -57,7 +62,7 @@ def test_chat_tool_loop(monkeypatch):
         assert [m["role"] for m in msgs] == ["user", "assistant", "user"]
         assert msgs[2]["content"][0]["type"] == "tool_result"
         assert fake.calls[0]["model"] == coach.MODEL
-        assert [m["role"] for m in coach.visible_history(s)] == ["user", "assistant", "assistant"]
+        assert [m["role"] for m in coach.visible_history(s)] == ["user", "tool", "assistant"]
 
 
 def test_extra_run_warns_on_volume_jump():
@@ -84,7 +89,7 @@ class FakeOpenAI:
     def create(self, **kw):
         self.calls.append(kw)
         if len(self.calls) == 1:
-            call = Block(id="c1", type="function", function=Block(name="calculate_vdot", arguments='{"distance": "5k", "time": "20:00"}'))
+            call = Block(id="c1", type="function", function=Block(name="calculate_vdot", arguments='{"event": "short_road", "time": "20:00"}'))
             msg = SimpleNamespace(content=None, tool_calls=[call])
         else:
             msg = SimpleNamespace(content="VDOT ~49.8", tool_calls=None)
@@ -140,7 +145,7 @@ class FakeStreaming:
         if kw["model"] == "bad/model":
             raise openai.APITimeoutError(request=httpx.Request("POST", "https://x"))
         if sum(1 for c in self.calls if c["model"] == "good/model") == 1:
-            return iter([_chunk(calls=[_tc(0, "c1", "calculate_vdot", '{"distance": "5k",')]),
+            return iter([_chunk(calls=[_tc(0, "c1", "calculate_vdot", '{"event": "short_road",')]),
                          _chunk(calls=[_tc(0, args=' "time": "20:00"}')])])
         return iter([_chunk("Tu VDOT ronda "), _chunk("49,8 ристи."), _chunk(" 좋아")])
 
@@ -161,12 +166,63 @@ def test_streaming_events_fallback_and_sanitize(monkeypatch):
         assert {"type": "tool", "name": "calculate_vdot"} in evs
         done = evs[-1]
         assert done["type"] == "done" and done["tools"] == [{"tool": "calculate_vdot", "ok": True}]
-        assert done["reply"] == "Tu VDOT ronda 49,8 . " and "".join(e["delta"] for e in evs if e["type"] == "text") == done["reply"]
+        assert done["reply"] == "Tu VDOT ronda 49,8 . " and "text" not in kinds
         sys_msg = fake.calls[-1]["messages"][0]["content"]
-        assert "CURRENT ATHLETE SUMMARY" in sys_msg and '"hoy"' in sys_msg
+        assert "CURRENT ATHLETE SUMMARY" in sys_msg and '"date"' in sys_msg
         assert fake.calls[-1]["stream"] is True and fake.calls[-1]["temperature"] == 0.3 and fake.calls[-1]["reasoning_effort"] == "low"
         tool_msg = fake.calls[-1]["messages"][-1]
         assert tool_msg["role"] == "tool" and '"vdot"' in tool_msg["content"]
+
+
+def test_stream_rejects_split_foreign_preamble_before_tool(monkeypatch):
+    init_db()
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        return iter([_chunk("Train at 5:00/k"), _chunk("m."),
+                     _chunk(calls=[_tc(0, "c1", "update_athlete_profile", '{"weekly_distance": 1}')])])
+
+    monkeypatch.setenv("OPENRUN_PROVIDER", "ollama")
+    monkeypatch.setattr(coach, "_openai_client", lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
+    with Session(engine) as s:
+        coach.reset(s)
+        S.update_settings(s, unit_system="imperial")
+        before = S.athlete_profile(s)["weekly_km"]
+        events = list(coach.chat_events(s, "Recommend an easy pace"))
+        assert events == [{"type": "done", "reply": Measurements.resolve(s).clarification(), "tools": []}]
+        assert len(calls) == 1 and calls[0]["stream"]
+        assert S.athlete_profile(s)["weekly_km"] == before
+        assert "5:00" not in str(coach.visible_history(s))
+        assert coach._history(s, Measurements.resolve(s), "oa_turn") == []
+        coach.chat(s, "Recommend a pace for 5 km")
+        assert len(calls) == 1
+
+
+def test_context_change_discards_round_and_preserves_visible_history(monkeypatch):
+    init_db()
+    fake = FakeOpenAI()
+    requests = []
+
+    def create(**kwargs):
+        requests.append(kwargs)
+        if len(requests) == 3:
+            with Session(engine) as settings:
+                S.update_settings(settings, unit_system="imperial")
+        return fake.create(**kwargs)
+
+    monkeypatch.setenv("OPENRUN_PROVIDER", "gemini")
+    monkeypatch.setattr(coach, "_openai_client", lambda: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
+    with Session(engine) as s:
+        coach.reset(s)
+        S.update_settings(s, unit_system="metric")
+        assert coach.chat(s, "First result")['tools'][0]['ok']
+        assert coach.chat(s, "Discard this round")["reply"] == Measurements.resolve(s).clarification()
+        assert "First result" in str(requests[2]["messages"])
+        S.update_settings(s, unit_system="metric")
+        coach.chat(s, "New context")
+        assert [m["role"] for m in requests[3]["messages"]] == ["system", "user"]
+        assert "First result" in str(coach.visible_history(s)) and "Discard this round" not in str(coach.visible_history(s))
 
 
 def test_context_snapshot_is_compact_json():
@@ -174,7 +230,7 @@ def test_context_snapshot_is_compact_json():
     init_db()
     with Session(engine) as s:
         snap = _json.loads(coach.context_snapshot(s))
-        assert "hoy" in snap and "atleta" in snap
+        assert {"date", "profile", "plan", "readiness", "load", "upcoming_workouts", "activities_14d", "records", "predictions", "races"} <= snap.keys()
         assert len(coach.context_snapshot(s)) < 12000
 
 

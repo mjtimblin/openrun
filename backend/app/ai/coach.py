@@ -11,16 +11,21 @@ import json
 import os
 import re
 import time
+from collections.abc import Iterator
+from contextlib import nullcontext
 from typing import Any
 
 import anthropic
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from .. import services as S
 from ..db import ChatMessage
 from ..i18n import _, language_name
-from ..training.vdot import RACE_DISTANCES_M, parse_time, race_predictions, training_paces, vdot_from_race
-from ..units import PACE_RANGE_INSTRUCTION, distance, pace, pace_range
+from ..training.vdot import parse_time, race_predictions, training_paces, vdot_from_race
+from . import tool_results as results
+from .measurements import INSTRUCTIONS as UNIT_INSTRUCTIONS
+from .measurements import ContextChanged, Measurements, ToolInputError, tool_error, unit_settings_guard
+from .tool_inputs import EVENTS, GOALS, WRITES, ZONES, add_contract_fields, prepare_args
 
 MODEL = os.getenv("OPENRUN_MODEL", "claude-opus-5-5")
 EFFORT = os.getenv("OPENRUN_EFFORT", "medium")
@@ -30,17 +35,15 @@ SYSTEM = """You are OpenRun's running coach. Direct and friendly.
 
 Principles (mandatory, evidence-based):
 - ~80/20 intensity distribution (Seiler): at most 2 quality sessions per week + an easy long run.
-- Paces ALWAYS from the athlete's VDOT (Daniels). Use the zone names: recovery, easy, long, marathon, half,
-  threshold, ten_k, five_k, interval, repetition. Never write made-up paces: the server computes them.
-- Per-session limits (Daniels): threshold <= 10% of weekly volume; I intervals (3-5 min) <= min(10 km, 8%);
-  R repetitions <= min(8 km, 5%). Warm-up >= 10-15' before quality.
+- Paces ALWAYS from the athlete's VDOT (Daniels). Use the profile's zone IDs. Never write made-up paces.
+- Follow the profile's distance limits (Daniels). Intervals last 3–5 minutes. Warm up at least 10–15 minutes before quality.
 - Volume progression <= ~10%/week with a recovery week every 3-4; ACWR below ~1.3.
 - Readiness: if HRV (7-day average) is below baseline ±0.5 SD, or resting HR +5 bpm, or poor sleep,
   reduce the quality or swap it for easy running (HRV-guided training, Javaloyes 2019).
 - Taper: -40-60% volume over 1-3 weeks keeping intensity (Bosquet 2007).
 - Strength 2x/week (heavy + plyometrics) improves economy (Blagrove 2018).
-- Races during the build-up: A = goal (plan periodised towards it), B = tune-up (2-3 day mini-taper and
-  ~1 easy day per 3 km raced), C = training (no taper, counts as a quality session). At most one B every
+- Races during the build-up: A = goal (plan periodised towards it), B = tune-up (2-3 day mini-taper; use the
+  race's easy recovery days), C = training (no taper, counts as a quality session). At most one B every
   3-4 weeks and never in the 3 weeks before a half/marathon A race.
 - Predictions: use get_race_predictions; explain they are estimates and the consensus combines several models.
 - With pain, injury or medical symptoms, recommend stopping and seeing a health professional.
@@ -56,22 +59,13 @@ How to work:
 - Be concrete: numbers, dates, paces (read paces from the tools). Keep answers short.
 - Only running workouts can be sent to Garmin (not strength). Don't promise actions your tools can't do.
 - NEVER use tools that change data (generate_plan, create_workout, move_workout, delete_workout, add_extra_run,
-  not_feeling_100, adapt_today_to_readiness, push_to_garmin, add_race, delete_race, update_athlete_profile, calculate_vdot with save)
+   not_feeling_100, adapt_today_to_readiness, reschedule_missed, report_break, push_to_garmin, add_race, delete_race,
+   update_athlete_profile, calculate_vdot with save)
   unless the athlete explicitly asked for it in their last message. If you think it's a good idea, propose it and ask first.
 - If you need several tools, request them all at once in one answer.
 - Always answer in {language}, without words from other languages. Workout titles and notes come from the app in
   the athlete's language.
 Today's date: {today}."""
-
-UNIT_INSTRUCTIONS = f"""Use the athlete's current unit_system for every measurement in user-facing prose, including tables,
-workout steps, and race splits. For imperial use min/mi, miles, feet and pounds; for metric use min/km, km, m and kg.
-Label every pace or pace range with its unit. {PACE_RANGE_INSTRUCTION} Prefer account-formatted display fields
-and steps_readable; do not convert those again. Raw paces are seconds per km: multiply by 1.609344 for seconds per
-mile (300 s/km = 5:00/km = 8:03/mi). Never just change the label. For race guidance prefer segments and their
-pace_display over legacy kilometre splits. Follow the current preference even if earlier messages used other units,
-unless the athlete explicitly asks for another unit. Keep official race names and exact measured or prescribed distances.
-Tool arguments and numeric measurements stay metric (m, km, kg, s/km); convert imperial inputs before tool calls.
-Plans and adaptations use their persisted generation policy."""
 
 SNAPSHOT_INTRO = ("\n\nCURRENT ATHLETE SUMMARY (real OpenRun data, already read for you). Use it directly; "
                   "only call tools if you need more detail (a workout's steps, a longer history) or to make changes:\n")
@@ -80,30 +74,33 @@ STEP_SCHEMA = {
     "type": "object",
     "properties": {
         "kind": {"type": "string", "enum": ["warmup", "run", "recovery", "rest", "cooldown", "repeat"]},
-        "duration_type": {"type": "string", "enum": ["distance", "time", "open"], "description": "distance in metres, time in seconds"},
-        "duration_value": {"type": "number"},
-        "zone": {"type": "string", "enum": ["recovery", "easy", "long", "marathon", "half", "threshold", "ten_k", "five_k", "interval", "repetition"]},
-        "repeat": {"type": "integer", "description": "only for kind=repeat"},
-        "steps": {"type": "array", "items": {"type": "object"}, "description": "only for kind=repeat: child steps in the same format"},
-        "note": {"type": "string"},
+        "duration_type": {"type": "string", "enum": ["distance", "time", "open"]},
+        "duration_value": {"type": "number", "minimum": 0, "description": "Configured running distance, or seconds for timed steps"},
+        "zone": {"type": "string", "enum": list(ZONES)},
+        "repeat": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Only for kind=repeat"},
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}, "minItems": 1, "description": "Only for kind=repeat"},
+        "note": {"type": "string", "maxLength": 1000},
     },
-    "required": ["kind"],
+    "required": ["kind"], "additionalProperties": False,
 }
+POSITIVE_ID = {"type": "integer", "minimum": 1}
+WEEKDAY = {"type": "integer", "minimum": 0, "maximum": 6}
+WEEKDAYS = {"type": "array", "items": WEEKDAY, "uniqueItems": True, "maxItems": 7}
 
 TOOLS: list[dict[str, Any]] = [
-    {"name": "get_athlete_profile", "description": "Read the athlete's current unit_system for coaching, VDOT, account-formatted paces_display by zone, predictions and HR zones.",
+    {"name": "get_athlete_profile", "description": "Discover configured units, the contract revision for measurement writes, event and zone IDs, and current training paces.",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "update_athlete_profile", "description": "Updates athlete data (age, sex, max HR, resting HR, LTHR, km/week).",
-     "input_schema": {"type": "object", "properties": {"age": {"type": "integer"}, "sex": {"type": "string", "enum": ["male", "female"]},
-                                                         "max_hr": {"type": "integer"}, "rest_hr": {"type": "integer"}, "lthr": {"type": "integer"},
-                                                         "weekly_km": {"type": "number"}}}},
+    {"name": "update_athlete_profile", "description": "Updates athlete data (age, sex, max HR, resting HR, LTHR, weekly running distance).",
+     "input_schema": {"type": "object", "properties": {"age": {"type": "integer", "minimum": 1, "maximum": 130}, "sex": {"type": "string", "enum": ["male", "female"]},
+                                                          "max_hr": POSITIVE_ID, "rest_hr": POSITIVE_ID, "lthr": POSITIVE_ID,
+                                                          "weekly_distance": {"type": "number", "minimum": 0}}}},
     {"name": "get_plan_overview", "description": "Active plan: goal, phases, weekly volume, % low intensity, warnings (no per-workout detail).",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_workouts", "description": "Planned workouts between two dates (YYYY-MM-DD) with id, status and steps.",
      "input_schema": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}, "required": ["start", "end"]}},
     {"name": "get_recent_activities", "description": "Recent real activities: distance, pace, HR, TRIMP, training effect.",
-     "input_schema": {"type": "object", "properties": {"days": {"type": "integer", "default": 21}}}},
-    {"name": "get_activity", "description": "Review one activity by positive internal OpenRun activity_id from get_recent_activities (not a Garmin ID). Includes optional recorded Garmin effort and feeling, recorded laps and the website's linked-plan comparison, explicit availability, canonical metric numeric measurements and configured-unit display strings. Paginate laps with lap_offset and lap_limit; aggregates cover the entire activity. No GPS or streams.",
+     "input_schema": {"type": "object", "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 3650, "default": 21}}}},
+    {"name": "get_activity", "description": "Review one activity by internal activity_id from get_recent_activities. Includes recorded Garmin feedback, laps and linked-plan comparison. Paginate laps with lap_offset and lap_limit; aggregates cover the whole activity.",
      "input_schema": {"type": "object", "properties": {
          "activity_id": {"type": "integer", "minimum": 1},
          "lap_offset": {"type": "integer", "minimum": 0, "default": 0},
@@ -114,58 +111,61 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "get_training_load", "description": "Load: CTL (fitness 42d), ATL (fatigue 7d), TSB (form) and ACWR, last 28 days.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "calculate_vdot", "description": "VDOT, training paces and predictions from a race result.",
-     "input_schema": {"type": "object", "properties": {"distance": {"type": "string", "enum": list(RACE_DISTANCES_M)},
+     "input_schema": {"type": "object", "properties": {"event": {"type": "string", "enum": list(EVENTS)},
+                                                         "distance": {"type": "number", "exclusiveMinimum": 0},
                                                          "time": {"type": "string", "description": "h:mm:ss or mm:ss"},
                                                          "save": {"type": "boolean", "description": "true to update the athlete's VDOT and recompute the paces of future workouts"}},
-                      "required": ["distance", "time"]}},
+                      "required": ["time"]}},
     {"name": "create_workout", "description": "Creates (or replaces with replace_id) a structured workout. Paces are computed from the VDOT by 'zone'.",
-     "input_schema": {"type": "object", "properties": {
+     "input_schema": {"type": "object", "$defs": {"step": STEP_SCHEMA}, "properties": {
          "date": {"type": "string"}, "title": {"type": "string"},
          "type": {"type": "string", "enum": ["easy", "recovery", "long", "strides", "hills", "progression", "tempo", "threshold", "intervals", "reps", "race_pace", "fartlek", "test"]},
          "description": {"type": "string", "description": "Physiological goal and rationale"},
          "intensity": {"type": "string", "enum": ["low", "moderate", "high"]},
-         "steps": {"type": "array", "items": STEP_SCHEMA},
-         "replace_id": {"type": "integer"}},
+         "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}, "minItems": 1},
+          "replace_id": POSITIVE_ID},
          "required": ["date", "title", "type", "steps", "description", "intensity"]}},
     {"name": "delete_workout", "description": "Deletes a planned workout by id.",
-     "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
+     "input_schema": {"type": "object", "properties": {"id": POSITIVE_ID}, "required": ["id"]}},
     {"name": "move_workout", "description": "Moves a workout to another date. With swap=true, whatever was on that day moves to the original date (swap). Returns warnings if two hard days end up in a row.",
-     "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}, "date": {"type": "string"}, "swap": {"type": "boolean"}}, "required": ["id", "date"]}},
+     "input_schema": {"type": "object", "properties": {"id": POSITIVE_ID, "date": {"type": "string"}, "swap": {"type": "boolean"}}, "required": ["id", "date"]}},
     {"name": "add_extra_run", "description": "Adds an optional easy run to a week (outside the base plan). Returns warnings if volume rises > 10% or it comes before a key session.",
-     "input_schema": {"type": "object", "properties": {"date": {"type": "string"}, "km": {"type": "number"}}, "required": ["date"]}},
-    {"name": "get_personal_records", "description": "Personal records (1K, mile, 5K, 10K, half, marathon): all time, last year, 6 months and 30 days, from best efforts.",
+     "input_schema": {"type": "object", "properties": {"date": {"type": "string"}, "distance": {"type": "number", "exclusiveMinimum": 0}}, "required": ["date"]}},
+    {"name": "get_personal_records", "description": "Personal records by standard event: all time, last year, six months and 30 days, from best efforts.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_race_predictions", "description": "Race time predictions (VDOT from 90-day best efforts, Riegel, Garmin, HR) and consensus; monthly VDOT trend; suggests recalibrating if it differs from the plan's VDOT.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "list_races", "description": "Races the athlete has entered (priority A goal / B tune-up / C training).",
      "input_schema": {"type": "object", "properties": {}}},
-    {"name": "get_race_strategy", "description": "Strategy for an entered race: elevation-adjusted target paces in mile or kilometre segments according to the athlete's settings, flat vs course prediction, heat forecast and gel/carb plan.",
-     "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}, "mode": {"type": "string", "enum": ["conservative", "realistic", "ambitious"]}}, "required": ["id"]}},
+    {"name": "get_race_strategy", "description": "Strategy for an entered race: elevation-adjusted target paces in configured segments, flat vs course prediction, heat forecast and fuel plan.",
+     "input_schema": {"type": "object", "properties": {"id": POSITIVE_ID, "mode": {"type": "string", "enum": ["conservative", "realistic", "ambitious"]}}, "required": ["id"]}},
     {"name": "search_race_calendar", "description": "Searches upcoming races in the Orycron Sport calendar (Salamanca area, Spain). With external_id returns the details (place, time, distances).",
      "input_schema": {"type": "object", "properties": {"query": {"type": "string"}, "external_id": {"type": "string"}}}},
     {"name": "add_race", "description": "Saves a race. If it falls within the active training plan, fits it into the schedule: B = 3-day mini-taper + recovery; C = as a quality session. A = goal (may suggest generating a plan). Ask the athlete to confirm first.",
      "input_schema": {"type": "object", "properties": {
          "name": {"type": "string"}, "date": {"type": "string", "description": "YYYY-MM-DD"},
-         "distance_m": {"type": "number"}, "priority": {"type": "string", "enum": ["A", "B", "C"]},
-         "location": {"type": "string"}, "url": {"type": "string"}, "external_id": {"type": "string"}},
-         "required": ["name", "date", "distance_m", "priority"]}},
+         "distance": {"type": "number", "exclusiveMinimum": 0}, "event": {"type": "string", "enum": list(EVENTS)},
+         "priority": {"type": "string", "enum": ["A", "B", "C"]},
+         "location": {"type": "string"}, "url": {"type": "string"}, "external_id": {"type": "string"},
+         "course_option": {"type": "integer", "minimum": 1}},
+         "required": ["name", "date", "priority"]}},
     {"name": "delete_race", "description": "Removes a race and undoes its plan adjustments.",
-     "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
+     "input_schema": {"type": "object", "properties": {"id": POSITIVE_ID}, "required": ["id"]}},
     {"name": "generate_plan", "description": "Generates a new plan (replaces the active one). Ask the athlete to confirm before using it.",
      "input_schema": {"type": "object", "properties": {
-         "goal": {"type": "string", "enum": ["5k", "10k", "half", "marathon", "base"]},
-         "start_date": {"type": "string"}, "race_date": {"type": "string"}, "weeks": {"type": "integer"},
+         "goal": {"type": "string", "enum": list(GOALS)},
+          "start_date": {"type": "string"}, "race_date": {"type": "string"}, "weeks": POSITIVE_ID,
          "days_per_week": {"type": "integer", "minimum": 1, "maximum": 7},
-         "run_days": {"type": "array", "items": {"type": "integer"}, "description": "Weekdays to run, 0=Monday..6=Sunday (overrides days_per_week)"},
-         "long_run_day": {"type": "integer", "description": "0=Monday..6=Sunday"},
-         "max_weekly_km": {"type": "number", "description": "Athlete's weekly km ceiling (optional)"},
+          "run_days": WEEKDAYS | {"minItems": 1, "description": "Weekdays to run, 0=Monday..6=Sunday (overrides days_per_week)"},
+          "long_run_day": WEEKDAY | {"description": "0=Monday..6=Sunday"},
+         "max_weekly_distance": {"type": "number", "exclusiveMinimum": 0},
          "hills": {"type": "boolean", "description": "Has hills nearby (default true)"},
-         "strength_days": {"type": "array", "items": {"type": "integer"}, "description": "Weekdays for strength (with include_strength)"},
-         "current_weekly_km": {"type": "number"}, "longest_recent_run_km": {"type": "number"},
+          "strength_days": WEEKDAYS | {"description": "Weekdays for strength (with include_strength)"},
+         "current_weekly_distance": {"type": "number", "minimum": 0}, "longest_recent_run": {"type": "number", "minimum": 0},
          "level": {"type": "string", "enum": ["beginner", "intermediate", "advanced"]},
-         "recent_race_distance": {"type": "string", "enum": list(RACE_DISTANCES_M)}, "recent_race_time": {"type": "string"},
+         "recent_race_event": {"type": "string", "enum": list(EVENTS)}, "recent_race_time": {"type": "string"},
          "goal_time": {"type": "string"}, "include_strength": {"type": "boolean"}},
-         "required": ["goal", "days_per_week", "current_weekly_km", "level"]}},
+         "required": ["goal", "days_per_week", "current_weekly_distance", "level"]}},
     {"name": "adapt_today_to_readiness", "description": "Adjusts today's workout to readiness (HRV/HR/sleep).",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "not_feeling_100", "description": "The athlete isn't 100%: reduces (or active rest) the next N days.",
@@ -174,67 +174,64 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "get_missed_sessions", "description": "Workouts from the last few days that weren't done and, for key sessions, the proposed slot to make them up this week.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "reschedule_missed", "description": "Reschedules a missed key session into its proposed slot (accept=true) or marks it as skipped (accept=false).",
-     "input_schema": {"type": "object", "properties": {"id": {"type": "integer"}, "accept": {"type": "boolean"}}, "required": ["id", "accept"]}},
+     "input_schema": {"type": "object", "properties": {"id": POSITIVE_ID, "accept": {"type": "boolean"}}, "required": ["id", "accept"]}},
     {"name": "report_break", "description": "The athlete has been off for N days (illness, injury, travel): closes the missed workouts, adjusts paces if needed and eases the return. Ask to confirm first.",
      "input_schema": {"type": "object", "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 120},
                                                          "reason": {"type": "string", "enum": ["illness", "injury", "travel", "other"]}}, "required": ["days"]}},
     {"name": "push_to_garmin", "description": "Sends workouts (ids) to the Garmin Connect calendar to sync with the watch.",
-     "input_schema": {"type": "object", "properties": {"ids": {"type": "array", "items": {"type": "integer"}}}, "required": ["ids"]}},
+     "input_schema": {"type": "object", "properties": {"ids": {"type": "array", "items": POSITIVE_ID, "minItems": 1, "uniqueItems": True}}, "required": ["ids"]}},
 ]
 
+_VALIDATORS = add_contract_fields(TOOLS)
+assert _VALIDATORS.keys() == results.PROJECTIONS.keys()
 
-def _display_pace_ranges(paces: dict, units: str) -> dict[str, str]:
-    return {zone: pace_range(bounds["fast"], bounds["slow"], units)
-            for zone, bounds in paces.items() if isinstance(bounds, dict)}
+def run_tool(s: Session, name: str, args: dict, context: Measurements | None = None) -> dict:
+    context = context or Measurements.resolve(s)
+    args = prepare_args(_VALIDATORS, name, args, context)
+    write = name in WRITES or args.get("save") is True
+    with (S.garmin.workout_lock if write else nullcontext()), (unit_settings_guard(s) if write else nullcontext()):
+        try:
+            context.check(s, write=write)
+            out = results.project(name, context, _dispatch(s, name, args))
+            context.check(s)
+            if write:
+                s.commit()
+            return out
+        except Exception:
+            s.rollback()
+            raise
 
 
-def _strip_heavy(ws: list[dict], units: str) -> list[dict]:
-    from ..training.workouts import Step, describe_steps
-    return [{k: v for k, v in w.items() if k not in ("steps", "description")} | {
-        "steps_readable": describe_steps([Step.from_dict(s) for s in w.get("steps", [])], unit_system=units),
-    } for w in ws]
-
-
-def _recent_activities(s: Session, days: int, units: str) -> list[dict]:
-    return [{**a, "pace_display": pace(a["pace_s_km"], units) if a.get("pace_s_km") else None,
-             "distance_display": distance(a["distance_m"], units) if a.get("distance_m") else None}
-            for a in S.recent_activities(s, days)]
-
-
-def run_tool(s: Session, name: str, args: dict) -> Any:
+def _dispatch(s: Session, name: str, args: dict) -> Any:
     today = dt.date.today()
     if name == "get_athlete_profile":
-        profile = S.athlete_profile(s)
-        units = S.get_settings(s)["unit_system"]
-        return {**profile, "unit_system": units, "paces_display": _display_pace_ranges(profile.get("paces", {}), units)}
+        return S.athlete_profile(s)
     if name == "update_athlete_profile":
-        return S.update_athlete(s, **args)
+        S.update_athlete(s, **args)
+        return S.athlete_profile(s)
     if name == "get_plan_overview":
-        p = S.plan_overview(s)
-        if not p:
-            return {"plan": None}
-        return {**{k: v for k, v in p.items() if k != "weeks"},
-                "weeks": [{k: v for k, v in w.items() if k != "workouts"} | {"n_workouts": len(w["workouts"])} for w in p["weeks"]]}
+        return S.plan_overview(s)
     if name == "get_workouts":
-        return _strip_heavy(S.list_workouts(s, args["start"], args["end"]), S.get_settings(s)["unit_system"])
+        return S.list_workouts(s, args["start"], args["end"])
     if name == "get_activity":
-        if "activity_id" not in args or set(args) - {"activity_id", "lap_offset", "lap_limit"}:
-            raise ValueError("get_activity requires activity_id and accepts only lap_offset and lap_limit")
-        return S.get_activity(s, **args)
+        try:
+            return S.get_activity(s, **args, tool_projection=True)
+        except S.ActivityNotFound:
+            raise ToolInputError("Activity not found.") from None
     if name == "get_recent_activities":
-        return _recent_activities(s, args.get("days", 21), S.get_settings(s)["unit_system"])
+        return S.recent_activities(s, args.get("days", 21))
     if name == "get_readiness":
-        return {**S.readiness_view(s), "last_14_days": S.wellness_rows(s, 14)}
+        return {**S.readiness_view(s, tool_projection=True), "last_14_days": S.wellness_rows(s, 14)}
     if name == "get_training_load":
         tl = S.training_load(s, 28)
         return {"series": tl["series"], "fitness_estimate_from_hr": S.fitness_estimate(s)}
     if name == "calculate_vdot":
-        v = vdot_from_race(RACE_DISTANCES_M[args["distance"]], parse_time(args["time"]))
-        paces = training_paces(v).as_dict()
-        units = S.get_settings(s)["unit_system"]
-        out = {"vdot": round(v, 1), "paces": paces, "paces_display": _display_pace_ranges(paces, units), "predictions": race_predictions(v)}
+        v = vdot_from_race(args["distance_m"], parse_time(args["time"]))
+        if not 20 <= v <= 85:
+            raise ToolInputError("The race distance and time do not produce a supported VDOT. Check both values.")
+        out = {"vdot": round(v, 1), "paces": training_paces(v).as_dict(), "predictions": race_predictions(v)}
         if args.get("save"):
-            out["recalibration"] = S.recalibrate_paces(s, v, f"{args['distance']} {args['time']}")
+            out["recalibration"] = S.recalibrate_paces(s, v, "Race result")
         return out
     if name == "create_workout":
         return S.save_custom_workout(s, args["date"], args["title"], args["type"], args["steps"],
@@ -243,7 +240,7 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
         S.delete_workout(s, args["id"])
         return {"ok": True}
     if name == "add_extra_run":
-        return S.add_extra_run(s, args["date"], args.get("km"))
+        return S.add_extra_run(s, args["date"], args.get("km"), tool_projection=True)
     if name == "get_personal_records":
         return S.personal_records(s)
     if name == "get_race_predictions":
@@ -251,22 +248,11 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
     if name == "list_races":
         return S.list_races(s)
     if name == "get_race_strategy":
-        from ..training.vdot import fmt_pace, fmt_time
-
-        st = S.race_strategy(s, args["id"], args.get("mode"))
-        units = st["segment_unit"]
-        return {"carrera": st["race"]["name"], "fecha": st["race"]["date"], "salida": st["start_time"], "modo": st["mode"],
-                 "objetivo": fmt_time(st["target_s"]), "media": fmt_pace(st["avg_pace_s"]), "mitad": fmt_time(st["half_s"]) if st["half_s"] else None,
-                 "avg_pace_display": pace(st["avg_pace_s"], units),
-                 "recorrido": {k: st["course"][k] for k in ("name", "approx", "flat", "gain_m", "loss_m", "factor")},
-                 "prediccion": {k: fmt_time(v) for k, v in st["prediction"]["modes"].items()}, "tiempo": st["weather"],
-                 "km": [f"{k['km']}: {fmt_pace(k['pace_s'])} {k['terrain']}{' — ' + k['note'] if k['note'] else ''}" for k in st["kms"]],
-                 "segments": [{**row, "pace_display": pace(row["pace_s"], units)} for row in st["segments"]],
-                 "unit_system": units, "avg_pace_s_km": st["avg_pace_s"], "comida": st["fuel"]}
+        return S.race_strategy(s, args["id"], args.get("mode"), tool_projection=True)
     if name == "search_race_calendar":
         from ..integrations import orycron
         if args.get("external_id"):
-            return orycron.event(args["external_id"])
+            return orycron.event(args["external_id"], exact_distances=True)
         q = (args.get("query") or "").lower()
         return [i for i in orycron.upcoming() if not q or q in i["name"].lower()]
     if name == "add_race":
@@ -279,8 +265,7 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
     if name == "move_workout":
         return S.move_workout(s, args["id"], args["date"], bool(args.get("swap")))
     if name == "generate_plan":
-        p = S.create_plan(s, args)
-        return {k: v for k, v in p.items() if k != "weeks"} | {"n_weeks": len(p["weeks"])}
+        return S.create_plan(s, args)
     if name == "adapt_today_to_readiness":
         return S.adapt_today(s, today.isoformat())
     if name == "get_missed_sessions":
@@ -290,19 +275,24 @@ def run_tool(s: Session, name: str, args: dict) -> Any:
     if name == "report_break":
         return S.report_break(s, int(args["days"]), args.get("reason", "other"))
     if name == "not_feeling_100":
-        return _strip_heavy(S.not_feeling_well(s, args["days"], args.get("mode", "reduce")), S.get_settings(s)["unit_system"])
+        return S.not_feeling_well(s, args["days"], args.get("mode", "reduce"))
     if name == "push_to_garmin":
         return S.push_to_garmin(s, args["ids"])
-    raise ValueError(f"herramienta desconocida: {name}")
+    raise ToolInputError("Unknown tool.")
 
 
-def _history(s: Session) -> list[dict]:
-    return [{"role": m.role, "content": m.content}
-            for m in s.exec(select(ChatMessage).where(ChatMessage.role != "oa").order_by(ChatMessage.id)).all()]
+def _history(s: Session, context: Measurements, family: str) -> list[dict]:
+    return [message for row in s.exec(select(ChatMessage).where(ChatMessage.role == family).order_by(col(ChatMessage.id))).all()
+            if row.content.get("revision") == context.revision for message in row.content["messages"]]
 
 
-def _save(s: Session, role: str, content: Any) -> None:
-    s.add(ChatMessage(role=role, content=content))
+def _save_turn(s: Session, context: Measurements | None, family: str, messages: list[dict], user: str,
+               reply: str, tools: list[dict]) -> None:
+    # A single record prevents partially completed or interleaved tool pairs from entering replay.
+    if context is not None:
+        context.check(s, write=True)
+    s.add(ChatMessage(role=family, content={"revision": context.revision if context else None, "messages": messages,
+                                          "user": user, "reply": reply, "tools": tools}))
     s.commit()
 
 
@@ -336,9 +326,7 @@ def provider_info() -> dict:
 
 
 def chat(s: Session, user_text: str) -> dict:
-    if provider() != "anthropic":
-        return _chat_openai_compat(s, user_text)
-    return _chat_anthropic(s, user_text)
+    return _chat_turn(s, user_text)
 
 
 def _openai_client():
@@ -352,86 +340,35 @@ def _openai_client():
     return openai.OpenAI(base_url=os.getenv("OPENRUN_BASE_URL", base), api_key=key, max_retries=4, timeout=120)
 
 
-def context_snapshot(s: Session) -> str:
+def context_snapshot(s: Session, context: Measurements | None = None) -> str:
     """Compact JSON of what the coach usually needs, so small models answer in 1 round instead of 6."""
     today = dt.date.today()
-    units = S.get_settings(s)["unit_system"]
-    snap: dict[str, Any] = {"hoy": today.isoformat(), "unit_system": units}
-
-    def part(key: str, fn) -> None:
-        try:
-            v = fn()
-            if v not in (None, [], {}):
-                snap[key] = v
-        except Exception:  # noqa: BLE001 - a missing piece must not break the chat
-            pass
-
-    def athlete():
-        a = S.athlete_profile(s)
-        return {"vdot": a.get("vdot"), "fc_max": a.get("max_hr"), "fc_reposo": a.get("rest_hr"), "lthr": a.get("lthr"),
-                "ritmos_por_zona": _display_pace_ranges(a.get("paces", {}), units)}
-
-    def plan():
-        p = S.plan_overview(s)
-        if not p:
-            return None
-        cur = next((w for w in p["weeks"] if w["start"] <= today.isoformat() <= w["end"]), None)
-        return {"nombre": p["name"], "objetivo": p["goal"], "inicio": p["start_date"], "carrera": p.get("race_date"), "semanas": len(p["weeks"]),
-                "semana_actual": {"n": cur["index"], "fase": cur["phase"], "km_plan": cur["planned_km"], "km_hechos": cur["done_km"]} if cur else None}
-
-    def next_days():
-        ws = S.list_workouts(s, today.isoformat(), (today + dt.timedelta(days=7)).isoformat())
-        if not ws:  # before the plan starts: show its first sessions
-            p = S.plan_overview(s)
-            ws = p["weeks"][0]["workouts"] if p and p["weeks"] else []
-        return [{"id": w["id"], "fecha": w["date"], "titulo": w["title"], "km": w.get("distance_km"), "deporte": w.get("sport"),
-                 "estado": w["status"], "en_garmin": bool(w.get("garmin_workout_id"))} for w in ws[:10]]
-
-    def readiness():
-        r = S.readiness_today(s)
-        return {k: r.get(k) for k in ("status", "reasons", "hrv_7d", "swc_low", "swc_high")}
-
-    def load():
-        series = S.training_load(s, 28)["series"]
-        last = series[-1] if series else {}
-        return {k: last.get(k) for k in ("ctl", "atl", "tsb", "acwr")}
-
-    def activities():
-        out = []
-        for a in _recent_activities(s, 14, units)[:8]:
-            out.append({"fecha": a["date"], "nombre": (a.get("name") or "")[:40], "deporte": a.get("sport"),
-                        "distance_display": a["distance_display"], "pace_display": a["pace_display"],
-                        "fc": a.get("avg_hr"), "analisis": (a.get("analysis") or {}).get("verdict"),
-                        **({"self_evaluation": a["self_evaluation"]} if a.get("self_evaluation") else {})})
-        return out
-
-    def records():
-        r = S.personal_records(s)["records"]
-        return {w: {k: f"{v['time']} ({v['date']})" for k, v in r[w].items() if k in ("1k", "5k", "10k", "half", "marathon")} for w in ("all", "1y")}
-
-    def predictions():
-        p = S.race_time_predictions(s)
-        return {"consenso": {k: v["time"] for k, v in p["consensus"].items()}, "vdot_consenso": p.get("consensus_vdot"),
-                "modelos": {m["label"]: {"fuente": m.get("source"), **{k: v["time"] for k, v in m["times"].items()}} for m in p["models"].values()},
-                "tendencia_vdot_mensual": p.get("trend"), "sugerir_recalibrar_a": p.get("suggest_vdot")}
-
-    def races():
-        return [{"id": r["id"], "nombre": r["name"], "fecha": r["date"], "km": round(r["distance_m"] / 1000, 1) if r.get("distance_m") else None,
-                 "prioridad": r["priority"]} for r in S.list_races(s) if r["days_to_go"] >= 0]
-
-    for key, fn in (("atleta", athlete), ("plan", plan), ("proximos_entrenos", next_days), ("readiness", readiness),
-                     ("carga", load), ("actividades_14d", activities),
-                     ("self_evaluation_14d", lambda: S.run_feedback_summary(s, today - dt.timedelta(days=13), today)),
-                     ("records", records), ("predicciones", predictions),
-                    ("carreras", races)):
-        part(key, fn)
+    u = context or Measurements.resolve(s)
+    current_plan = S.plan_overview(s)
+    overview = results.plan(u, current_plan)
+    workouts = S.list_workouts(s, today.isoformat(), (today + dt.timedelta(days=7)).isoformat())
+    if not workouts and current_plan and current_plan["weeks"]:
+        workouts = current_plan["weeks"][0]["workouts"]
+    if overview:
+        overview["week_count"] = len(overview["weeks"])
+        overview["current_week"] = next((w for w in overview.pop("weeks") if w["start"] <= today.isoformat() <= w["end"]), None)
+    last_load = S.training_load(s, 28)["series"][-1:]
+    snap = u.metadata() | {
+        "date": today.isoformat(), "profile": results.profile(u, S.athlete_profile(s)), "plan": overview,
+        "upcoming_workouts": [results.workout(u, w, details=False) for w in workouts[:10]],
+        "readiness": results.readiness(u, S.readiness_view(s, tool_projection=True)),
+        "load": results.load(u, {"series": last_load})["series"],
+        "activities_14d": [results.activity(u, a) for a in S.recent_activities(s, 14)[:8]],
+        "self_evaluation_14d": results.feedback_summary(S.run_feedback_summary(s, today - dt.timedelta(days=13), today)),
+        "records": results.records(u, S.personal_records(s)), "predictions": results.predictions(u, S.race_time_predictions(s)),
+        "races": [results.race(u, r) for r in S.list_races(s) if r["days_to_go"] >= 0],
+    }
     return json.dumps(snap, ensure_ascii=False, default=str)
 
 
-def system_prompt(s: Session) -> str:
+def system_prompt(s: Session, context: Measurements | None = None) -> str:
     base = SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language_name())
-    units = S.get_settings(s)["unit_system"]
-    return f"{base}\n\nThe athlete prefers {units} units.\n{UNIT_INSTRUCTIONS}{SNAPSHOT_INTRO}{context_snapshot(s)}"
+    return f"{base}\n\n{UNIT_INSTRUCTIONS}{SNAPSHOT_INTRO}{context_snapshot(s, context)}"
 
 
 # Small free models sometimes leak tokens from other scripts (Hangul, CJK, Cyrillic...) into Spanish text.
@@ -475,8 +412,6 @@ def _completion(client, model: str, messages: list[dict], tools: list[dict], str
         kw["reasoning_effort"] = effort
     if not stream:
         msg = client.chat.completions.create(**kw).choices[0].message
-        if msg.content:
-            yield "text", sanitize(msg.content)
         yield "message", {"content": sanitize(msg.content or ""), "tool_calls": [_dump_call(c) for c in (msg.tool_calls or [])]}
         return
     content, calls = [], {}
@@ -497,10 +432,7 @@ def _completion(client, model: str, messages: list[dict], tools: list[dict], str
             last_think = time.time()
             yield "thinking", None
         if delta.content:
-            clean = sanitize(delta.content)
-            content.append(clean)
-            if clean:
-                yield "text", clean
+            content.append(delta.content)
         for tc in delta.tool_calls or []:
             slot = calls.setdefault(tc.index, {"id": None, "type": "function", "function": {"name": "", "arguments": ""}})
             if tc.id:
@@ -510,7 +442,7 @@ def _completion(client, model: str, messages: list[dict], tools: list[dict], str
             if tc.function and tc.function.arguments:
                 slot["function"]["arguments"] += tc.function.arguments
     tool_calls = [c | {"id": c["id"] or f"call_{i}"} for i, c in sorted(calls.items())]
-    yield "message", {"content": "".join(content), "tool_calls": tool_calls}
+    yield "message", {"content": sanitize("".join(content)), "tool_calls": tool_calls}
 
 
 def complete(system: str, prompt: str, max_tokens: int = 900) -> str | None:
@@ -544,33 +476,64 @@ def complete(system: str, prompt: str, max_tokens: int = 900) -> str | None:
 
 
 def chat_events(s: Session, user_text: str):
-    """One user turn as a stream of events: {"type": "text"|"tool"|"status"|"done", ...}.
-    Same tool loop for any OpenAI-compatible provider; falls back to the next model on errors."""
+    """Stream status and tool events, then publish the validated reply."""
+    anthropic_provider = provider() == "anthropic"
+    family = "anthropic_turn" if anthropic_provider else "oa_turn"
+    events = _anthropic_events if anthropic_provider else _openai_events
+    context = Measurements.resolve(s)
+    tool_log: list[dict] = []
+    finished = False
+    try:
+        for event in events(s, user_text, context, family, tool_log):
+            if event["type"] == "done":
+                messages = event.pop("replay", None)
+                if messages is not None:
+                    try:
+                        _save_turn(s, context, family, messages, user_text, event["reply"], tool_log)
+                    except ContextChanged:
+                        event["reply"] = Measurements.resolve(s).clarification()
+                        messages = None
+                if messages is None and any(item["ok"] for item in tool_log):
+                    _save_turn(s, None, family, [], user_text, event["reply"], tool_log)
+                finished = True
+            yield event
+    finally:
+        # A disconnect or unexpected provider error can happen after a service committed.
+        if not finished and any(item["ok"] for item in tool_log):
+            s.rollback()
+            _save_turn(s, None, family, [], user_text, _("coach.aiModelNotResponding"), tool_log)
+
+
+def _openai_events(s: Session, user_text: str, context: Measurements, family: str, tool_log: list[dict]) -> Iterator[dict]:
     import openai
-    _save(s, "oa", [{"role": "user", "content": user_text}])
+
+    turns = [{"role": "user", "content": user_text}]
+    history = _history(s, context, family)
+    if not context.accepts(user_text):
+        reply = context.clarification()
+        yield {"type": "done", "reply": reply, "tools": tool_log, "replay": []}
+        return
     client = _openai_client()
     models = _models()
-    system = system_prompt(s)
     tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
              for t in TOOLS]
-    tool_log: list[dict] = []
-    reply: list[str] = []
     stream = provider() in STREAMING
     for _round in range(MAX_TOOL_ROUNDS):
-        history = [m.content[0] for m in s.exec(select(ChatMessage).where(ChatMessage.role == "oa").order_by(ChatMessage.id)).all()]
+        system = system_prompt(s, context)
         msg = None
         while models:
             try:
-                round_text = []
-                for kind, val in _completion(client, models[0], [{"role": "system", "content": system}, *history], tools, stream):
-                    if kind == "text":
-                        round_text.append(val)
-                        yield {"type": "text", "delta": val}
-                    elif kind == "thinking":
+                context.check(s)
+                for kind, val in _completion(client, models[0], [{"role": "system", "content": system}, *history, *turns], tools, stream):
+                    if kind == "thinking":
                         yield {"type": "status", "text": _("coach.thinking")}
-                    else:
+                    elif kind == "message":
                         msg = val
+                context.check(s)
                 break
+            except ContextChanged:
+                yield {"type": "done", "reply": Measurements.resolve(s).clarification(), "tools": tool_log}
+                return
             except openai.AuthenticationError:
                 yield {"type": "done", "reply": _("coach.apiKeyMissingInvalid", provider=provider()), "tools": tool_log, "error": True}
                 return
@@ -584,39 +547,47 @@ def chat_events(s: Session, user_text: str):
             except (openai.RateLimitError, openai.NotFoundError, openai.InternalServerError) as e:
                 err = f"error {getattr(e, 'status_code', '')}".strip()
             except openai.APIStatusError as e:
-                yield {"type": "done", "reply": _("coach.providerError", code=e.status_code, msg=e.message), "tools": tool_log, "error": True}
+                yield {"type": "done", "reply": _("coach.providerError", code=e.status_code, msg=""), "tools": tool_log, "error": True}
                 return
             failed = models.pop(0)
-            if round_text:
-                yield {"type": "text", "delta": "\n\n"}
             if not models:
                 yield {"type": "done", "reply": _("coach.aiModelNotResponding"), "tools": tool_log, "error": True}
                 return
             yield {"type": "status", "text": _("coach.trying", failed=failed, err=err, model=models[0])}
+        if msg is None:
+            yield {"type": "done", "reply": _("coach.aiModelNotResponding"), "tools": tool_log, "error": True}
+            return
         calls = msg["tool_calls"]
-        if msg["content"]:
-            reply.append(msg["content"])
-        _save(s, "oa", [{"role": "assistant", "content": msg["content"], **({"tool_calls": calls} if calls else {})}])
-        if not calls:  # the last round is the answer; earlier text was preamble before tool calls
-            yield {"type": "done", "reply": msg["content"] or "\n\n".join(reply), "tools": tool_log}
+        if not context.accepts_reply(msg["content"]):
+            reply = context.clarification()
+            yield {"type": "done", "reply": reply, "tools": tool_log, "replay": []}
+            return
+        turns.append({"role": "assistant", "content": msg["content"], **({"tool_calls": calls} if calls else {})})
+        if not calls:
+            reply = msg["content"] or next((m["content"] for m in reversed(turns[:-1]) if m["role"] == "assistant" and m["content"]), "")
+            yield {"type": "done", "reply": reply, "tools": tool_log, "replay": turns}
             return
         for c in calls:
             name = c["function"]["name"]
-            yield {"type": "tool", "name": name}
+            if name in _VALIDATORS:
+                yield {"type": "tool", "name": name}
             try:
-                out = run_tool(s, name, json.loads(c["function"]["arguments"] or "{}"))
-                content = json.dumps(out, default=str, ensure_ascii=False)[:60000]
+                content = json.dumps(run_tool(s, name, json.loads(c["function"]["arguments"] or "{}"), context), default=str, ensure_ascii=False)
                 tool_log.append({"tool": name, "ok": True})
+            except ContextChanged:
+                yield {"type": "done", "reply": Measurements.resolve(s).clarification(), "tools": tool_log}
+                return
             except Exception as e:  # noqa: BLE001
-                content = f"Error: {e}"
-                tool_log.append({"tool": name, "ok": False, "error": str(e)})
-            _save(s, "oa", [{"role": "tool", "tool_call_id": c["id"], "content": content}])
-        if calls:
-            system = system_prompt(s)  # tools may have changed the plan: refresh the summary
+                s.rollback()
+                c["function"]["arguments"] = "{}"
+                c["function"]["name"] = name if name in _VALIDATORS else "unknown_tool"
+                content = f"Error: {tool_error(e)}"
+                tool_log.append({"tool": c["function"]["name"], "ok": False, "error": tool_error(e)})
+            turns.append({"role": "tool", "tool_call_id": c["id"], "content": content})
     yield {"type": "done", "reply": _("coach.iReachedStepLimit"), "tools": tool_log}
 
 
-def _chat_openai_compat(s: Session, user_text: str) -> dict:
+def _chat_turn(s: Session, user_text: str) -> dict:
     out: dict = {}
     for ev in chat_events(s, user_text):
         if ev["type"] == "done":
@@ -624,63 +595,96 @@ def _chat_openai_compat(s: Session, user_text: str) -> dict:
     return out
 
 
-def _chat_anthropic(s: Session, user_text: str) -> dict:
-    """Run one user turn through the manual tool loop. History is append-only (thinking blocks preserved)."""
-    _save(s, "user", [{"type": "text", "text": user_text}])
+def _anthropic_events(s: Session, user_text: str, context: Measurements, family: str, tool_log: list[dict]) -> Iterator[dict]:
+    turns = [{"role": "user", "content": [{"type": "text", "text": user_text}]}]
+    history = _history(s, context, family)
+    if not context.accepts(user_text):
+        reply = context.clarification()
+        yield {"type": "done", "reply": reply, "tools": tool_log, "replay": []}
+        return
     client = _client()
-    system = system_prompt(s)
-    tool_log: list[dict] = []
     for _round in range(MAX_TOOL_ROUNDS):
+        yield {"type": "status", "text": _("coach.thinking")}
         try:
+            system = system_prompt(s, context)
+            context.check(s)
             resp = client.beta.messages.create(
                 model=MODEL,
                 max_tokens=16000,
                 system=[{"type": "text", "text": system}],
                 tools=TOOLS,
-                messages=_history(s),
+                messages=[*history, *turns],
                 thinking={"type": "adaptive"},
                 output_config={"effort": EFFORT},
                 cache_control={"type": "ephemeral"},
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
             )
+            context.check(s)
+        except ContextChanged:
+            yield {"type": "done", "reply": Measurements.resolve(s).clarification(), "tools": tool_log}
+            return
         except anthropic.AuthenticationError:
-            return {"reply": _("coach.anthropicApiKeyAnthropic"), "tools": tool_log, "error": True}
+            yield {"type": "done", "reply": _("coach.anthropicApiKeyAnthropic"), "tools": tool_log, "error": True}
+            return
         except anthropic.RateLimitError:
-            return {"reply": _("coach.apiRateLimitReached"), "tools": tool_log, "error": True}
+            yield {"type": "done", "reply": _("coach.apiRateLimitReached"), "tools": tool_log, "error": True}
+            return
         except anthropic.APIStatusError as e:
-            return {"reply": _("coach.apiError", code=e.status_code, msg=e.message), "tools": tool_log, "error": True}
+            yield {"type": "done", "reply": _("coach.apiError", code=e.status_code, msg=""), "tools": tool_log, "error": True}
+            return
         except anthropic.APIConnectionError:
-            return {"reply": _("coach.cannotConnectAnthropicApi"), "tools": tool_log, "error": True}
+            yield {"type": "done", "reply": _("coach.cannotConnectAnthropicApi"), "tools": tool_log, "error": True}
+            return
 
         content = [b.model_dump(exclude_none=True) for b in resp.content]
-        _save(s, "assistant", content)
+        text = "\n".join(b.text for b in resp.content if b.type == "text")
+        if not context.accepts_reply(text) or any(not context.accepts(b.get("thinking") or "") for b in content if b["type"] == "thinking"):
+            reply = context.clarification()
+            yield {"type": "done", "reply": reply, "tools": tool_log, "replay": []}
+            return
+        turns.append({"role": "assistant", "content": content})
 
         if resp.stop_reason == "refusal":
-            return {"reply": _("coach.iTHelpRequest"), "tools": tool_log}
+            yield {"type": "done", "reply": _("coach.iTHelpRequest"), "tools": tool_log}
+            return
         if resp.stop_reason != "tool_use":
-            text = "\n".join(b.text for b in resp.content if b.type == "text")
-            return {"reply": text, "tools": tool_log}
+            yield {"type": "done", "reply": text, "tools": tool_log, "replay": turns}
+            return
 
         results = []
-        for b in resp.content:
+        for b, stored in zip(resp.content, content):
             if b.type != "tool_use":
                 continue
+            if b.name in _VALIDATORS:
+                yield {"type": "tool", "name": b.name}
             try:
-                out = run_tool(s, b.name, b.input if isinstance(b.input, dict) else json.loads(b.input))
-                results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, default=str, ensure_ascii=False)[:60000]})
+                out = run_tool(s, b.name, b.input if isinstance(b.input, dict) else json.loads(b.input), context)
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(out, default=str, ensure_ascii=False)})
                 tool_log.append({"tool": b.name, "ok": True})
+            except ContextChanged:
+                yield {"type": "done", "reply": Measurements.resolve(s).clarification(), "tools": tool_log}
+                return
             except Exception as e:  # noqa: BLE001 - surface tool errors to the model
-                results.append({"type": "tool_result", "tool_use_id": b.id, "content": f"Error: {e}", "is_error": True})
-                tool_log.append({"tool": b.name, "ok": False, "error": str(e)})
-        _save(s, "user", results)
-    return {"reply": _("coach.iReachedStepLimit"), "tools": tool_log}
+                s.rollback()
+                stored.update(input={}, name=b.name if b.name in _VALIDATORS else "unknown_tool")
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": f"Error: {tool_error(e)}", "is_error": True})
+                tool_log.append({"tool": stored["name"], "ok": False, "error": tool_error(e)})
+        turns.append({"role": "user", "content": results})
+    yield {"type": "done", "reply": _("coach.iReachedStepLimit"), "tools": tool_log}
 
 
 def visible_history(s: Session) -> list[dict]:
     out = []
     oa = provider() != "anthropic"
-    for m in s.exec(select(ChatMessage).order_by(ChatMessage.id)).all():
+    for m in s.exec(select(ChatMessage).order_by(col(ChatMessage.id))).all():
+        if m.role in ("oa_turn", "anthropic_turn"):
+            if (m.role == "oa_turn") == oa:
+                out.append({"role": "user", "text": m.content["user"], "tools": []})
+                if m.content["tools"]:
+                    out.append({"role": "tool", "text": "", "tools": [t["tool"] for t in m.content["tools"]]})
+                out.append({"role": "assistant", "text": m.content["reply"], "tools": []})
+            continue
         if (m.role == "oa") != oa:
             continue
         if m.role == "oa":

@@ -5,7 +5,7 @@ One Python process serves the API and the built web app. A background thread run
 ```
 browser / PWA ──HTTP──► FastAPI (backend/app/main.py) ──► services.py
 MCP client ──Streamable HTTP──► FastAPI /api/mcp ──► mcp_http.py ──► ai/coach.py
-MCP client ──stdio──► mcp_server.py ──► ai/coach.py (local DB) or FastAPI /api/tools/* (HTTPS)
+MCP client ──stdio──► mcp_server.py ──► ai/coach.py (local DB) or FastAPI /api/tools/v1/* (HTTPS)
 ai/coach.py ──► services.py ──► training/ (pure rules), integrations/ (Garmin, files, weather…)
 scheduler.py (thread): daily routine, intraday sync, backups ──► services.py
 ```
@@ -19,7 +19,8 @@ scheduler.py (thread): daily routine, intraday sync, backups ──► services.
 | `training/` | Pure, unit-tested training rules: `vdot.py` (Daniels), `plan.py` (plan generator), `workouts.py` (session library), `load.py` (TRIMP, CTL/ATL, readiness), `adapt.py` (readiness adjustments), `replan.py` (missed sessions, breaks), `analysis.py` (post-run analysis, pace insights), `heat.py`, `race_plan.py` (race strategy), `records.py` (PRs, predictions), `strength.py` |
 | `integrations/` | `garmin.py` (python-garminconnect, one session per user), `history_import.py` (FIT/GPX/TCX/Strava), `zepp.py`, `orycron.py` (race calendar) |
 | `ai/coach.py` | System prompt, tool definitions and the tool loop for Anthropic and OpenAI-compatible providers; `run_tool()` is shared with the MCP server |
-| `mcp_server.py` | MCP stdio server: same tools, run against the local database or a remote server's `/api/tools/*` |
+| `ai/measurements.py`, `ai/tool_inputs.py`, `ai/tool_results.py` | Account-scoped model vocabulary, validated input mapping and allowlisted projections shared by chat, MCP and background coaching |
+| `mcp_server.py` | MCP stdio server: same tools, run against the local database or a compatible remote server's `/api/tools/v1/*` |
 | `mcp_http.py` | Stateless Streamable HTTP adapter for `/api/mcp`; FastAPI authenticates each request with a personal bearer token and tools run with a fresh session scoped to that account |
 | `db.py` | SQLModel tables and lightweight migrations (new nullable columns are added on start) |
 | `tenancy.py` | Per-user data isolation (below) |
@@ -48,7 +49,7 @@ On eight labeled synthetic batches (`backend/tests/test_matching.py`), the old f
 
 ### The coach never computes paces
 
-The model chooses *what* to do (a 6×800 m session, move the long run…); the server turns it into paces from the athlete's VDOT and checks it against the plan rules. This keeps advice consistent across providers and safe with small models.
+The model chooses what to do; the server computes paces from the athlete's VDOT and checks the plan rules. Model-facing distances and pace labels use the account's configured vocabulary. The measurement adapter maps writes to canonical service values after validating the account revision. Each turn freezes that revision; provider history and background prose caches are partitioned by it, while visible chat history remains available. The web API, stored prescriptions and Garmin execution continue to use canonical values.
 
 ## Frontend (`frontend/src/`)
 

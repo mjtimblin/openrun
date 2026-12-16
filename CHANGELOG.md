@@ -9,6 +9,7 @@ All notable changes to OpenRun are documented here. The format follows [Keep a C
 - `get_activity` for the AI coach and local/remote MCP: recorded laps, website-equivalent linked-workout comparisons, current configured-unit display strings, and safe pagination without GPS or streams.
 
 ### Changed
+- **Breaking AI/MCP tool contract:** tools use the account's configured units throughout, with neutral input fields, labelled paces and a profile revision for measurement writes. Upgrade the server before the stdio bridge, refresh tools and start a new external conversation. The legacy bridge endpoint no longer executes tools. See [MCP upgrade instructions](docs/mcp.md#measurement-contract).
 - **Activities** is now its own section (it was the last tab of Progress), with 3 or 12 months of history and totals for distance, time and elevation gain. Each row shows distance, time, pace, climb and heart rate.
 - Every activity opens with a summary: distance, time, average pace, elevation gain and loss, average/max HR and cadence. The elevation profile comes right after the map.
 - Plain language instead of jargon: intensity words instead of Z1–Z6, *Fitness / Fatigue / Freshness / Load vs usual* instead of CTL / ATL / TSB / ACWR (with a one-line explanation), *How you are today* with advice instead of raw HRV numbers, and the plan header shows the estimated goal time instead of VDOT.

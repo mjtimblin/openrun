@@ -27,20 +27,23 @@ from .training import records as R
 from .training import workouts as W
 from .training.plan import TYPE_FAMILY, PlanRequest, _fit_native, alternatives, generate_plan, resolve_vdot, week_monday
 from .training.vdot import RACE_DISTANCES_M, fmt_time, parse_time, race_predictions, training_paces, vdot_from_race
-from .units import METRIC_POLICY, MILE_M, PACE_RANGE_INSTRUCTION, elevation, pace, pace_range, policy_for, validate_unit_system
+from .units import METRIC_POLICY, MILE_M, elevation, pace, pace_range, policy_for, validate_unit_system
 from .units import distance as units_distance
 from .units import duration as units_duration
 
 log = logging.getLogger(__name__)
 
 
-def get_athlete(s: Session) -> Athlete:
+def get_athlete(s: Session, *, commit: bool = True) -> Athlete:
     a = s.exec(select(Athlete)).first()
     if not a:
         a = Athlete()
         s.add(a)
-        s.commit()
-        s.refresh(a)
+        if commit:
+            s.commit()
+            s.refresh(a)
+        else:
+            s.flush()
     return a
 
 
@@ -56,15 +59,19 @@ def athlete_profile(s: Session) -> dict:
 
 
 def update_athlete(s: Session, **fields) -> dict:
+    _set_athlete_fields(s, fields)
+    s.commit()
+    return athlete_profile(s)
+
+
+def _set_athlete_fields(s: Session, fields: dict) -> None:
     if fields.keys() & {"id", "user_id"}:
         raise ValueError("Athlete identity fields cannot be updated")
-    a = get_athlete(s)
+    a = get_athlete(s, commit=False)
     for k, v in fields.items():
         if v is not None and k in Athlete.model_fields:
             setattr(a, k, v)
     s.add(a)
-    s.commit()
-    return athlete_profile(s)
 
 
 def set_race_result(s: Session, distance: str, time: str) -> dict:
@@ -115,7 +122,7 @@ def create_plan(s: Session, params: dict, *, preview: bool = False) -> dict:
         return {"name": summary["name"], "warnings": summary["warnings"],
                 "weekly_km": [week["planned_km"] for week in weeks], "longest_km": max(runs, default=0)}
     if not a or not a.vdot or p.get("recent_race_distance"):
-        update_athlete(s, vdot=round(resolve_vdot(req), 1), vdot_source="plan setup")
+        _set_athlete_fields(s, {"vdot": round(resolve_vdot(req), 1), "vdot_source": "plan setup"})
 
     plan = Plan(name=summary["name"], goal=summary["goal"],
                 request={k: v if v is None or isinstance(v, (bool, int, float, list)) else str(v) for k, v in {**params, "prescription_policy": req.prescription_policy}.items()},
@@ -140,7 +147,7 @@ def create_plan(s: Session, params: dict, *, preview: bool = False) -> dict:
 
 def plan_overview(s: Session) -> dict | None:
     plan = active_plan(s)
-    if not plan:
+    if not plan or not plan.summary.get("start_date"):
         return None
     pws = s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id == plan.id).order_by(PlannedWorkout.date)).all()
     meta = {w["index"]: w for w in plan.summary.get("weeks", [])}
@@ -279,7 +286,7 @@ def _fill_paces(steps: list[dict], vdot: float) -> list[dict]:
 def save_custom_workout(s: Session, date: str, title: str, type: str, steps: list[dict], description: str = "",
                         intensity: str = "moderate", replace_id: int | None = None) -> dict:
     """Validate a workout from structured steps; pace targets are derived from the athlete's VDOT zones."""
-    a = get_athlete(s)
+    a = get_athlete(s, commit=False)
     vdot = a.vdot or 40.0
     w = W.Workout.from_dict({"type": type, "title": title, "description": description,
                              "steps": _fill_paces(steps, vdot), "intensity": intensity, "date": date})
@@ -308,10 +315,10 @@ def _run_km(s: Session, start: dt.date, days: int = 7) -> float:
     return sum(w.get("distance_km") or 0 for w in ws if w.get("sport") == "running" and w["status"] != "skipped")
 
 
-def add_extra_run(s: Session, date: str, km: float | None = None) -> dict:
+def add_extra_run(s: Session, date: str, km: float | None = None, *, tool_projection: bool = False) -> dict:
     """Add an optional easy run to a week. Extra volume stays at E pace so the 80/20 split holds,
     and we warn when it pushes the week > 10 % above the previous one (Nielsen 2014; Gabbett 2016)."""
-    a = get_athlete(s)
+    a = get_athlete(s, commit=False)
     d = dt.date.fromisoformat(date)
     monday = d - dt.timedelta(days=d.weekday())
     week_km = _run_km(s, monday)
@@ -344,7 +351,7 @@ def add_extra_run(s: Session, date: str, km: float | None = None) -> dict:
     nxt = list_workouts(s, (d + dt.timedelta(days=1)).isoformat(), (d + dt.timedelta(days=1)).isoformat())
     if any(x.get("intensity") in ("moderate", "high") or x.get("type") == "long" for x in nxt):
         warnings.append(_("service.tomorrowKeySessionKeep"))
-    return {**workout_dict(pw, get_settings(s)["unit_system"]), "week_km": round(new_km, 1), "warnings": warnings}
+    return {**workout_dict(pw, get_settings(s)["unit_system"]), "week_km": new_km if tool_projection else round(new_km, 1), "warnings": warnings}
 
 
 def _week_of(s: Session, plan: Plan | None, date: str) -> int:
@@ -1195,15 +1202,18 @@ JSON with their state today (0-100 readiness score and its parts, planned workou
 sentences (60 words max.) why the proposal makes sense or why they can train as planned. Quote 1-2 concrete figures. No lists."""
 
 
-def readiness_view(s: Session, explain: bool = False) -> dict:
+def readiness_view(s: Session, explain: bool = False, *, tool_projection: bool = False) -> dict:
     """Readiness + what it means for today's session: a proposal the athlete accepts or dismisses."""
+    from .ai.measurements import ContextChanged, Measurements
+
+    context = Measurements.resolve(s)
     today = dt.date.today().isoformat()
     r = readiness_today(s)
     a = get_athlete(s)
     pws = [p for p in s.exec(select(PlannedWorkout).where(PlannedWorkout.date == today)).all()
            if p.data.get("sport") == "running" and p.status in ("planned", "modified")]
     pw = pws[0] if pws else None
-    units = get_settings(s)["unit_system"]
+    units = context.units
     proposal = None
     dismissed = meta_get(s, "readiness_dismissed").get("date") == today
     if pw and pw.status == "planned" and (not pw.automatic_change or _is_restored_workout(pw)) and r["status"] in ("amber", "red") and not dismissed:
@@ -1211,33 +1221,51 @@ def readiness_view(s: Session, explain: bool = False) -> dict:
         if new is not pw.data:
             proposal = {"workout_id": pw.id, "from": W.present_workout(pw.data, units).get("title"), "to": W.present_workout(new, units).get("title"),
                         "to_km": new.get("distance_km"), "reason": msg}
-    out = {"readiness": r, "workout": workout_dict(pw, get_settings(s)["unit_system"]) if pw else None, "proposal": proposal,
+            if explain or tool_projection:
+                proposal["workout"] = W.present_workout(new, units)
+    out = {"readiness": r, "workout": workout_dict(pw, units) if pw else None, "proposal": proposal,
            "checkin": next(({k: w.get(k) for k in ("feel", "legs", "sick")} for w in wellness_rows(s, 1)
                             if w["date"] == today and (w.get("feel") or w.get("legs") or w.get("sick"))), None)}
     cache = meta_get(s, "readiness_explain")
-    key = f"{today}:{r.get('score')}:{r['status']}:{bool(proposal)}:{i18n.lang()}:{get_settings(s)['unit_system']}"
-    out["explanation"] = cache.get("text") if cache.get("key") == key else None
+    key = f"{today}:{r.get('score')}:{r['status']}:{bool(proposal)}:{i18n.lang()}:{context.revision}"
+    cached_text = cache.get("text")
+    out["explanation"] = cached_text if cache.get("key") == key and isinstance(cached_text, str) and context.accepts_reply(cached_text) else None
     if explain and not out["explanation"]:
         import json
 
-        from .ai import coach
-        facts = {"readiness": {k: r.get(k) for k in ("status", "score", "components", "reasons")},
-                 "entreno_hoy": W.present_workout(pw.data, units).get("title") if pw else None, "propuesta": proposal}
-        text = coach.complete(PACE_RANGE_INSTRUCTION + "\n" + READINESS_SYSTEM.format(language=language_name()) + f" Measurement preference: {units}. Numeric input measurements are canonical metric; convert human prose only.", json.dumps(facts, ensure_ascii=False, default=str), 300) if ai_allowed(s, "readiness") else None
-        text = text or _readiness_fallback(r, proposal, pw, units)
+        from .ai import coach, tool_results
+
+        facts = context.metadata() | tool_results.readiness(context, out)
+        text = coach.complete(coach.UNIT_INSTRUCTIONS + "\n" + READINESS_SYSTEM.format(language=language_name()),
+                              json.dumps(facts, ensure_ascii=False, default=str), 300) if ai_allowed(s, "readiness") and context == Measurements.resolve(s) else None
+        try:
+            context.check(s, write=True)
+        except ContextChanged:
+            return readiness_view(s, tool_projection=tool_projection)
+        text = text if text and context.accepts_reply(text) else _readiness_fallback(r, proposal, pw, units)
         meta_set(s, "readiness_explain", {"key": key, "text": text})
         out["explanation"] = text
+    if proposal and not tool_projection:
+        proposal.pop("workout", None)
     return out
 
 
 def _readiness_fallback(r: dict, proposal: dict | None, pw: PlannedWorkout | None, units: str = "metric") -> str:
+    from .ai.measurements import Measurements
+
+    context = Measurements(units, "")
+    planned = W.present_workout(pw.data, units) if pw else {}
+    title = context.context_text(planned.get("title"), generated=bool(planned.get("title_measurements")))
+    title = title or _("service.plannedSessionReference")
     comps = sorted(r.get("components") or [], key=lambda c: c["score"])
     weak = ", ".join(f"{c['label'].lower()} {c['value']}" for c in comps[:2] if c["score"] < 60)
     if proposal:
+        replacement = proposal.get("workout") or {}
+        target = context.context_text(proposal.get("to"), generated=bool(replacement.get("title_measurements")))
         return _("service.todayComeBetterThan",
-                 weak=weak or _("service.someFatigue"), to=proposal["to"], frm=proposal["from"])
+                 weak=weak or _("service.someFatigue"), to=target or _("service.suggestedSessionReference"), frm=title)
     if pw and r["status"] == "green":
-        return _("service.allRangeScore100", score=r.get("score"), title=W.present_workout(pw.data, units).get("title"))
+        return _("service.allRangeScore100", score=r.get("score"), title=title)
     return _("service.listenBodyIfLegs")
 
 
@@ -1543,7 +1571,7 @@ def report_break(s: Session, days_off: int, reason: str = "other") -> dict:
 
 def recalibrate_paces(s: Session, new_vdot: float, source: str) -> dict:
     """Update VDOT and re-pace all future planned workouts (like Runna's pace insights)."""
-    update_athlete(s, vdot=round(new_vdot, 1), vdot_source=source)
+    _set_athlete_fields(s, {"vdot": round(new_vdot, 1), "vdot_source": source})
     today = dt.date.today().isoformat()
     n, to_push = 0, []
     for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= today, PlannedWorkout.status.in_(["planned", "modified"]))).all():
@@ -1624,7 +1652,7 @@ def apply_race(s: Session, r: Race) -> dict:
     if plan is None or not any(w["index"] == week for w in plan.summary.get("weeks", [])):
         return {"changes": [], "suggestion": suggestion}
 
-    a = get_athlete(s)
+    a = get_athlete(s, commit=False)
     vdot = a.vdot or 40.0
     changes: list[str] = []
     touched: list[PlannedWorkout] = []
@@ -1705,8 +1733,9 @@ def add_race(s: Session, name: str, date: str, distance_m: float | None = None, 
     r = Race(name=name, date=date, distance_m=distance_m, priority=priority,
              **{k: v for k, v in extra.items() if k in Race.model_fields and v is not None})
     s.add(r)
-    s.commit()
+    s.flush()
     applied = apply_race(s, r) if dt.date.fromisoformat(date) >= dt.date.today() else {"changes": []}
+    s.commit()
     s.refresh(r)
     return {**race_dict(r), **applied}
 
@@ -1922,6 +1951,7 @@ DEFAULT_SETTINGS = {
 
 def get_settings(s: Session) -> dict:
     settings = {**DEFAULT_SETTINGS, **meta_get(s, "settings")}
+    settings.pop("_unit_generation", None)
     retention = settings["garmin_workout_retention_days"]
     if type(retention) is not int or retention < 1:
         settings["garmin_workout_retention_days"] = DEFAULT_SETTINGS["garmin_workout_retention_days"]
@@ -1930,7 +1960,15 @@ def get_settings(s: Session) -> dict:
 
 def update_settings(s: Session, **kw) -> dict:
     if "unit_system" in kw:
+        from .ai.measurements import unit_settings_guard
+
         validate_unit_system(kw["unit_system"])
+        with unit_settings_guard(s):
+            return _merge_settings(s, kw)
+    return _merge_settings(s, kw)
+
+
+def _merge_settings(s: Session, kw: dict) -> dict:
     # Serialize read/merge/write even on the first save. SQLite locks on the
     # insert; PostgreSQL locks the user's existing settings row on SELECT.
     insert = sqlite_insert if s.get_bind().dialect.name == "sqlite" else pg_insert
@@ -1939,7 +1977,10 @@ def update_settings(s: Session, **kw) -> dict:
     row = s.exec(select(Meta).where(Meta.user_id == uid, Meta.key == "settings")
                  .with_for_update().execution_options(populate_existing=True)).one()
     cur = {**DEFAULT_SETTINGS, **row.value}
+    previous_units = cur["unit_system"]
     cur.update({k: v for k, v in kw.items() if k in DEFAULT_SETTINGS})
+    if cur["unit_system"] != previous_units:
+        cur["_unit_generation"] = cur.get("_unit_generation", 0) + 1
     row.value = cur
     s.commit()
     return get_settings(s)
@@ -2061,7 +2102,7 @@ def _measurement_display(distance_m, duration_s, pace_s_km, units: str) -> dict:
             "pace": pace(pace_s_km, units) if pace_s_km is not None else None}
 
 
-def get_activity(s: Session, activity_id: int, lap_offset: int = 0, lap_limit: int = 100) -> dict:
+def get_activity(s: Session, activity_id: int, lap_offset: int = 0, lap_limit: int = 100, *, tool_projection: bool = False) -> dict:
     """Compact recorded laps and the website's whole-activity comparison; never fetch streams."""
     for name, value, minimum, maximum in (("activity_id", activity_id, 1, None),
                                          ("lap_offset", lap_offset, 0, None), ("lap_limit", lap_limit, 1, 100)):
@@ -2080,7 +2121,9 @@ def get_activity(s: Session, activity_id: int, lap_offset: int = 0, lap_limit: i
         dur = w.get("duration_min")
         dur = dur * 60 if dur is not None else None
         planned = {"id": pw.id, "date": pw.date, "title": w.get("title"), "type": w.get("type"),
-                   "distance_m": dist, "duration_s": dur, "display": _measurement_display(dist, dur, None, units)}
+                    "distance_m": dist, "duration_s": dur, "display": _measurement_display(dist, dur, None, units)}
+        if tool_projection:
+            planned["generated_title"] = bool(w.get("title_measurements"))
     data = act.data
     dist, dur = data.get("distance_m"), data.get("duration_s")
     avg_pace = round(dur / (dist / 1000), 1) if dist and dur else data.get("pace_s_km")
@@ -2132,7 +2175,7 @@ def get_activity(s: Session, activity_id: int, lap_offset: int = 0, lap_limit: i
         page["returned"] = len(result["laps"])
         end = lap_offset + page["returned"]
         page["next_offset"] = end if end < len(rows) else None
-        if len(json.dumps(result, ensure_ascii=False, default=str).encode()) < ACTIVITY_TOOL_BYTE_BUDGET:
+        if tool_projection or len(json.dumps(result, ensure_ascii=False, default=str).encode()) < ACTIVITY_TOOL_BYTE_BUDGET:
             break
         if not result["laps"]:
             raise ValueError("Activity summary exceeds the tool response budget")
@@ -2342,8 +2385,12 @@ def morning_notifications(s: Session, log: dict, connected: bool) -> None:
     if pend:
         notify(s, "morning", _("service.shallWeMakeUp"), _("service.iDidnTSee", title=pend[0]), i18n.route("today"), "replan")
     if dt.date.today().weekday() == 0:
+        from .ai.measurements import Measurements
+
         rev = meta_get(s, "weekly_reviews").get((_monday(dt.date.today()) - dt.timedelta(days=7)).isoformat())
-        if rev:
+        context = Measurements.resolve(s)
+        if (rev and rev.get("contract_revision") == context.revision and rev.get("lang") == i18n.lang()
+                and context.accepts_reply(rev["comment"])):
             notify(s, "weekly", _("service.weeklySummary"), rev["comment"][:200], i18n.route("today"), "weekly")
 
 
@@ -2476,7 +2523,7 @@ def race_weather(lat: float, lon: float, date: str, hour: int) -> dict | None:
 
 
 def race_strategy(s: Session, race_id: int, mode: str | None = None, target_s: float | None = None,
-                  start_time: str | None = None) -> dict:
+                  start_time: str | None = None, *, tool_projection: bool = False) -> dict:
     r = s.get(Race, race_id)
     if not r:
         raise ValueError(_("service.raceDoesNotExist"))
@@ -2524,6 +2571,7 @@ def race_strategy(s: Session, race_id: int, mode: str | None = None, target_s: f
                        "goal_s": r.goal_time_s},
         "weather": weather, "heat_pct": heat_pct, "target_s": round(target), **plan,
         "fuel": RP.fuelling(target, a.weight_kg, distance),
+        **({"fuel_quantities": RP.fuel_quantities(target, a.weight_kg, distance)} if tool_projection else {}),
         "tips": RP.strategy_tips(target, cf, heat_pct),
     }
 
@@ -2719,7 +2767,7 @@ def activity_detail(s: Session, activity_id: int, refresh: bool = False, refresh
 # ---------------------------------------------------------------- weekly review
 
 REVIEW_SYSTEM = """You are the athlete's running coach (OpenRun). Write in {language}, warm and direct, no greetings or
-sign-offs. From the JSON data of their week (keys are in Spanish) write 3 short paragraphs (90 words max. in total):
+sign-offs. From the JSON data of their week write 3 short paragraphs (90 words max. in total):
 1) how the week went (completion, how the key sessions felt, load); 2) what it means (fitness, fatigue, risk);
 3) a concrete focus for next week. Treat Garmin effort and feeling as optional, whole-run self-reports;
 give the number of responding runs if present. Compare only like sessions. Don't infer injury, readiness
@@ -2750,10 +2798,11 @@ def run_feedback_summary(s: Session, start: dt.date, end: dt.date) -> dict:
     return {"responding_runs": len(current), "runs": current, "comparable_sessions": AN.feedback_trends(current, prior)}
 
 
-def weekly_facts(s: Session, week_start: dt.date, feedback: dict | None = None) -> dict:
+def weekly_facts(s: Session, week_start: dt.date, feedback: dict | None = None, *, model=None) -> dict:
     end = week_start + dt.timedelta(days=6)
     a0, a1 = week_start.isoformat(), end.isoformat()
-    planned = [workout_dict(pw, get_settings(s)["unit_system"]) for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= a0, PlannedWorkout.date <= a1)).all()]
+    units = model.units if model else get_settings(s)["unit_system"]
+    planned = [workout_dict(pw, units) for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= a0, PlannedWorkout.date <= a1)).all()]
     runs_p = [w for w in planned if w.get("sport") == "running"]
     acts = s.exec(select(Activity).where(Activity.date >= a0, Activity.date <= a1)).all()
     runs = [x for x in acts if x.sport == "running"]
@@ -2772,7 +2821,7 @@ def weekly_facts(s: Session, week_start: dt.date, feedback: dict | None = None) 
     l_end = by_date.get(a1) or (tl[-1] if tl else None)
     l_start = by_date.get((week_start - dt.timedelta(days=1)).isoformat())
     nxt0, nxt1 = (end + dt.timedelta(days=1)).isoformat(), (end + dt.timedelta(days=7)).isoformat()
-    upcoming = [workout_dict(pw, get_settings(s)["unit_system"]) for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= nxt0, PlannedWorkout.date <= nxt1)).all()]
+    upcoming = [workout_dict(pw, units) for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.date >= nxt0, PlannedWorkout.date <= nxt1)).all()]
     up_runs = [w for w in upcoming if w.get("sport") == "running"]
     hard = [f"{w['date'][8:]}/{w['date'][5:7]} {w['title']}" for w in up_runs if w.get("intensity") in ("high", "moderate") or w.get("type") in ("long", "race")]
     races = [race_dict(r) for r in s.exec(select(Race).where(Race.date >= nxt0).order_by(Race.date)).all()][:2]
@@ -2784,7 +2833,7 @@ def weekly_facts(s: Session, week_start: dt.date, feedback: dict | None = None) 
                         "fc": x.data.get("avg_hr"), "te": x.data.get("training_effect"), "nombre": (x.data.get("name") or "")[:40]})
     low = sum(w.get("low_intensity_min") or 0 for w in runs_p)
     tot = sum(w.get("duration_min") or 0 for w in runs_p)
-    return {
+    web = {
         "semana": {"desde": a0, "hasta": a1},
         "km": round(km, 1), "km_plan": round(km_plan, 1), "carreras": len(runs),
         "sesiones_plan": len(planned), "hechas": len(done), "saltadas": len(skipped),
@@ -2800,9 +2849,27 @@ def weekly_facts(s: Session, week_start: dt.date, feedback: dict | None = None) 
         "proxima_semana": {"km": round(sum(w.get("distance_km") or 0 for w in up_runs), 1), "clave": hard[:4]},
         "proximas_carreras": [{"nombre": r["name"], "fecha": r["date"], "dias": r["days_to_go"]} for r in races],
     }
+    if not model:
+        return web
+    from .ai import tool_results as projected
+
+    return model.metadata() | {
+        "week": {"start": a0, "end": a1}, "distance": model.from_km(km), "planned_distance": model.from_km(km_plan),
+        "run_count": len(runs), "planned_count": len(planned), "completed_count": len(done), "skipped_count": len(skipped),
+        "compliance_pct": web["cumplimiento_pct"], "planned_low_intensity_pct": web["baja_intensidad_plan_pct"],
+        "runs": [projected.activity(model, x.data | {"id": x.id, "date": x.date, "sport": x.sport,
+                 "analysis": present_analysis(s, x.data.get("analysis") or {}, x)}) for x in sorted(runs, key=lambda row: row.date)[:10]],
+        "feedback": projected.feedback_summary(web["self_evaluation"]), "load": web["carga"],
+        "vdot": web["vdot"], "readiness": web["readiness"],
+        "next_week_distance": model.from_km(sum(w.get("distance_km") or 0 for w in up_runs)),
+        "next_week_workouts": [projected.workout(model, w) for w in up_runs],
+        "upcoming_races": [projected.race(model, r) for r in races],
+    }
 
 
 def _fallback_comment(f: dict, units: str = "metric") -> str:
+    from .ai.measurements import Measurements
+
     parts = []
     if f["cumplimiento_pct"] is not None:
         parts.append(_("service.completedSessionsRanPlanned",
@@ -2831,30 +2898,48 @@ def _fallback_comment(f: dict, units: str = "metric") -> str:
             parts.append(_("service.weeklyComparableEffort", current=trend["median_rpe"],
                            prior=trend["personal_median_rpe"], n=trend["prior_rated_runs"]))
     if f["proxima_semana"]["clave"]:
-        parts.append(_("service.nextWeekWhatMatters") + ", ".join(f["proxima_semana"]["clave"]) + ".")
+        context = Measurements(units, "")
+        sessions = [safe for title in f["proxima_semana"]["clave"] if (safe := context.context_text(title))]
+        parts.append(_("service.nextWeekWhatMatters") + ", ".join(sessions) + "." if sessions
+                     else _("service.nextWeekKeySessions"))
     return " ".join(parts)
 
 
 def weekly_review(s: Session, week_start: str | None = None, regenerate: bool = False, ai: bool = True) -> dict:
     """Review of a Monday-Sunday week (default: the last finished one). Cached in Meta."""
+    from .ai.measurements import ContextChanged, Measurements
+
     ws = dt.date.fromisoformat(week_start) if week_start else _monday(dt.date.today()) - dt.timedelta(days=7)
     ws = _monday(ws)
-    units = get_settings(s)["unit_system"]
+    context = Measurements.resolve(s)
+    units = context.units
     store = meta_get(s, "weekly_reviews")
     key = ws.isoformat()
     feedback = run_feedback_summary(s, ws, ws + dt.timedelta(days=6))
     if (key in store and not regenerate and store[key].get("lang", "es") == i18n.lang()
-            and store[key].get("unit_system", "metric") == units
+            and store[key].get("contract_revision") == context.revision
+            and context.accepts_reply(store[key].get("comment") or "")
             and store[key]["facts"].get("self_evaluation") == feedback):
-        return store[key]
+        return {k: v for k, v in store[key].items() if k != "contract_revision"}
     facts = weekly_facts(s, ws, feedback)
     text = None
     if ai:
         from .ai import coach
-        text = None if not ai_allowed(s, "weekly") else coach.complete(PACE_RANGE_INSTRUCTION + "\n" + REVIEW_SYSTEM.format(language=language_name()) + f" Human-facing measurements: {units}. Tool/data fields stay canonical metric; convert only in your prose.", json.dumps(facts, ensure_ascii=False, default=str))
+        if ai_allowed(s, "weekly"):
+            model_facts = weekly_facts(s, ws, feedback, model=context)
+            if context == Measurements.resolve(s):
+                text = coach.complete(coach.UNIT_INSTRUCTIONS + "\n" + REVIEW_SYSTEM.format(language=language_name()),
+                                      json.dumps(model_facts, ensure_ascii=False, default=str))
+        if text and not context.accepts_reply(text):
+            text = None
+    try:
+        context.check(s, write=True)
+    except ContextChanged:
+        return weekly_review(s, week_start, regenerate, ai=False)
     review = {"week_start": key, "facts": facts, "comment": text or _fallback_comment(facts, units), "unit_system": units, "ai": bool(text), "lang": i18n.lang(),
-              "created_at": dt.datetime.now().isoformat(timespec="seconds")}
-    store[key] = review
+               "created_at": dt.datetime.now().isoformat(timespec="seconds")}
+    store = dict(meta_get(s, "weekly_reviews"))
+    store[key] = review | {"contract_revision": context.revision}
     for old in sorted(store)[:-12]:  # keep ~3 months
         store.pop(old)
     meta_set(s, "weekly_reviews", store)
@@ -2862,5 +2947,17 @@ def weekly_review(s: Session, week_start: str | None = None, regenerate: bool = 
 
 
 def list_reviews(s: Session) -> list[dict]:
+    from .ai.measurements import Measurements
+
+    context = Measurements.resolve(s)
     store = meta_get(s, "weekly_reviews")
-    return [store[k] for k in sorted(store, reverse=True)]
+    reviews = []
+    for key in sorted(store, reverse=True):
+        review = dict(store[key])
+        if (review.pop("contract_revision", None) != context.revision or review.get("lang") != i18n.lang()
+                or not context.accepts_reply(review.get("comment") or "")):
+            # Keep the recorded weekly facts; regenerate only the presentation for historical reviews.
+            facts = review["facts"] | {"proxima_semana": {"clave": []}}
+            review.update(comment=_fallback_comment(facts, context.units), ai=False, unit_system=context.units, lang=i18n.lang())
+        reviews.append(review)
+    return reviews

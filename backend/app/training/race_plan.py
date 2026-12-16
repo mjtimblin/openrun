@@ -277,20 +277,29 @@ def _n(note: str | None) -> str | None:
     return translate_saved_message(note) if note else note
 
 
+def fuel_quantities(total_s: float, weight_kg: float | None, distance_m: float) -> dict:
+    h = total_s / 3600
+    fractions = (0.33, 0.66) if h >= 1.4 else (0.45,) if h >= 1 else ()
+    return {"carb_loading_g": round(weight_kg * 8) if weight_kg and h >= 1.5 else None,
+            "breakfast_carbs_g": [round(weight_kg), round(weight_kg * 2)] if weight_kg else None,
+            "breakfast_before_s": [9000, 10800], "gels": len(fractions), "during_carbs_g": 25 * len(fractions),
+            "gel_distances_m": [distance_m * fraction for fraction in fractions]}
+
+
 def fuelling(total_s: float, weight_kg: float | None, distance_m: float) -> list[str]:
     h = total_s / 3600
+    quantities = fuel_quantities(total_s, weight_kg, distance_m)
     tips = []
     if h >= 1.5:
-        tips.append(_("race.strategy.carbLoadingSevenTen",
-                      grams=f" (≈{round(weight_kg * 8)} g)" if weight_kg else ""))
+        grams = quantities["carb_loading_g"]
+        tips.append(_("race.strategy.carbLoadingSevenTen", grams=f" (≈{grams} g)" if grams is not None else ""))
     else:
         tips.append(_("race.strategy.normalCarbRichDinner"))
     tips.append(_("race.strategy.breakfastTwoFiveThree"))
     if h >= 1.0:
-        n = 2 if h >= 1.4 else 1
-        at = [round(distance_m / 1000 * f) for f in ((0.33, 0.66) if n == 2 else (0.45,))]
+        at = [round(m / 1000) for m in quantities["gel_distances_m"]]
         tips.append(_("race.strategy.duringGelSG",
-                      n=n, g=25 * n, kms=f" {_("race.strategy.and")} ".join(map(str, at))))
+                       n=quantities["gels"], g=quantities["during_carbs_g"], kms=f" {_("race.strategy.and")} ".join(map(str, at))))
     else:
         tips.append(_("race.strategy.duringUnderHourRinsing"))
     tips.append(_("race.strategy.sipAidStationsAccording"))

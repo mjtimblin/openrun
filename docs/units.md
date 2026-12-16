@@ -28,7 +28,7 @@ Shared frontend helpers render mi, ft, lb, min/mi and mph; small running-dynamic
 
 Activity `splits` and race `kms` remain kilometer-compatible fields. Additive `segments` use true 1609.344 m boundaries for imperial and 1000 m for metric. Sparse samples/profile pieces are interpolated and partitioned with partial final segments; total distance/time are conserved. Race landmarks retain their original meter coordinates even when they fall inside a mile segment. Uploaded geometry and official races are not snapped.
 
-Frontend account loading resets presentation state and gates unit-sensitive content until preferences arrive. Backend training policies are explicit arguments, not process-global preferences. HTTP, scheduler and MCP tool execution use the existing tenant contexts; MCP profile results expose the preference and instructions require metric tool arguments.
+Frontend account loading resets presentation state and gates unit-sensitive content until preferences arrive. Backend training policies are explicit arguments, not process-global preferences. HTTP, scheduler and MCP tool execution use the existing tenant contexts.
 
 ## Garmin export and acceptance gap
 
@@ -66,22 +66,10 @@ Pace ranges are presented fastest first (lower seconds per distance), across wor
 
 Garmin pace-bound ordering is corroborated by live checks reported in [garmin-mcp #58](https://github.com/tamcore/garmin-mcp/pull/58) and [waypoint #109](https://github.com/gordcurrie/waypoint/pull/109). Local tests cover both measurement preferences, nested repeat targets, the reported 7:11–7:21 /mi range, unchanged HR order, and unchanged canonical workout data. These are not a substitute for an OpenRun live upload/device check.
 
-## Individual activity tool (`get_activity`)
+## AI coach and MCP measurement contract
 
-The coach and both MCP transports expose `get_activity(activity_id, lap_offset=0,
-lap_limit=100)`. Use the internal `id` from `get_recent_activities`, not a Garmin ID.
-`unit_system` reflects the requesting account's current setting on every request,
-including when recorded laps and comparisons come from cache.
+Every tool result carries a `units` legend and `contract_revision` for the requesting account. Distance quantities use one scale throughout, including short workout steps: km in metric accounts and mi in imperial accounts. Use exact numeric distances when editing (e.g. `0.125` mi); pace strings are labelled and ranges run fastest first. Durations are seconds. Elevation, weight, speed and weather follow the account's legend. Language is independent of units.
 
-`activity`, `planned_workout` and `laps` use canonical metric numbers, with explicit
-suffixes such as `distance_m`, `duration_s`, `pace_s_km`,
-`target_pace_fast_s_km` and `target_pace_slow_s_km`. Missing measurements are null.
-The top-level `display`, `planned_workout.display` and each lap's `display` contain
-formatted distance, duration and pace using the shared unit helpers: metric distance
-and min/km or miles and min/mi. These strings already follow preference: do not
-convert them again. `display.target_pace_range` is always fastest first.
+Read `get_athlete_profile` before measurement writes. Send the current revision with the new neutral fields; if the revision is stale, read the profile again and reconfirm the values. Exact race events and numbered calendar courses have separate references. See [MCP tools and upgrade instructions](mcp.md#measurement-contract).
 
-Switching units reformats cached numeric measurements and structured generated
-workout titles without changing stored prescriptions or snapping measured distances.
-Custom activity names and workout titles are not rewritten. Comparison scoring,
-thresholds and whole-activity aggregates are independent of presentation and pagination.
+`get_activity` uses the internal ID from `get_recent_activities`. The result supplies configured `distance`, `pace` and `target_pace` on the applicable objects. Missing measurements remain null, and zero-distance recorded laps remain present. Cached data is projected on each request; scoring and whole-activity aggregates are independent of presentation and pagination. Imported prose containing unverifiable measurements may be withheld from model context. The stored text remains available in the web app.

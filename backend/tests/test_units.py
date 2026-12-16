@@ -260,28 +260,28 @@ def test_http_scheduler_coach_and_mcp_keep_account_units(monkeypatch):
             S.update_settings(s, sync_time="00:00", auto_sync=True)
             S.update_athlete(s, vdot=45)
             race = S.add_race(s, "Unit Test 5K", "2030-01-01", 5000, "A")
-            assert f"prefers {units} units" in coach.system_prompt(s)
             snapshot = json.loads(coach.context_snapshot(s))
-            assert snapshot["actividades_14d"][0]["pace_display"] == expected_pace
+            assert snapshot["activities_14d"][0]["pace"] == expected_pace
         monkeypatch.setenv("OPENRUN_USER_ID", str(uid))
         monkeypatch.setattr(mcp_server, "REMOTE_URL", "")
         result = mcp_server.call("get_athlete_profile", {})
         profile = json.loads(result.content[0].text)
-        assert profile["unit_system"] == units
-        assert profile["paces_display"] == snapshot["atleta"]["ritmos_por_zona"]
-        assert profile["paces"]["easy"]["fast"] == training_paces(45).as_dict()["easy"]["fast"]
+        assert profile["units"]["distance"] == ("mi" if units == "imperial" else "km")
+        assert profile["contract_revision"] == snapshot["contract_revision"]
+        assert profile["paces"] == snapshot["profile"]["paces"]
         result = mcp_server.call("get_recent_activities", {})
-        activity = json.loads(result.content[0].text)[0]
-        assert activity["pace_s_km"] == 300
-        assert activity["pace_display"] == expected_pace
+        activity = json.loads(result.content[0].text)["activities"][0]
+        assert "pace_s_km" not in activity
+        assert activity["pace"] == expected_pace
         result = mcp_server.call("get_workouts", {"start": "2027-01-01", "end": "2027-01-02"})
-        assert expected_pace in json.loads(result.content[0].text)[0]["steps_readable"]
+        assert json.loads(result.content[0].text)["workouts"][0]["steps"][0]["target_pace"].startswith(expected_pace)
         result = mcp_server.call("get_race_strategy", {"id": race["id"]})
         strategy = json.loads(result.content[0].text)
         first = strategy["segments"][0]
-        assert first["distance_m"] == pytest.approx(MILE_M if units == "imperial" else 1000)
-        assert first["pace_display"] == pace(first["pace_s"], units)
-        assert strategy["avg_pace_display"] == pace(strategy["avg_pace_s_km"], units)
+        assert first["distance"] == pytest.approx(1)
+        assert first["pace"].endswith("/" + profile["units"]["distance"])
+        assert strategy["average_pace"].endswith("/" + profile["units"]["distance"])
+        assert strategy["segments"][-1]["to"] == pytest.approx(5000 / (MILE_M if units == "imperial" else 1000))
     monkeypatch.setattr(scheduler, "user_ids", lambda: ids)
     monkeypatch.setattr(scheduler.G, "cooling_down", lambda: False)
     monkeypatch.setattr(scheduler, "_hourly", lambda ran: None)
@@ -474,8 +474,9 @@ def test_visible_distances_are_rounded_without_changing_canonical_values():
 @pytest.mark.parametrize("units", ["metric", "imperial"])
 def test_pace_ranges_fastest_first_every_boundary(monkeypatch, units):
     from app.ai import coach
+    from app.ai.measurements import Measurements
     from app.mcp_server import _instructions
-    from app.units import PACE_RANGE_INSTRUCTION, pace_range
+    from app.units import pace_range
 
     fast, slow = 380, 435
     expected = f"{pace(fast, units)}–{pace(slow, units)}"
@@ -492,11 +493,12 @@ def test_pace_ranges_fastest_first_every_boundary(monkeypatch, units):
     easy = workout_to_garmin({**wire, "unit_system": units})["workoutSegments"][0]["workoutSteps"][0]
     assert expected in easy["description"]
     monkeypatch.setattr(S, "athlete_profile", lambda s: {"paces": {"easy": {"slow": slow, "fast": fast}}})
-    monkeypatch.setattr(S, "get_settings", lambda s: {"unit_system": units})
-    # Other missing snapshot sections are deliberately optional.
-    assert expected in coach.context_snapshot(None)
-    assert PACE_RANGE_INSTRUCTION in coach.system_prompt(None)
-    assert PACE_RANGE_INSTRUCTION in _instructions()
+    init_db()
+    with Session(engine) as s:
+        context = Measurements(units, "test")
+        assert expected in coach.context_snapshot(s, context)
+        assert coach.UNIT_INSTRUCTIONS in coach.system_prompt(s, context)
+    assert coach.UNIT_INSTRUCTIONS in _instructions()
 
 
 @pytest.mark.parametrize("units", ["metric", "imperial"])

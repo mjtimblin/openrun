@@ -184,7 +184,7 @@ export const en = {
   'coach.settingsAiCoach': "Settings › AI coach",
   'coach.thinking': "Thinking…",
   'coach.updatedProfile': "Updated your profile",
-  'coach.whatTimeCouldI': "What time could I run in a 10K right now?",
+  'coach.whatTimeCouldI': "What time could I run in a half marathon right now?",
   'coach.writeCoach': "Write to the coach…",
   'common.actualVsPlan': "Actual vs plan",
   'common.adjusted': "Adjusted",

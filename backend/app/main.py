@@ -1178,8 +1178,6 @@ def chat_stream(body: ChatIn):
             try:
                 if not S.ai_allowed(s, "chat"):
                     gen = iter([{"type": "done", "reply": S.ai_limit_message(s), "tools": [], "error": True, "code": "quota"}])
-                elif coach.provider() == "anthropic":
-                    gen = iter([{"type": "done", **coach.chat(s, body.message)}])
                 else:
                     gen = coach.chat_events(s, body.message)
                 for ev in gen:
@@ -1226,14 +1224,23 @@ class ToolIn(BaseModel):
 
 
 @app.post("/api/tools/{name}")
-def run_tool(name: str, body: ToolIn, s: Session = DB):
+def legacy_tool(name: str):
+    raise HTTPException(409, "Update the OpenRun MCP bridge and refresh its tools.")
+
+
+@app.post("/api/tools/v{version}/{name}")
+def run_tool(version: int, name: str, body: ToolIn, s: Session = DB):
     """Coach tools over HTTP (used by the local MCP server when OpenRun runs on a server)."""
+    from .ai.measurements import CONTRACT_VERSION, tool_error
+
+    if version != CONTRACT_VERSION:
+        raise HTTPException(409, "OpenRun tool contract mismatch.")
     if name not in {t["name"] for t in coach.TOOLS}:
         raise HTTPException(404, _("api.unknownTool"))
     try:
-        return {"ok": True, "result": coach.run_tool(s, name, body.args)}
+        return {"ok": True, "result": coach.run_tool(s, name, body.args), "contract_version": CONTRACT_VERSION}
     except Exception as e:  # noqa: BLE001 - report to the model like the in-app coach does
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": tool_error(e), "contract_version": CONTRACT_VERSION}
 
 
 class RecalIn(BaseModel):

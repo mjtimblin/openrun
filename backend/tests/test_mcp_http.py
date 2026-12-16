@@ -116,7 +116,7 @@ def test_protocols_and_lifespan(engine, monkeypatch):
                 tools = result(rpc(client, "tools/list", version=version))["tools"]
                 assert {tool["name"] for tool in tools} == {tool["name"] for tool in coach.TOOLS}
                 profile = tool_data(call_tool(client, "get_athlete_profile", version=version))
-                assert (profile["name"], profile["unit_system"]) == ("Runner 1", "metric")
+                assert (profile["name"], profile["units"]["distance"]) == ("Runner 1", "km")
             for method in ("GET", "DELETE", "HEAD", "PUT", "OPTIONS"):
                 response = client.request(method, "/api/mcp", headers=bearer("or_first"), follow_redirects=False)
                 assert response.status_code == 405 and response.headers["allow"] == "POST"
@@ -229,16 +229,18 @@ def test_concurrent_tenants_and_adapter_parity(engine, monkeypatch):
         return run_tool(s, name, args)
 
     with TestClient(main.app, base_url=PUBLIC_URL) as client, ThreadPoolExecutor(max_workers=2) as pool:
+        revisions = [tool_data(call_tool(client, "get_athlete_profile", token=token, version=version))["contract_revision"]
+                     for token, version in (("or_first", LEGACY), ("or_second", MODERN))]
         with monkeypatch.context() as patch:
             patch.setattr(coach, "run_tool", overlapping_profile_tools)
             for name, expected in (("update_athlete_profile", (41, 52)), ("get_athlete_profile", (41, 52))):
-                futures = [pool.submit(call_tool, client, name, {"age": age} if name.startswith("update") else {},
+                futures = [pool.submit(call_tool, client, name, {"age": age, "contract_revision": rev} if name.startswith("update") else {},
                                        token=token, version=version)
-                           for age, token, version in zip(expected, ("or_first", "or_second"), (LEGACY, MODERN), strict=True)]
+                           for age, token, version, rev in zip(expected, ("or_first", "or_second"), (LEGACY, MODERN), revisions, strict=True)]
                 profiles = [tool_data(f.result()) for f in futures]
                 assert [p["age"] for p in profiles] == list(expected)
                 assert [p["name"] for p in profiles] == ["Runner 1", "Runner 2"]
-            assert [p["unit_system"] for p in profiles] == ["metric", "imperial"]
+            assert [p["units"]["distance"] for p in profiles] == ["km", "mi"]
         with Session(engine) as s:
             rows = s.exec(select(Athlete).order_by(col(Athlete.user_id)).execution_options(all_users=True)).all()
             assert [(row.user_id, row.age) for row in rows] == [(1, 41), (2, 52)]
@@ -252,7 +254,7 @@ def test_concurrent_tenants_and_adapter_parity(engine, monkeypatch):
             "Error: " + i18n.CATALOGS["es"]["api.unknownTool"])
 
         profile = tool_data(call_tool(client, "get_athlete_profile"))
-        assert profile == client.post("/api/tools/get_athlete_profile", json={}, headers=bearer("or_first")).json()["result"]
+        assert profile == client.post("/api/tools/v1/get_athlete_profile", json={}, headers=bearer("or_first")).json()["result"]
         stdio_content = mcp_server.call("get_athlete_profile", {}).content[0]
         assert isinstance(stdio_content, TextContent)
         assert profile == json.loads(stdio_content.text)

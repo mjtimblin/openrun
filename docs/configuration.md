@@ -47,6 +47,8 @@ OpenRun is configured with environment variables. Copy [`.env.example`](../.env.
 | `TZ` | `Europe/Madrid` in the image | Time zone of the daily routine and dates. |
 | `PORT` | `8000` | HTTP port. |
 
+SQLite creates an `<OPENRUN_DB>.units-lock` file alongside the database to coordinate coach and MCP writes with unit changes across processes. PostgreSQL uses a short-lived connection and a session-level advisory lock for the same purpose; use a direct connection or session pooling.
+
 ## Local network (`./run.sh`)
 
 | Variable | Default | Description |

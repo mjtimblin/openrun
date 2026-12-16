@@ -13,6 +13,7 @@ import time
 import httpx
 
 from ..i18n import _
+from ..training.vdot import RACE_DISTANCES_M
 
 BASE = "https://www.orycronsport.com"
 UA = "OpenRun/0.1 (personal training app; +https://github.com/)"
@@ -58,11 +59,17 @@ def _text(page: str) -> str:
     return re.sub(r"\n\s*\n+", "\n", t)
 
 
-def parse_distances_km(text: str) -> list[float]:
+def parse_distances_km(text: str, *, exact: bool = False) -> list[float]:
     """Distances mentioned as '11,8km', '10 km', '21.097 m'..."""
     kms = []
-    for num, unit in re.findall(r"(\d+(?:[.,]\d+)?)\s*(km|kms|kilómetros|metros|m)\b", text, re.I):
-        v = float(num.replace(",", "."))
+    number = r"\d+(?:[.,]\d+)*" if exact else r"\d+(?:[.,]\d+)?"
+    for num, unit in re.findall(rf"({number})\s*(km|kms|kilómetros|metros|m)\b", text, re.I):
+        if exact and not unit.lower().startswith("k") and re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?", num):
+            num = num.replace(".", "")
+        try:
+            v = float(num.replace(",", "."))
+        except ValueError:
+            continue
         if unit.lower().startswith("k"):
             pass
         elif v >= 400:  # metres
@@ -70,13 +77,17 @@ def parse_distances_km(text: str) -> list[float]:
         else:
             continue
         if 0.4 <= v <= 120 and v not in kms:
-            kms.append(round(v, 3))
-    if re.search(r"media\s+marat[oó]n", text, re.I) and 21.097 not in kms:
-        kms.append(21.097)
+            kms.append(v if exact else round(v, 3))
+    if re.search(r"media\s+marat[oó]n", text, re.I):
+        half = RACE_DISTANCES_M["half"] / 1000 if exact else 21.097
+        # An explicit course measurement takes precedence over an inferred standard event.
+        has_half = any(abs(value - half) < .001 for value in kms) if exact else half in kms
+        if not has_half:
+            kms.append(half)
     return kms
 
 
-def parse_event(page: str) -> dict:
+def parse_event(page: str, *, exact_distances: bool = False) -> dict:
     t = _text(page)
 
     def field(label: str) -> str | None:
@@ -84,7 +95,7 @@ def parse_event(page: str) -> dict:
         return m.group(1).strip() if m else None
 
     recorrido = field("Recorrido") or ""
-    kms = parse_distances_km(recorrido) or parse_distances_km(t)
+    kms = parse_distances_km(recorrido, exact=exact_distances) or parse_distances_km(t, exact=exact_distances)
     return {"date": _parse_es_date(field("Día") or ""), "time": field("Hora"), "location": field("Lugar"),
             "price": field("Precio"), "route": recorrido or None, "distances_km": kms}
 
@@ -94,8 +105,9 @@ def upcoming(include_non_running: bool = False) -> list[dict]:
     return [i for i in items if include_non_running or i["running"]]
 
 
-def event(eid: str) -> dict:
+def event(eid: str, *, exact_distances: bool = False) -> dict:
     eid = eid.split(":")[-1]
     if not eid.isdigit():
         raise ValueError(_("orycron.invalidRaceId"))
-    return {"external_id": f"orycron:{eid}", "url": f"{BASE}/competiciones/{eid}", **parse_event(_get(f"/competiciones/{eid}"))}
+    return {"external_id": f"orycron:{eid}", "url": f"{BASE}/competiciones/{eid}",
+            **parse_event(_get(f"/competiciones/{eid}"), exact_distances=exact_distances)}

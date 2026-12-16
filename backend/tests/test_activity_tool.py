@@ -17,7 +17,7 @@ from sqlmodel import Session, SQLModel, create_engine, select
 os.environ.setdefault("OPENRUN_DB", os.path.join(tempfile.mkdtemp(), "activity-tool.db"))
 os.environ["OPENRUN_SCHEDULER"] = "0"
 
-from app import auth, db, main, mcp_server
+from app import auth, db, i18n, main, mcp_server
 from app import services as S
 from app.ai import coach
 from app.db import Activity, Athlete, PlannedWorkout, User
@@ -283,12 +283,13 @@ def test_discovery_http_and_both_mcp_transports(env, monkeypatch):
     local = mcp_server.call("get_activity", args)
     assert not local.is_error and json.loads(local.content[0].text) == direct
     client = TestClient(main.app)
-    assert client.post("/api/tools/get_activity", json={"args": args}).status_code == 401
-    assert client.post("/api/tools/get_activity", json={"args": args}, headers=env.headers[1]).json() == {"ok": True, "result": direct}
-    forbidden = client.post("/api/tools/get_activity", json={"args": args}, headers=env.headers[2]).json()
-    missing = client.post("/api/tools/get_activity", json={"args": {"activity_id": 99999}}, headers=env.headers[2]).json()
-    assert forbidden == missing == {"ok": False, "error": "Activity not found"}
-    assert client.post("/api/tools/get_activity", json={"args": {"activity_id": 0}}, headers=env.headers[1]).json()["ok"] is False
+    path = "/api/tools/v1/get_activity"
+    assert client.post(path, json={"args": args}).status_code == 401
+    assert client.post(path, json={"args": args}, headers=env.headers[1]).json() == {"ok": True, "result": direct, "contract_version": 1}
+    forbidden = client.post(path, json={"args": args}, headers=env.headers[2]).json()
+    missing = client.post(path, json={"args": {"activity_id": 99999}}, headers=env.headers[2]).json()
+    assert forbidden == missing and forbidden["ok"] is False
+    assert client.post(path, json={"args": {"activity_id": 0}}, headers=env.headers[1]).json()["ok"] is False
     assert client.get(f"/api/activities/{env.aid}/analysis", headers=env.headers[1]).json()["laps"]
     assert client.get(f"/api/activities/{env.aid}/analysis", headers=env.headers[2]).status_code == 404
     def offline(_):
@@ -315,7 +316,9 @@ def test_website_refresh(env):
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "gemini"])
-def test_coach_delivers_activity_result(env, monkeypatch, provider):
+@pytest.mark.parametrize("units", ["metric", "imperial"])
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_coach_delivers_activity_result(env, monkeypatch, provider, units, language):
     requests = []
 
     class Block(SimpleNamespace):
@@ -332,15 +335,90 @@ def test_coach_delivers_activity_result(env, monkeypatch, provider):
 
     fake = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)), chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     monkeypatch.setenv("OPENRUN_PROVIDER", provider)
+    monkeypatch.setattr(i18n, "user_lang", lambda _: language)
     monkeypatch.setattr(coach, "_client", lambda: fake)
     monkeypatch.setattr(coach, "_openai_client", lambda: fake)
     with Session(env.engine) as s:
+        S.update_settings(s, unit_system=units)
         out = coach.chat(s, "Review this activity")
         assert out["tools"] == [{"tool": "get_activity", "ok": True}]
         messages = requests[-1]["messages"]
         text = messages[-1]["content"][0]["content"] if provider == "anthropic" else messages[-1]["content"]
-        assert json.loads(text)["activity"]["id"] == env.aid
-        assert json.loads(text)["activity"]["self_evaluation"] == FEEDBACK
+        projected = json.loads(text)
+        assert projected == coach.run_tool(s, "get_activity", {"activity_id": env.aid})
+        assert projected["activity"]["self_evaluation"] == FEEDBACK
+        assert projected["laps"][4]["distance"] == 0 and projected["laps"][-1]["distance"] is None
+        assert projected["laps"][1]["target_pace"] == pace_range(270, 280, units)
+        system = requests[0]["system"][0]["text"] if provider == "anthropic" else requests[0]["messages"][0]["content"]
+        snapshot = json.loads(system.split(coach.SNAPSHOT_INTRO)[-1])
+        assert snapshot["units"] == projected["units"]
+        assert snapshot["activities_14d"][0]["distance"] == projected["activity"]["distance"]
+        assert '"distance_m"' not in system and '"weekly_km"' not in json.dumps(requests[0]["tools"])
+        assert f"Always answer in {'English' if language == 'en' else 'Spanish'}" in system
+
+
+def test_activity_byte_budget_applies_to_projected_result(env, monkeypatch):
+    laps = recorded_laps() * 15
+    monkeypatch.setattr(S.garmin, "fetch_laps", lambda _: laps)
+    with Session(env.engine) as s:
+        act = s.get(Activity, env.aid)
+        act.data = {**act.data, "name": "走" * 15000}
+        s.commit()
+        args = {"activity_id": env.aid}
+        first = coach.run_tool(s, "get_activity", args)
+        assert first["pagination"]["truncated"] and first["pagination"]["total"] == len(laps)
+        offset = 0
+        while offset is not None:
+            page = coach.run_tool(s, "get_activity", args | {"lap_offset": offset})
+            assert len(json.dumps(page, ensure_ascii=False).encode()) < 55_000
+            assert page["analysis"] == first["analysis"]
+            assert page["laps"]
+            offset = page["pagination"]["next_offset"]
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "gemini"])
+@pytest.mark.parametrize("units", ["metric", "imperial"])
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_background_provider_requests_and_generation(env, monkeypatch, provider, units, language):
+    requests = []
+    reply = "Good work." if language == "en" else "Buen trabajo."
+
+    def create(**kwargs):
+        requests.append(copy.deepcopy(kwargs))
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=reply)],
+                               choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
+
+    api = SimpleNamespace(create=create)
+    fake = SimpleNamespace(messages=api, chat=SimpleNamespace(completions=api))
+    monkeypatch.setenv("OPENRUN_PROVIDER", provider)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(coach, "_client", lambda: fake)
+    monkeypatch.setattr(coach, "_openai_client", lambda: fake)
+    monkeypatch.setattr(S, "ai_allowed", lambda *_: True)
+    monkeypatch.setattr(i18n, "user_lang", lambda _: language)
+    today = dt.date.today().isoformat()
+    with Session(env.engine) as s:
+        S.update_settings(s, unit_system=units)
+        assert S.readiness_view(s, explain=True)["explanation"] == reply
+        assert S.weekly_review(s, today)["comment"] == reply
+        assert S.weekly_review(s, today)["comment"] == reply
+        assert len(requests) == 2
+        for request in requests:
+            system = request.get("system") or request["messages"][0]["content"]
+            assert coach.UNIT_INSTRUCTIONS in system
+            assert ("English" if language == "en" else "Spanish") in system
+            assert '"distance_m"' not in request["messages"][-1]["content"]
+        weekly = json.loads(requests[-1]["messages"][-1]["content"])
+        scale = 1609.344 if units == "imperial" else 1000
+        assert weekly["distance"] == pytest.approx(5432.1 / scale)
+        assert weekly["runs"][0]["name"] == "Activity"
+        S.update_settings(s, unit_system="imperial" if units == "metric" else "metric")
+        S.update_settings(s, unit_system=units)
+        reply = "3 miles" if units == "metric" else "5 km"
+        assert S.readiness_view(s, explain=True)["explanation"] != reply
+        assert S.weekly_review(s, today)["ai"] is False
+        assert len(requests) == 4
 
 
 def test_initial_unlinked_activity_keeps_recorded_compliance(env):

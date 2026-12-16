@@ -324,7 +324,7 @@ def test_personal_api_tokens(monkeypatch):
     mcp = TestClient(main.app)
     h = {"Authorization": f"Bearer {tok}"}
     assert mcp.get("/api/athlete", headers=h).json()["name"] == "Bea"
-    assert mcp.post("/api/tools/get_athlete_profile", json={"args": {}}, headers=h).json()["result"]["name"] == "Bea"
+    assert mcp.post("/api/tools/v1/get_athlete_profile", json={"args": {}}, headers=h).json()["result"]["name"] == "Bea"
     assert mcp.get("/api/athlete", headers={"Authorization": "Bearer or_wrong"}).status_code == 401
     new = friend.post("/api/account/token").json()["token"]  # regenerating invalidates the old one
     assert mcp.get("/api/athlete", headers=h).status_code == 401
@@ -414,17 +414,31 @@ def test_tools_endpoint_and_remote_mcp(monkeypatch):
     monkeypatch.setattr(auth, "API_TOKEN", "k" * 40)
     c = TestClient(main.app)
     h = {"Authorization": "Bearer " + "k" * 40}
-    assert c.post("/api/tools/calculate_vdot", json={"args": {"distance": "5k", "time": "20:00"}}).status_code == 401
-    r = c.post("/api/tools/calculate_vdot", json={"args": {"distance": "5k", "time": "20:00"}}, headers=h).json()
+    args = {"event": "short_road", "time": "20:00"}
+    assert c.post("/api/tools/calculate_vdot", json={"args": args}, headers=h).status_code == 409
+    assert c.post("/api/tools/v2/calculate_vdot", json={"args": args}, headers=h).status_code == 409
+    assert c.post("/api/tools/v1/calculate_vdot", json={"args": args}).status_code == 401
+    r = c.post("/api/tools/v1/calculate_vdot", json={"args": args}, headers=h).json()
     assert r["ok"] and 49 < r["result"]["vdot"] < 50.5
-    assert c.post("/api/tools/rm_rf", json={"args": {}}, headers=h).status_code == 404
+    assert c.post("/api/tools/v1/rm_rf", json={"args": {}}, headers=h).status_code == 404
     # the MCP server forwards to the HTTP API when OPENRUN_URL is set
     import httpx
     monkeypatch.setattr(mcp_server, "REMOTE_URL", "https://run.example")
     monkeypatch.setattr(mcp_server, "REMOTE_TOKEN", "k" * 40)
     monkeypatch.setattr(httpx, "post", lambda url, json, timeout, headers: c.post(url.replace("https://run.example", ""), json=json, headers=headers))
-    res = mcp_server.call("calculate_vdot", {"distance": "5k", "time": "20:00"})
+    res = mcp_server.call("calculate_vdot", args)
     assert not res.is_error and '"vdot"' in res.content[0].text
+
+    requested = []
+
+    def old_endpoint(url, **kwargs):
+        requested.append(url)
+        return httpx.Response(200, json={"ok": True, "result": {"weekly_km": 42}}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", old_endpoint)
+    res = mcp_server.call("update_athlete_profile", {"weekly_distance": 42, "contract_revision": "previous"})
+    assert requested == ["https://run.example/api/tools/v1/update_athlete_profile"]
+    assert res.is_error and "contract mismatch" in res.content[0].text and "weekly_km" not in res.content[0].text
 
 
 def test_move_workout_swaps_and_warns(monkeypatch):

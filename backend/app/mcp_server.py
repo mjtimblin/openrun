@@ -21,6 +21,8 @@ from sqlmodel import Session
 
 from . import i18n
 from .ai import coach
+from .ai.measurements import CONTRACT_VERSION
+from .ai.measurements import tool_error as safe_error
 from .db import engine, init_db
 from .tenancy import as_user
 
@@ -29,7 +31,7 @@ def _instructions(language: str | None = None) -> str:
     if language is None:
         language = i18n.language_name()
     base = coach.SYSTEM.format(today=dt.date.today().strftime("%A %d/%m/%Y"), language=language)
-    return f"{base}\n\nRead unit_system from get_athlete_profile before giving pace or distance guidance.\n{coach.UNIT_INSTRUCTIONS}"
+    return f"{base}\n\nRead get_athlete_profile first for unit labels and the current contract revision before measurement writes.\n{coach.UNIT_INSTRUCTIONS}"
 
 
 async def list_tools(ctx, params) -> types.ListToolsResult:
@@ -43,7 +45,7 @@ REMOTE_TOKEN = os.getenv("OPENRUN_API_TOKEN", "")
 
 
 def tool_result(result) -> types.CallToolResult:
-    return types.CallToolResult(content=[types.TextContent(text=json.dumps(result, default=str, ensure_ascii=False)[:60000])])
+    return types.CallToolResult(content=[types.TextContent(text=json.dumps(result, default=str, ensure_ascii=False))])
 
 
 def tool_error(message: str) -> types.CallToolResult:
@@ -54,22 +56,29 @@ def run_local_tool(s: Session, name: str, args: dict) -> types.CallToolResult:
     try:
         return tool_result(coach.run_tool(s, name, args or {}))
     except Exception as e:  # noqa: BLE001 - report tool errors to the model
-        return tool_error(str(e))
+        return tool_error(safe_error(e))
 
 
 def call_remote(name: str, args: dict) -> types.CallToolResult:
     import httpx
 
     try:
-        r = httpx.post(f"{REMOTE_URL}/api/tools/{name}", json={"args": args}, timeout=120,
+        if name not in {tool["name"] for tool in coach.TOOLS}:
+            return tool_error("Unknown tool.")
+        r = httpx.post(f"{REMOTE_URL}/api/tools/v{CONTRACT_VERSION}/{name}", json={"args": args}, timeout=120,
                        headers={"Authorization": f"Bearer {REMOTE_TOKEN}"})
         r.raise_for_status()
         out = r.json()
-    except Exception as e:  # noqa: BLE001
-        return types.CallToolResult(content=[types.TextContent(text=f"Error connecting to OpenRun: {e}")], is_error=True)
-    if not out.get("ok"):
-        return tool_error(str(out.get("error")))
-    return tool_result(out["result"])
+    except (httpx.HTTPError, ValueError):
+        return tool_error("OpenRun's tool endpoint is unavailable. Check the connection and update the bridge and server together.")
+    if (not isinstance(out, dict) or type(out.get("contract_version")) is not int
+            or out["contract_version"] != CONTRACT_VERSION):
+        return tool_error("OpenRun tool contract mismatch. Update the bridge and server together.")
+    if out.get("ok") is True and isinstance(out.get("result"), dict):
+        return tool_result(out["result"])
+    if out.get("ok") is False and isinstance(out.get("error"), str):
+        return tool_error(out["error"])
+    return tool_error("OpenRun returned an invalid tool response. Update the bridge and server together.")
 
 
 def call(name: str, args: dict) -> types.CallToolResult:

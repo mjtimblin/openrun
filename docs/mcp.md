@@ -120,6 +120,17 @@ When OpenRun runs locally (`./run.sh`), leave out `OPENRUN_URL` and the token: t
 
 Tools that replace the plan, add races or report a break tell the model to confirm with you first.
 
+### Measurement contract
+
+Call `get_athlete_profile` first. Its `units` legend describes all quantities and its `contract_revision` is required for `update_athlete_profile`, `generate_plan`, `create_workout`, `add_extra_run`, `add_race` and `calculate_vdot` with `save: true`. If the revision changes, rediscover the profile and reconfirm the values before writing. There is no per-call unit override.
+
+- Profile `weekly_km` is now `weekly_distance`; plan inputs are `current_weekly_distance`, `max_weekly_distance` and `longest_recent_run`.
+- Extra runs use `distance`; distance steps use configured `duration_value` at every nesting level. Time steps still use seconds.
+- Race distance is `distance` or a profile `event` ID; `add_race` also accepts an `external_id` and numbered `course_option` from the calendar. Plan goals, recent race events and workout zones use the IDs from the profile. Event references use exact distances.
+- Results carry `units` and `contract_revision`, with configured quantities and labelled paces in place of raw metric fields and duplicate `display` objects. The ordinary web API is unchanged.
+
+**Upgrade order:** update the OpenRun server first, then update or rebuild the stdio bridge and refresh the client's discovered tools. The hosted bridge now uses `/api/tools/v1/{name}` and checks the response version. The unversioned execution endpoint rejects requests; the new bridge fails closed against old servers. Direct HTTP stays at `/api/mcp`. After upgrading or changing units, start a fresh external conversation and read the profile again. External clients own their history, inputs and final prose; OpenRun cannot remove their old context or validate their independent replies.
+
 ### Review an individual activity
 
 1. Call `get_recent_activities` and take the activity's internal OpenRun `id` (not its Garmin ID).
@@ -129,7 +140,7 @@ Tools that replace the plan, add races or report a break tell the model to confi
    {"activity_id": 42, "lap_offset": 0, "lap_limit": 100}
    ```
 
-   Over authenticated HTTP: `POST /api/tools/get_activity` with a body of
+   Over the authenticated bridge endpoint: `POST /api/tools/v1/get_activity` with a body of
    `{"args": {"activity_id": 42, "lap_offset": 0, "lap_limit": 100}}` and your bearer token.
 3. If `pagination.next_offset` is not null, request that offset to continue.
 
@@ -141,10 +152,8 @@ positive integer, `lap_offset` a nonnegative integer, and `lap_limit` an integer
 1 to 100 (defaults: 0 and 100). Invalid, missing and inaccessible IDs do not trigger
 provider access; inaccessible and nonexistent activities have the same not-found error.
 
-`unit_system` is the account's current preference. Numbers remain canonical metric;
-`display` fields already contain configured-unit labels and must not be converted again.
-Each lap has named `target_pace_fast_s_km` / `target_pace_slow_s_km` values, never an
-ambiguous slow-first range. `dev_pct` is positive for faster-than-target and negative
+The `units` legend applies to `activity`, `planned_workout` and `laps`. Each lap's
+`target_pace` is a labelled string, fastest first. `dev_pct` is positive for faster-than-target and negative
 for slower-than-target, exactly as on the website; null means not scored.
 
 `analysis.status` / `reason` distinguish available comparisons, unscored easy sessions,
