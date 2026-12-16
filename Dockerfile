@@ -1,14 +1,14 @@
 # OpenRun: single container (FastAPI + built React UI). Data lives in the /data volume.
 
 # The web build is plain JS/CSS: build it natively once, not under arm64 emulation
-FROM --platform=$BUILDPLATFORM node:26.12-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26.14-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.13-slim
+FROM python:3.15-slim
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /bin/
 LABEL org.opencontainers.image.title="OpenRun" \
       org.opencontainers.image.description="Open-source, evidence-based running coach: plans, Garmin, HRV readiness and an AI coach" \
