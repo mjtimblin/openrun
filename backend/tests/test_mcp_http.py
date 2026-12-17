@@ -109,6 +109,19 @@ def test_nutrition_tools_over_mcp(engine):
         assert call_tool(client, 'delete_meal_entry', {'entry_id': entry['entry_id']}, token='or_second')['isError']
         assert tool_data(call_tool(client, 'get_nutrition', token='or_second'))['entries'] == []
         assert tool_data(call_tool(client, 'get_nutrition'))['entry_count'] == 1
+        ref = {'food_id': food['food_id']}
+        for name, params in [('get_food', ref), ('update_food', {**ref, 'name': 'Other'}), ('delete_food', ref)]:
+            assert call_tool(client, name, params, token='or_second')['isError']
+        assert tool_data(call_tool(client, 'get_food', ref))['food'] == food
+        recipe = tool_data(call_tool(client, 'create_recipe', {'name': 'Double toast', 'portions': 1,
+                           'ingredients': [{**ref, 'quantity': 2}]}))['food']
+        rid = {'food_id': recipe['food_id']}
+        assert call_tool(client, 'update_recipe', {**rid, 'ingredients': [{**rid, 'quantity': 1}]})['isError']
+        assert tool_data(call_tool(client, 'get_food', rid))['food']['ingredients'][0]['food_id'] == food['food_id']
+        assert tool_data(call_tool(client, 'update_food', {**ref, 'nutrients': {'calories': 100}}))['food']['name'] == 'Toast'
+        assert tool_data(call_tool(client, 'delete_food', ref))['ok']
+        assert call_tool(client, 'get_food', ref)['isError']
+        assert tool_data(call_tool(client, 'update_recipe', {**rid, 'portions': 2}))['food']['nutrients']['calories'] == 100
 
 
 def test_protocols_and_lifespan(engine, monkeypatch):

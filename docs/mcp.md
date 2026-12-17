@@ -9,7 +9,10 @@ The MCP server exposes the same tools and evidence-based rules as the in-app coa
 The in-app coach and MCP clients can read and change your food diary. Try “How much protein have I logged today?” or “Copy yesterday’s breakfast to today’s lunch.” Nutrition changes appear in OpenRun and do not sync to Garmin.
 
 - `get_nutrition` returns a day's entries, totals, and effective targets. Missing nutrients are flagged; an empty diary does not establish zero intake. `update_nutrition_targets` sets or resets individual overrides.
-- `search_foods` searches your library, favorites, recipes, or USDA by food name or barcode. USDA search and `import_usda_food` send the query to FoodData Central. Import a selected result by query and `fdc_id` to get a local `food_id`.
+- `search_foods` lists saved items when you omit `query`, or filters by name. Use `source: "custom"` for manually created foods, `"recipes"` for recipes, `"favorites"` for favorites, or `"library"` for all saved items. Pass `next_offset` as `offset` to continue. Only `source: "usda"` and `import_usda_food` send the query (name or barcode) to FoodData Central. Import a selected result by query and `fdc_id` to get a local `food_id`.
+- `get_food` reads a local `food_id`. Recipes include the number of servings (`portions`) and ingredient quantities for the entire batch. Nutrients are per serving.
+- `update_food` changes a custom food's name, serving, or individual nutrients. Omitted nutrients are preserved; use `clear` to mark a nutrient other than calories as unknown. `update_recipe` changes the name, yield, or ingredients. When changing ingredients, read the recipe first and supply the full replacement list using `food_id`, `quantity`, and `measure` when applicable. Edits recalculate logged meals and dependent recipes.
+- `delete_food` removes a custom food or recipe from the library while preserving existing meals and recipe references. USDA imports cannot be edited or deleted with these tools.
 - `create_food`, `create_recipe`, and `set_food_favorite` manage saved foods. `log_food`, `update_meal_entry` (including move and copy), and `delete_meal_entry` manage meals.
 
 USDA nutrients are per 100 g. Log grams directly, or specify a measure index and the number of those portions. For example, for a measure labeled “1 cup”, `quantity: 0.5` logs half a cup. Custom foods and recipes use servings. Calories are kcal, sodium is mg, and other nutrients are grams.
@@ -127,7 +130,7 @@ When OpenRun runs locally (`./run.sh`), leave out `OPENRUN_URL` and the token: t
 | Activities and fitness | `get_recent_activities`, `get_activity`, `get_training_load`, `get_personal_records`, `get_race_predictions` |
 | Readiness and adaptation | `get_readiness`, `adapt_today_to_readiness`, `not_feeling_100`, `get_missed_sessions`, `reschedule_missed`, `report_break` |
 | Races | `list_races`, `add_race`, `delete_race`, `get_race_strategy`, `search_race_calendar` |
-| Food library | `search_foods`, `import_usda_food`, `create_food`, `create_recipe`, `set_food_favorite` |
+| Food library | `search_foods`, `get_food`, `import_usda_food`, `create_food`, `create_recipe`, `update_food`, `update_recipe`, `delete_food`, `set_food_favorite` |
 | Meals and targets | `get_nutrition`, `log_food`, `update_meal_entry`, `delete_meal_entry`, `update_nutrition_targets` |
 
 Tools that replace the plan, add races or report a break tell the model to confirm with you first.

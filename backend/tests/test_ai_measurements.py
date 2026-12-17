@@ -109,6 +109,20 @@ def test_all_tools_with_training_data(database, monkeypatch, units, language):
             assert 'sodium' in day['incomplete'] and 'sodium' not in day['totals']
             assert tool('update_nutrition_targets', reset=['protein'])['overrides'] == {'calories': 2100}
             assert tool('delete_meal_entry', entry_id=copy['entry_id'])['ok']
+            assert tool('search_foods', source='custom')['foods'] == [oats]
+            assert tool('search_foods', source='recipes', query='PORR')['foods'] == [recipe]
+            rid = recipe['food_id']
+            detail = tool('get_food', food_id=rid)['food']
+            assert detail['portions'] == 2 and detail['ingredients'][0]['unit'] == '1 cup'
+            assert detail['ingredients'][0]['quantity'] == 1 and detail['ingredients'][0]['measure'] == 0
+            updated = tool('update_food', food_id=oats['food_id'], nutrients={'protein': 10})['food']
+            assert updated['nutrients'] == {'calories': 300, 'protein': 10}
+            assert tool('get_food', food_id=rid)['food']['nutrients']['protein'] == pytest.approx(8.66)
+            changed = tool('update_recipe', food_id=rid, portions=1, ingredients=[{**parts[0], 'quantity': .5}, parts[1]])['food']
+            assert changed['nutrients']['calories'] == 361 and changed['name'] == 'Porridge'
+            assert tool('delete_food', food_id=rid)['ok']
+            assert tool('search_foods', source='recipes')['foods'] == []
+            assert tool('get_nutrition', date=today.isoformat())['entries'][0]['nutrients']['calories'] == 361
             profile = tool("get_athlete_profile")
             assert profile["hr_zones"] and profile["paces"]["easy"]
             assert profile["events"]["half"]["distance"] == 21097.5 / context.scale

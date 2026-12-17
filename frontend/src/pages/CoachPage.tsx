@@ -23,6 +23,7 @@ const TOOL_LABEL: Record<string, string> = {
   push_to_garmin: t('coach.sentGarmin'), get_personal_records: t('coach.lookedUpRecords'), get_race_predictions: t('coach.calculatedPredictions'),
   get_nutrition: t('coach.readNutrition'), search_foods: t('coach.searchedFoods'), import_usda_food: t('coach.importedFood'),
   create_food: t('coach.createdFood'), create_recipe: t('coach.createdRecipe'), set_food_favorite: t('coach.updatedFavorites'),
+  get_food: t('coach.readFood'), update_food: t('coach.updatedFood'), update_recipe: t('coach.updatedRecipe'), delete_food: t('coach.deletedFood'),
   log_food: t('coach.loggedFood'), update_meal_entry: t('coach.updatedMeal'), delete_meal_entry: t('coach.deletedEntry'),
   update_nutrition_targets: t('coach.updatedNutritionTargets'),
   list_races: t('coach.checkedRaces'), search_race_calendar: t('coach.searchedRaceCalendar'), add_race: t('coach.addedRace'), delete_race: t('coach.removedRace'),

@@ -252,6 +252,13 @@ def editable_food(s: Session, food_id: int) -> Food:
 @router.put('/foods/{food_id}')
 def edit_food(food_id: int, body: FoodIn | Recipe, s: Session = DB):
     food = editable_food(s, food_id)
+    apply_food_edit(s, food, body)
+    return save_food(s, food)
+
+
+def apply_food_edit(s: Session, food: Food, body: FoodIn | Recipe) -> None:
+    food_id = food.id
+    assert food_id is not None
     foods = {f.id: f for f in s.exec(select(Food)) if f.id is not None}
     if isinstance(body, Recipe):
         previous = {i['food_id'] for i in food.ingredients}
@@ -280,19 +287,22 @@ def edit_food(food_id: int, body: FoodIn | Recipe, s: Session = DB):
             row = foods[key]
             row.nutrients = calculated_recipe(Recipe.model_validate(row, from_attributes=True), foods).nutrients
             changed.add(key)
-    return save_food(s, food)
 
 
 @router.delete('/foods/{food_id}')
 def delete_food(food_id: int, s: Session = DB):
+    retire_food(s, food_id)
+    s.commit()
+    return True
+
+
+def retire_food(s: Session, food_id: int) -> None:
     food = editable_food(s, food_id)
     logged = s.exec(select(MealEntry).where(MealEntry.food_id == food_id)).first()
     if logged or any(i['food_id'] == food_id for f in s.exec(select(Food)) for i in f.ingredients):
         food.archived, food.favorite = True, False
     else:
         s.delete(food)
-    s.commit()
-    return True
 
 
 @router.post('/entries')

@@ -30,19 +30,30 @@ def tool(name, description, properties, *required):
     return {'name': name, 'description': description, 'input_schema': schema(properties, *required)}
 
 
+INGREDIENTS = {'type': 'array', 'minItems': 1, 'maxItems': 100,
+               'items': schema({'food_id': ID, **PORTION}, 'food_id', 'quantity')}
+
 TOOLS = [
     tool('get_nutrition', 'Read logged meals, entry IDs, daily totals, missing nutrients and effective targets. Unlogged meals are unknown.',
          {'date': DATE, 'offset': {'type': 'integer', 'minimum': 0}}),
-    tool('search_foods', 'Search saved foods, favorites or recipes by name; source usda sends only query (food name or barcode) to USDA. Import a USDA result before using its local food_id.',
-         {'query': QUERY, 'source': {'type': 'string', 'enum': ['library', 'favorites', 'recipes', 'usda']},
+    tool('search_foods', 'List or search saved items by name. Use custom for manually created foods, recipes for recipes. Omit query to list; follow next_offset. Source usda requires a food name or barcode sent to USDA; import before use.',
+         {'query': {**QUERY, 'minLength': 1}, 'source': {'type': 'string', 'enum': ['library', 'custom', 'favorites', 'recipes', 'usda']},
           'offset': {'type': 'integer', 'minimum': 0}}),
+    tool('get_food', 'Get a saved food or recipe by local food_id, including per-serving nutrients, recipe yield and ingredient quantities for the whole batch.',
+         {'food_id': ID}, 'food_id'),
+    tool('update_food', 'Edit a custom food. Only supplied fields change; nutrients merge per serving (kcal, sodium mg, others g). Use clear to remove unknown values. Updates logged meals and dependent recipes.',
+         {'food_id': ID, 'name': NAME, 'serving': NAME, 'nutrients': schema(NUTRIENTS),
+          'clear': {'type': 'array', 'uniqueItems': True, 'items': {'type': 'string', 'enum': [k for k in UNITS if k != 'calories']}}}, 'food_id'),
+    tool('update_recipe', 'Edit recipe name, yield or ingredients. Omitted fields stay unchanged. If changing ingredients, first get_food and send the complete replacement list with food_id, quantity and optional measure. Updates logged meals and dependent recipes.',
+         {'food_id': ID, 'name': NAME, 'portions': AMOUNT, 'ingredients': INGREDIENTS}, 'food_id'),
+    tool('delete_food', 'Remove a custom food or recipe from the library only on explicit request. Existing meals and recipes keep their data. Use delete_meal_entry for a diary entry.',
+         {'food_id': ID}, 'food_id'),
     tool('import_usda_food', 'Save the selected USDA result using the exact search query and fdc_id. Returns a local food_id.',
          {'query': QUERY, 'fdc_id': ID}, 'query', 'fdc_id'),
     tool('create_food', 'Create a custom food from supplied per-serving label values. Calories in kcal, sodium in mg, others in g. Omit unknown nutrients.',
          {'name': NAME, 'serving': NAME, 'nutrients': schema(NUTRIENTS, 'calories')}, 'name', 'serving', 'nutrients'),
     tool('create_recipe', 'Save a recipe from local foods and calculate per-serving nutrients. portions is the recipe yield.',
-         {'name': NAME, 'portions': AMOUNT, 'ingredients': {'type': 'array', 'minItems': 1, 'maxItems': 100,
-          'items': schema({'food_id': ID, **PORTION}, 'food_id', 'quantity')}}, 'name', 'portions', 'ingredients'),
+         {'name': NAME, 'portions': AMOUNT, 'ingredients': INGREDIENTS}, 'name', 'portions', 'ingredients'),
     tool('set_food_favorite', 'Set or clear a favorite in the saved food library.',
          {'food_id': ID, 'favorite': {'type': 'boolean'}}, 'food_id', 'favorite'),
     tool('log_food', 'Log a local food or recipe in a meal. Use the returned food_id, never a USDA fdc_id.',
@@ -54,7 +65,7 @@ TOOLS = [
          {'overrides': schema(NUTRIENTS), 'reset': {'type': 'array', 'items': {'type': 'string', 'enum': list(UNITS)}, 'uniqueItems': True}}),
 ]
 NAMES = {t['name'] for t in TOOLS}
-WRITES = NAMES - {'get_nutrition', 'search_foods'}
+WRITES = NAMES - {'get_nutrition', 'search_foods', 'get_food'}
 
 
 def targets(profile: dict) -> dict:
@@ -82,15 +93,18 @@ def portion(food: Food, quantity: float, measure: int | None = None, **_) -> N.I
     return N.Ingredient(food_id=food.id, measure=measure, quantity=quantity / 100 if food.fdc_id else quantity)
 
 
-def entry_view(entry: MealEntry, food: Food) -> dict:
+def portion_view(entry: MealEntry | N.Ingredient, food: Food) -> dict:
     quantity = entry.quantity * 100 if food.fdc_id else entry.quantity
     unit = 'g' if food.fdc_id else food.serving
     if entry.measure is not None and entry.measure < len(food.measures or []):
         measure = (food.measures or [])[entry.measure]
         quantity /= measure['grams']
         unit = measure['label']
-    return {'entry_id': entry.id, 'food_id': food.id, 'name': food.name, 'date': entry.day, 'meal': entry.meal,
-            'quantity': round(quantity, 8), 'unit': unit, 'measure': entry.measure,
+    return {'food_id': food.id, 'name': food.name, 'quantity': round(quantity, 8), 'unit': unit, 'measure': entry.measure}
+
+
+def entry_view(entry: MealEntry, food: Food) -> dict:
+    return {'entry_id': entry.id, 'date': entry.day, 'meal': entry.meal, **portion_view(entry, food),
             'nutrients': {k: v * entry.quantity for k, v in food.nutrients.items() if k in UNITS}}
 
 
@@ -137,14 +151,53 @@ def search(s, source='library', query='', offset=0):
         statement = select(Food).where(col(Food.archived).is_not(True)).order_by(col(Food.favorite).desc(), col(Food.id).desc())
         if source == 'favorites':
             statement = statement.where(Food.favorite)
-        foods = [f for f in s.exec(statement) if (source != 'recipes' or f.ingredients) and query.casefold() in f.name.casefold()]
+        term = query.strip().casefold()
+        foods = [f for f in s.exec(statement) if (source != 'recipes' or f.ingredients)
+                 and (source != 'custom' or not (f.fdc_id or f.ingredients)) and term in f.name.casefold()]
     return {'foods': [food_view(f) for f in foods[offset:offset + 5]], 'next_offset': offset + 5 if len(foods) > offset + 5 else None}
+
+
+def food_details(s: Session, food: Food) -> dict:
+    result = food_view(food)
+    if food.ingredients:
+        parts = [N.Ingredient.model_validate(item) for item in food.ingredients]
+        foods = {f.id: f for f in s.exec(select(Food).where(col(Food.id).in_([p.food_id for p in parts])))}
+        result.update(portions=food.portions, ingredients=[portion_view(p, foods[p.food_id]) for p in parts])
+    return {'food': result}
+
+
+def update_library(s: Session, name: str, a: dict) -> dict:
+    food = N.editable_food(s, a['food_id'])
+    if bool(food.ingredients) != (name == 'update_recipe'):
+        raise ToolInputError('Use update_recipe for recipes and update_food for custom foods.')
+    if not any(a.get(key) for key in ('name', 'serving', 'nutrients', 'clear', 'portions', 'ingredients')):
+        raise ToolInputError('Specify at least one change.')
+    title = a.get('name', food.name)
+    if food.ingredients:
+        parts = food.ingredients
+        if 'ingredients' in a:
+            existing = {part['food_id'] for part in parts}
+            parts = [portion(N.get_food(s, p['food_id'], allow_archived=p['food_id'] in existing), **p)
+                     for p in a['ingredients']]
+        body = N.Recipe(name=title, portions=a.get('portions', food.portions), ingredients=parts)
+    else:
+        clear, changes = set(a.get('clear', [])), a.get('nutrients', {})
+        if clear.intersection(changes):
+            raise ToolInputError('Do not clear and set the same nutrient.')
+        values = {k: v for k, v in food.nutrients.items() if k not in clear}
+        body = N.FoodIn(name=title, serving=a.get('serving', food.serving), nutrients=values | changes, fdc_id=None)
+    N.apply_food_edit(s, food, body)
+    return food_details(s, food)
 
 
 def dispatch(s: Session, name: str, args: dict, today: date) -> dict:
     try:
         return _dispatch(s, name, args, today)
     except HTTPException as e:
+        if e.detail == 'cycle':
+            raise ToolInputError('A recipe cannot contain itself, even through another recipe.') from None
+        if e.detail == 'USDA' and e.status_code == 422:
+            raise ToolInputError('Only custom foods and recipes can be edited or deleted.') from None
         if e.status_code == 502:
             raise ToolInputError('USDA search is unavailable. Try again later.') from None
         raise ToolInputError('Food or meal entry not found.' if e.status_code == 404 else 'Invalid nutrition values.') from None
@@ -158,6 +211,13 @@ def _dispatch(s: Session, name: str, a: dict, today: date) -> dict:
         return read_day(s, day, a.get('offset', 0))
     if name == 'search_foods':
         return search(s, **a)
+    if name == 'get_food':
+        return food_details(s, N.get_food(s, a['food_id']))
+    if name in ('update_food', 'update_recipe'):
+        return update_library(s, name, a)
+    if name == 'delete_food':
+        N.retire_food(s, a['food_id'])
+        return {'ok': True, 'food_id': a['food_id']}
     if name == 'update_nutrition_targets':
         reset, updates = set(a.get('reset', [])), a.get('overrides', {})
         if not (reset or updates) or reset.intersection(updates):
