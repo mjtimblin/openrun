@@ -24,6 +24,8 @@
 .food-choice small { display: block; color: var(--muted); }
 .food-choice + .food-choice { border-top: 1px solid var(--border); }
 .food-star[aria-pressed=true] svg { fill: currentColor; }
+.food-tabs .seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.food-tabs .seg button { white-space: normal; padding-inline: 3px; min-height: 44px; height: auto; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .food-layout { grid-template-columns: minmax(0, 1fr); }
   .food-layout > section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; font-size: 13px; }
