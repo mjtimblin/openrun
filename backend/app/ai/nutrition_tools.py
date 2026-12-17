@@ -134,7 +134,7 @@ def search(s, source='library', query='', offset=0):
             raise ToolInputError('Provide a food name or barcode for USDA search.')
         foods = N.search(query)
     else:
-        statement = select(Food).order_by(col(Food.favorite).desc(), col(Food.id).desc())
+        statement = select(Food).where(col(Food.archived).is_not(True)).order_by(col(Food.favorite).desc(), col(Food.id).desc())
         if source == 'favorites':
             statement = statement.where(Food.favorite)
         foods = [f for f in s.exec(statement) if (source != 'recipes' or f.ingredients) and query.casefold() in f.name.casefold()]
@@ -172,7 +172,7 @@ def _dispatch(s: Session, name: str, a: dict, today: date) -> dict:
         return {'ok': True}
     if name in ('log_food', 'update_meal_entry'):
         old = N.get_entry(s, a['entry_id']) if name == 'update_meal_entry' else None
-        food = N.get_food(s, old.food_id if old else a['food_id'])
+        food = N.get_food(s, old.food_id if old else a['food_id'], allow_archived=old is not None)
         if 'measure' in a and 'quantity' not in a:
             raise ToolInputError('Provide quantity with a new measure.')
         if old and 'quantity' not in a:

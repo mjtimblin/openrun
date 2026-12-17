@@ -331,6 +331,8 @@ export const en = {
   'nutrition.unit': 'Unit',
   'nutrition.actions': 'Edit, copy or move entry',
   'nutrition.edit': 'Edit',
+  'nutrition.editImpact': 'Changes also update logged meals and recipes that use this item.',
+  'nutrition.confirmDelete': 'Delete {name} from your library? Logged meals and existing recipes will keep their nutrition data.',
   'nutrition.copy': 'Copy',
   'nutrition.move': 'Move',
   'nutrition.copyEntry': 'Copy entry',

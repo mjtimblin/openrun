@@ -333,6 +333,8 @@ export const es = {
   'nutrition.unit': 'Unidad',
   'nutrition.actions': 'Editar, copiar o mover registro',
   'nutrition.edit': 'Editar',
+  'nutrition.editImpact': 'Los cambios también se aplican a las comidas registradas y las recetas que incluyen este alimento.',
+  'nutrition.confirmDelete': '¿Eliminar {name} de tu biblioteca? Las comidas registradas y las recetas existentes conservarán sus datos nutricionales.',
   'nutrition.copy': 'Copiar',
   'nutrition.move': 'Mover',
   'nutrition.copyEntry': 'Copiar registro',

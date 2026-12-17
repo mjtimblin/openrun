@@ -88,6 +88,7 @@ class Food(SQLModel, table=True):
     fdc_id: int | None = None
     measures: list[dict] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
     favorite: bool = False
+    archived: bool | None = None  # Hidden from the library, retained for logged meals and ingredients.
     ingredients: list = Field(default_factory=list, sa_column=Column(JSON))
     portions: float = 1
     __table_args__ = (UniqueConstraint('user_id', 'fdc_id'),)

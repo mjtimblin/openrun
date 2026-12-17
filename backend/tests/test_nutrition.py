@@ -27,6 +27,42 @@ def client(tmp_path):
         yield c
 
 
+def test_edit_and_retire_library_items(client):
+    def diary():
+        return client.get('?day=2026-04-12').json()
+
+    body = {'name': 'Milk', 'serving': 'cup', 'nutrients': {'calories': 100}}
+    milk = client.post('foods', json=body).json()['id']
+    url = f'foods/{milk}'
+    client.put(f'{url}/favorite?value=true')
+    recipe = {'name': 'Shake', 'portions': 2, 'ingredients': [{'food_id': milk, 'quantity': 3}]}
+    shake = client.post('recipes', json=recipe).json()['id']
+    second = {**recipe, 'name': 'Double', 'ingredients': [{'food_id': shake, 'quantity': 4}]}
+    double = client.post('recipes', json=second).json()['id']
+    for food_id in (milk, double):
+        assert client.post('entries', json={'day': '2026-04-12', 'meal': 'lunch', 'food_id': food_id, 'quantity': 1}).is_success
+    with tenancy.as_user(2):
+        assert client.put(url, json=body).status_code == 404
+        assert client.delete(f'foods/{shake}').status_code == 404
+    updated = client.put(url, json={**body, 'name': 'Skim', 'nutrients': {'calories': 80}}).json()
+    assert updated['favorite'] and updated['id'] == milk
+    assert next(f for f in diary()['foods'] if f['id'] == double)['nutrients']['calories'] == 240
+    assert client.put(f'foods/{shake}', json={**recipe, 'portions': 1}).json()['nutrients']['calories'] == 240
+    assert client.put(f'foods/{shake}', json={**recipe, 'ingredients': [{'food_id': double, 'quantity': 1}]}).status_code == 422
+    for key in (milk, double):
+        assert client.delete(f'foods/{key}').is_success
+        assert client.delete(f'foods/{key}').status_code == 404
+    data = diary()
+    assert data['recent'] == [] and len(data['entries']) == 2
+    assert [f['id'] for f in data['foods'] if not f['archived']] == [shake]
+    assert next(f for f in data['foods'] if f['id'] == double)['nutrients']['calories'] == 480
+    assert client.put(f'foods/{shake}', json=recipe).is_success
+    usda = client.post('foods', json={**body, 'fdc_id': 123}).json()['id']
+    assert client.put(f'foods/{usda}', json=body).status_code == 422
+    assert client.delete(f'foods/{usda}').status_code == 422
+    assert client.delete(f'foods/{shake}').is_success
+
+
 def test_recent_foods_follow_log_order_across_days(client):
     def create(name, **fields):
         body = {'name': name, 'serving': '100 g', 'nutrients': {'calories': 50}, **fields}

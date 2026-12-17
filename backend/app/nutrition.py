@@ -2,6 +2,7 @@
 import os
 import re
 from datetime import date
+from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal
 
 import httpx
@@ -163,11 +164,13 @@ def nutrition_profile(s: Session) -> dict:
 
 @router.get('')
 def diary(day: date, s: Session = DB):
-    recent = (select(MealEntry.food_id).group_by(col(MealEntry.food_id))
+    recent = (select(MealEntry.food_id).join(Food).where(col(Food.archived).is_not(True)).group_by(col(MealEntry.food_id))
               .order_by(func.max(MealEntry.id).desc()).limit(6))
+    entries = s.exec(select(MealEntry).where(MealEntry.day == day.isoformat()).order_by(col(MealEntry.id))).all()
+    foods = s.exec(select(Food).order_by(col(Food.favorite).desc(), col(Food.id).desc())).all()
+    needed = {e.food_id for e in entries} | {i['food_id'] for f in foods for i in f.ingredients}
     return {'day': day, 'profile': nutrition_profile(s), 'recent': s.exec(recent).all(),
-            'foods': s.exec(select(Food).order_by(col(Food.favorite).desc(), col(Food.id).desc())).all(),
-            'entries': s.exec(select(MealEntry).where(MealEntry.day == day.isoformat()).order_by(col(MealEntry.id))).all()}
+            'foods': [f for f in foods if not f.archived or f.id in needed], 'entries': entries}
 
 
 @router.put('/profile')
@@ -203,9 +206,9 @@ def resolve_food(s: Session, body: FoodIn) -> Food:
     return Food(**body.model_dump())
 
 
-def get_food(s: Session, food_id: int):
+def get_food(s: Session, food_id: int, *, allow_archived: bool = False):
     food = s.exec(select(Food).where(Food.id == food_id)).first()
-    if not food:
+    if not food or (food.archived and not allow_archived):
         raise HTTPException(404)
     return food
 
@@ -224,8 +227,12 @@ def recipe(body: Recipe, s: Session = DB):
 
 def build_recipe(s: Session, body: Recipe) -> Food:
     foods = {f.id: f for f in s.exec(select(Food).where(col(Food.id).in_([i.food_id for i in body.ingredients])))}
-    if any(i.food_id not in foods for i in body.ingredients):
+    if any(i.food_id not in foods or foods[i.food_id].archived for i in body.ingredients):
         raise HTTPException(404)
+    return calculated_recipe(body, foods)
+
+
+def calculated_recipe(body: Recipe, foods: dict) -> Food:
     totals = {}
     for i in body.ingredients:
         for key, amount in foods[i.food_id].nutrients.items():
@@ -235,9 +242,63 @@ def build_recipe(s: Session, body: Recipe) -> Food:
     return Food(**body.model_dump(), serving=f'1/{body.portions:g}', nutrients=totals)
 
 
+def editable_food(s: Session, food_id: int) -> Food:
+    food = get_food(s, food_id)
+    if food.fdc_id:
+        raise HTTPException(422, 'USDA')
+    return food
+
+
+@router.put('/foods/{food_id}')
+def edit_food(food_id: int, body: FoodIn | Recipe, s: Session = DB):
+    food = editable_food(s, food_id)
+    foods = {f.id: f for f in s.exec(select(Food)) if f.id is not None}
+    if isinstance(body, Recipe):
+        previous = {i['food_id'] for i in food.ingredients}
+        if not previous:
+            raise HTTPException(422)
+        if any(i.food_id not in foods or (foods[i.food_id].archived and i.food_id not in previous) for i in body.ingredients):
+            raise HTTPException(404)
+        food.ingredients = [i.model_dump() for i in body.ingredients]
+        food.portions = body.portions
+        food.serving = f'1/{body.portions:g}'
+    else:
+        if food.ingredients or body.fdc_id or body.measures or 'calories' not in body.nutrients:
+            raise HTTPException(422)
+        food.serving, food.nutrients = body.serving, body.nutrients
+    food.name = body.name
+    # Recalculate dependent recipes once, ingredients first, including nested recipes.
+    graph = {key: {i['food_id'] for i in f.ingredients} for key, f in foods.items() if not f.archived}
+    try:
+        order = list(TopologicalSorter(graph).static_order())
+    except CycleError:
+        raise HTTPException(422, 'cycle') from None
+    changed = {food_id}
+    for key in order:
+        deps = graph.get(key)
+        if deps and (key == food_id or deps & changed):
+            row = foods[key]
+            row.nutrients = calculated_recipe(Recipe.model_validate(row, from_attributes=True), foods).nutrients
+            changed.add(key)
+    return save_food(s, food)
+
+
+@router.delete('/foods/{food_id}')
+def delete_food(food_id: int, s: Session = DB):
+    food = editable_food(s, food_id)
+    logged = s.exec(select(MealEntry).where(MealEntry.food_id == food_id)).first()
+    if logged or any(i['food_id'] == food_id for f in s.exec(select(Food)) for i in f.ingredients):
+        food.archived, food.favorite = True, False
+    else:
+        s.delete(food)
+    s.commit()
+    return True
+
+
 @router.post('/entries')
 def log(body: Entry, s: Session = DB):
-    get_food(s, body.food_id)
+    # Copies of existing diary entries may refer to a retired library item.
+    get_food(s, body.food_id, allow_archived=True)
     s.add(MealEntry(**body.model_dump(mode='json')))
     s.commit()
     return True
@@ -253,7 +314,7 @@ def get_entry(s: Session, entry_id: int) -> MealEntry:
 @router.put('/entries/{entry_id}')
 def update_entry(entry_id: int, body: Entry, s: Session = DB):
     entry = get_entry(s, entry_id)
-    get_food(s, body.food_id)
+    get_food(s, body.food_id, allow_archived=entry.food_id == body.food_id)
     entry.sqlmodel_update(body.model_dump(mode='json'))
     s.commit()
     return True

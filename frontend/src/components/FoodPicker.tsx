@@ -31,15 +31,15 @@ function Scanner({ read }: { read: (code: string) => void }) {
   return failed ? <Banner>{t('nutrition.camera')}</Banner> : <video ref={video} playsInline muted width="100%" />
 }
 
-function CustomFood({ save }: { save: (food: Result) => void }) {
-  const [values, change] = useState<Values>({})
+function CustomFood({ initial, save }: { initial: Food | null; save: (food: Result) => void }) {
+  const [values, change] = useState<Values>(initial?.nutrients ?? {})
   return <form className="stack" onSubmit={e => {
     e.preventDefault()
     const fields = new FormData(e.currentTarget)
     save({ name: String(fields.get('name')), serving: String(fields.get('serving')), nutrients: values })
   }}>
-    <label className="field">{t('common.name')}<input required maxLength={300} name="name" /></label>
-    <label className="field">{t('nutrition.serving')}<input required maxLength={300} name="serving" /></label>
+    <label className="field">{t('common.name')}<input required maxLength={300} name="name" defaultValue={initial?.name} /></label>
+    <label className="field">{t('nutrition.serving')}<input required maxLength={300} name="serving" defaultValue={initial?.serving} /></label>
     <p className="muted">{t('nutrition.per')}</p>
     <NutrientFields values={values} change={change} />
     <FoodAction type="submit" className="btn-primary food-submit" icon="check" label={t('common.save')} />
@@ -97,6 +97,8 @@ export default function FoodPicker({ foods, recent, run, log }: Props) {
   const [failed, fail] = useState(false)
   const [scan, setScan] = useState(false)
   const [custom, setCustom] = useState(false)
+  const [editing, edit] = useState<Food | null>(null)
+  const [partIndex, setPartIndex] = useState<number | null>(null)
   const [selected, select] = useState<Food | null>(null)
   const [recipe, setRecipe] = useState(false)
   const [name, setName] = useState('')
@@ -104,11 +106,21 @@ export default function FoodPicker({ foods, recent, run, log }: Props) {
   const [parts, setParts] = useState<Ingredient[]>([])
   const byId = new Map(foods.map(f => [f.id, f]))
   const term = query.trim().toLowerCase()
-  const matches = foods.filter(f => f.name.toLowerCase().includes(term))
+  const excluded = new Set<number>()
+  if (recipe && editing) {
+    excluded.add(editing.id)
+    // A recipe cannot contain itself, even through another recipe.
+    let size
+    do {
+      size = excluded.size
+      for (const f of foods) if (f.ingredients.some(i => excluded.has(i.food_id))) excluded.add(f.id)
+    } while (excluded.size !== size)
+  }
+  const matches = foods.filter(f => !f.archived && !excluded.has(f.id) && f.name.toLowerCase().includes(term))
   const items = {
     recent: recent.flatMap(id => {
       const food = byId.get(id)
-      return food && food.name.toLowerCase().includes(term) ? [food] : []
+      return food && matches.includes(food) ? [food] : []
     }),
     favorites: matches.filter(f => f.favorite),
     library: matches.filter(f => !f.fdc_id && !f.ingredients.length),
@@ -116,7 +128,36 @@ export default function FoodPicker({ foods, recent, run, log }: Props) {
   }[tab]
   function choose(food: Food | null) {
     select(food)
+    setPartIndex(null)
     setCustom(false); setScan(false)
+  }
+  function resetEditor() {
+    edit(null); choose(null); setRecipe(false); setParts([]); setName(''); setPortions('1')
+  }
+  function pencil(food: Food) {
+    if (food.fdc_id || recipe) return null
+    return <FoodAction icon="pencil" className="btn-ghost" label={`${t('nutrition.edit')}: ${food.name}`} onClick={() => {
+      choose(null); edit(food)
+      if (!food.ingredients.length) return setCustom(true)
+      setRecipe(true); setName(food.name); setPortions(String(food.portions)); setParts(food.ingredients)
+      setQuery(''); setResults(null)
+    }} />
+  }
+  const editorHeader = editing && <>
+    <div className="row spread"><FoodAction icon="chevronLeft" className="btn-ghost" label={t('common.back')} onClick={resetEditor} />
+      <FoodAction icon="trash" className="btn-danger" label={t('nutrition.remove', { name: editing.name })} onClick={() => {
+        if (window.confirm(t('nutrition.confirmDelete', { name: editing.name }))) run(async () => {
+          await api.del(`/api/nutrition/foods/${editing.id}`); resetEditor()
+        })
+      }} /></div>
+    <small className="muted">{t('nutrition.editImpact')}</small>
+  </>
+  function update(body: Result | { name: string; portions: number; ingredients: Ingredient[] }) {
+    if (!editing) return
+    run(async () => {
+      await api.put(`/api/nutrition/foods/${editing.id}`, body)
+      resetEditor(); setQuery(''); setResults(null)
+    })
   }
   function create(food: Result) {
     run(async () => choose(await api.post<Food>('/api/nutrition/foods', food)))
@@ -135,35 +176,41 @@ export default function FoodPicker({ foods, recent, run, log }: Props) {
       })} />
   }
   const back = <FoodAction icon="chevronLeft" className="btn-ghost" label={t('common.back')} onClick={() => choose(null)} />
-  if (custom) return <div className="stack">{back}<CustomFood save={create} /></div>
+  if (custom) return <div className="stack">{recipe ? back : editorHeader ?? back}
+    <CustomFood initial={recipe ? null : editing} save={editing && !recipe ? update : create} /></div>
   if (selected) return <div className="stack">
     {back}
-    <div className="row"><div className="grow"><h3>{selected.name}</h3>{!selected.fdc_id && selected.serving}</div>{star(selected)}</div>
+    <div className="row"><div className="grow"><h3>{selected.name}</h3>{!selected.fdc_id && selected.serving}</div>{pencil(selected)}{!selected.archived && star(selected)}</div>
     {selected.ingredients.map((i, index) => {
       const f = byId.get(i.food_id)
       return f && <div key={index}>{f.name} · {portion(f, i)}</div>
     })}
-    <PortionForm food={selected} submit={recipe ? t('nutrition.ingredient') : t('nutrition.add')} save={item => {
+    <PortionForm food={selected} initial={partIndex == null ? undefined : parts[partIndex]} submit={partIndex != null ? t('common.save') : recipe ? t('nutrition.ingredient') : t('nutrition.add')} save={item => {
       if (!recipe) return log(item)
-      setParts([...parts, item]); choose(null); setQuery(''); setResults(null)
+      setParts(partIndex == null ? [...parts, item] : parts.map((p, i) => i === partIndex ? item : p)); choose(null); setQuery(''); setResults(null)
     }} />
   </div>
   return <div className="stack">
     {recipe && <form className="stack card" onSubmit={e => {
       e.preventDefault()
+      const body = { name, portions: Number(portions), ingredients: parts }
+      if (editing) return update(body)
       run(async () => {
-        choose(await api.post<Food>('/api/nutrition/recipes', { name, portions: Number(portions), ingredients: parts }))
-        setRecipe(false); setParts([]); setName(''); setPortions('1')
+        const saved = await api.post<Food>('/api/nutrition/recipes', body)
+        resetEditor(); choose(saved)
       })
     }}>
+      {editorHeader}
       <div className="pair-grid"><label className="field">{t('common.name')}<input required maxLength={300} value={name} onChange={e => setName(e.target.value)} /></label>
         <label className="field">{t('nutrition.yield')}<input type="number" required min="0.001" max="10000" step="any" value={portions} onChange={e => setPortions(e.target.value)} /></label></div>
       {parts.map((item, index) => {
         const f = byId.get(item.food_id)
-        return <div className="food-line" key={index}><div className="grow">{f && `${f.name} · ${portion(f, item)}`}</div>
+        return <div className="food-line" key={index}><button type="button" className="food-choice grow" onClick={() => {
+          if (f) { choose(f); setPartIndex(index) }
+        }}>{f && `${f.name} · ${portion(f, item)}`}</button>
           <FoodAction icon="trash" label={t('nutrition.remove', { name: f?.name ?? '' })} onClick={() => setParts(parts.filter((_, i) => i !== index))} /></div>
       })}
-      <div className="row spread"><FoodAction icon="x" label={t('common.cancel')} onClick={() => setRecipe(false)} />
+      <div className="row spread">{!editing && <FoodAction icon="x" label={t('common.cancel')} onClick={resetEditor} />}
         <FoodAction type="submit" icon="check" label={t('common.save')} disabled={!parts.length} className="btn-primary" /></div>
       <h3>{t('nutrition.ingredient')}</h3>
     </form>}
@@ -186,7 +233,7 @@ export default function FoodPicker({ foods, recent, run, log }: Props) {
       ]} />
       {!items.length && <p className="muted">{term ? t('nutrition.empty') : t('nutrition.emptyTab')}</p>}
       {items.map(f => <div className="food-line" key={f.id}>
-        <button className="food-choice grow" onClick={() => choose(f)}>{f.name}<small>{servingSummary(f)}</small></button>{star(f)}</div>)}
+        <button className="food-choice grow" onClick={() => choose(f)}>{f.name}<small>{servingSummary(f)}</small></button>{pencil(f)}{star(f)}</div>)}
     </div>}
   </div>
 }
