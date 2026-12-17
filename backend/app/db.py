@@ -79,6 +79,39 @@ class Athlete(SQLModel, table=True):
 
 
 @tenant
+class Food(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int | None = Field(default=None, index=True)
+    name: str
+    serving: str
+    nutrients: dict = Field(sa_column=Column(JSON))
+    fdc_id: int | None = None
+    measures: list[dict] | None = Field(default=None, sa_column=Column(JSON, nullable=True))
+    favorite: bool = False
+    ingredients: list = Field(default_factory=list, sa_column=Column(JSON))
+    portions: float = 1
+    __table_args__ = (UniqueConstraint('user_id', 'fdc_id'),)
+
+
+@tenant
+class MealEntry(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int | None = Field(default=None, index=True)
+    day: str = Field(index=True)
+    meal: str
+    food_id: int = Field(foreign_key='food.id', ondelete='CASCADE')
+    measure: int | None = None
+    quantity: float
+
+
+@tenant
+class NutritionSettings(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int | None = Field(default=None, unique=True)
+    profile: dict = Field(sa_column=Column(JSON))
+
+
+@tenant
 class Plan(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     user_id: int | None = Field(default=None, index=True)

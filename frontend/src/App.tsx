@@ -6,6 +6,7 @@ import CoachPage from './pages/CoachPage'
 import ActivitiesPage from './pages/ActivitiesPage'
 import PlanPage from './pages/PlanPage'
 import ProgressPage from './pages/ProgressPage'
+import NutritionPage from './pages/NutritionPage'
 import RacesPage from './pages/RacesPage'
 import SettingsPage from './pages/SettingsPage'
 import TodayPage from './pages/TodayPage'
@@ -23,10 +24,11 @@ const TABS: [Tab, string, IconName][] = [
   ['activities', t('navigation.activities'), 'activity'],
   ['races', t('navigation.races'), 'flag'],
   ['progress', t('navigation.progress'), 'trophy'],
+  ['nutrition', t('nutrition.title'), 'utensils'],
   ['coach', t('navigation.coach'), 'message'],
   ['settings', t('navigation.settings'), 'settings'],
 ]
-const TITLES: Record<Tab, string> = { today: t('navigation.today'), plan: t('navigation.plan'), activities: t('navigation.activities'), races: t('navigation.races'), progress: t('navigation.progress'), coach: t('navigation.aiCoach'), settings: t('navigation.settings') }
+const TITLES: Record<Tab, string> = { today: t('navigation.today'), plan: t('navigation.plan'), activities: t('navigation.activities'), races: t('navigation.races'), progress: t('navigation.progress'), nutrition: t('nutrition.title'), coach: t('navigation.aiCoach'), settings: t('navigation.settings') }
 
 const readHash = (): Tab => tabFromHash() ?? 'today'
 
@@ -345,6 +347,7 @@ export default function App() {
               {tab === 'activities' && <ActivitiesPage onChanged={reload} />}
               {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
               {tab === 'progress' && <ProgressPage goal={plan?.goal} />}
+              {tab === 'nutrition' && <NutritionPage />}
               {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={setMe} />}
             </TrainingDataVersion.Provider>
           </Fragment>

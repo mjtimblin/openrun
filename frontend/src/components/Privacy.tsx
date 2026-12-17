@@ -7,6 +7,7 @@ export function PrivacyText() {
     [t('privacy.whatStored'), t('privacy.accountUsernameNameHash')],
     [t('privacy.where'), t('privacy.serverWhoeverInvitedNot')],
     [t('common.garmin'), t('privacy.garminPasswordOnlyUsed')],
+    [t('nutrition.title'), t('privacy.nutrition')],
     [t('navigation.aiCoach'), t('privacy.whenUseCoachMessage')],
     [t('privacy.backups'), t('privacy.databaseCopiedEveryDay')],
     [t('privacy.noAdsNoTracking'), t('privacy.noAnalyticsNoAdvertising')],

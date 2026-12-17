@@ -80,6 +80,14 @@ Con HTTPS, varios usuarios, notificaciones y dominio propio: [docs/es/servidor.m
 4. **Hoy**: el entreno del día, el check-in de readiness y los ajustes del plan. Envía la semana al reloj.
 5. **Ajustes › Notificaciones** en el móvil (en iPhone, antes añade la app a la pantalla de inicio).
 
+## Nutrición
+
+En **Nutrición › Objetivos diarios**, completa tu perfil y elige un objetivo de peso. Las estimaciones para adultos usan Mifflin–St Jeor, un factor de actividad y un ajuste de −250, 0 o +250 kcal al día para perder, mantener o ganar peso (sin bajar del gasto estimado en reposo). Se sugiere repartir las calorías entre proteínas, carbohidratos y grasas al 20/50/30 %. Introduce objetivos propios o deja un campo vacío para recuperar la sugerencia.
+
+Elige fecha y comida y pulsa **Añadir alimento**. Busca en USDA FoodData Central por nombre o código de barras, escanéalo con la cámara (HTTPS o localhost) o crea un alimento. Elige una medida casera si USDA indica su peso, o introduce gramos. Para las recetas, indica cuántas raciones preparas y añade los ingredientes de toda la receta. Marca favoritos con la estrella para que aparezcan primero.
+
+Las búsquedas usan por defecto `DEMO_KEY`, una clave compartida con límites. Para uso habitual, solicita una [clave gratuita](https://fdc.nal.usda.gov/api-key-signup.html), configura `OPENRUN_USDA_API_KEY` en `.env` y reinicia el servidor. Los alimentos y recetas guardados funcionan sin acceso a USDA.
+
 ## Opciones de coach IA
 
 | Opción | Cómo | Coste |

@@ -1,0 +1,220 @@
+"""Private food libraries, recipes and daily meal logs."""
+import os
+from datetime import date
+from typing import Annotated, Literal
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, StringConstraints
+from sqlmodel import Session, col, select
+
+from .db import Athlete, Food, MealEntry, NutritionSettings, get_session
+
+router = APIRouter(prefix='/api/nutrition')
+DB = Depends(get_session)
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+Amount = Annotated[float, Field(ge=0, le=1e7)]
+Quantity = Annotated[float, Field(ge=0.001, le=10000)]
+Nutrient = Literal['calories', 'protein', 'fat', 'carbs', 'fiber', 'addedSugar', 'saturatedFat', 'sodium']
+FDC_IDS = {'calories': (1008, 2048, 2047), 'protein': (1003,), 'fat': (1004,), 'carbs': (1005,),
+           'fiber': (1079,), 'addedSugar': (1235,), 'saturatedFat': (1258,), 'sodium': (1093,)}
+
+
+class Measure(BaseModel):
+    label: Name
+    grams: Quantity
+
+
+class FoodIn(BaseModel):
+    name: Name
+    serving: Name
+    nutrients: dict[Nutrient, Amount]
+    fdc_id: int | None = Field(None, gt=0, le=2147483647)
+    measures: list[Measure] = Field(default_factory=list, max_length=50)
+
+
+class Ingredient(BaseModel):
+    food_id: int
+    # Quantity always uses the food's nutrient basis; measure remembers the display unit.
+    quantity: Quantity
+    measure: int | None = Field(default=None, ge=0, le=49)
+
+
+class Recipe(BaseModel):
+    name: Name
+    portions: Quantity
+    ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
+
+
+class Entry(Ingredient):
+    day: date
+    meal: Literal['breakfast', 'lunch', 'dinner', 'snacks']
+
+
+class Profile(BaseModel):
+    age: int | None = Field(default=None, ge=1, le=120)
+    sex: Literal['male', 'female'] | None = None
+    weight: float | None = Field(default=None, ge=20, le=500)
+    height: float | None = Field(default=None, ge=80, le=250)
+    activity: Literal['low', 'light', 'moderate', 'high'] = 'moderate'
+    goal: Literal['lose', 'maintain', 'gain'] = 'maintain'
+    overrides: dict[Nutrient, Amount] = Field(default_factory=dict)
+
+
+def household_measures(item: dict) -> list[Measure]:
+    measures = []
+    seen = set()
+
+    def add(label, grams):
+        try:
+            measure = Measure(label=label, grams=grams)
+        except ValueError:
+            return
+        key = measure.label.lower()
+        if key in seen or key.startswith(('guideline amount', 'quantity not specified', 'undetermined')):
+            return
+        seen.add(key)
+        measures.append(measure)
+
+    # Do not treat a package volume in mL as a weight in grams.
+    if str(item.get('servingSizeUnit')).lower() in ('g', 'grm', 'grams'):
+        size = item.get('servingSize')
+        add(item.get('householdServingFullText') or f'{size} g', size)
+    for row in sorted(item.get('foodMeasures') or [], key=lambda m: m.get('rank') or 999):
+        add(row.get('disseminationText'), row.get('gramWeight'))
+    return measures[:50]
+
+
+def normalize(item: dict) -> FoodIn | None:
+    # FDC search amounts are per 100 g, not per branded package serving.
+    values = {n['nutrientId']: float(n['value']) for n in item['foodNutrients'] if n.get('value') is not None}
+    nutrients = {}
+    for key, ids in FDC_IDS.items():
+        for nid in ids:
+            if nid in values:
+                nutrients[key] = values[nid]
+                break
+    if 'calories' not in nutrients:
+        return None
+    name = ' · '.join(filter(None, [item['description'], item.get('brandName') or item.get('brandOwner')]))
+    return FoodIn(name=name[:300], serving='100 g', nutrients=nutrients, fdc_id=item['fdcId'], measures=household_measures(item))
+
+
+@router.get('/search')
+def search(q: str = Query(min_length=2, max_length=120)):
+    q = q.strip()
+    barcode = q.isascii() and q.isdigit() and len(q) in (8, 12, 13, 14)
+    payload = {'query': q, 'pageSize': 30}
+    if barcode:
+        payload['dataType'] = ['Branded']
+    try:
+        # UPC-A may be scanned as EAN-13 with a leading zero.
+        for code in dict.fromkeys([q, q.lstrip('0').zfill(12), q.zfill(14)] if barcode else [q]):
+            response = httpx.post('https://api.nal.usda.gov/fdc/v1/foods/search',
+                                  headers={'X-Api-Key': os.getenv('OPENRUN_USDA_API_KEY') or 'DEMO_KEY'},
+                                  json={**payload, 'query': code}, timeout=8)
+            response.raise_for_status()
+            results = []
+            for item in response.json()['foods']:
+                if barcode and str(item.get('gtinUpc') or '').lstrip('0') != q.lstrip('0'):
+                    continue
+                try:
+                    food = normalize(item)
+                except (KeyError, ValueError, TypeError):
+                    continue
+                if food:
+                    results.append(food)
+            if results:
+                return results
+        return []
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        raise HTTPException(502, 'USDA') from None
+
+
+@router.get('')
+def diary(day: date, s: Session = DB):
+    settings = s.exec(select(NutritionSettings)).first()
+    athlete = s.exec(select(Athlete)).first()
+    profile = settings.profile if settings else Profile().model_dump()
+    if athlete:
+        profile = {**profile, 'age': profile['age'] or athlete.age, 'weight': profile['weight'] or athlete.weight_kg,
+                   'sex': profile['sex'] or athlete.sex}
+    return {'day': day, 'profile': profile,
+            'foods': s.exec(select(Food).order_by(col(Food.favorite).desc(), col(Food.id).desc())).all(),
+            'entries': s.exec(select(MealEntry).where(MealEntry.day == day.isoformat()).order_by(col(MealEntry.id))).all()}
+
+
+@router.put('/profile')
+def save_profile(body: Profile, s: Session = DB):
+    settings = s.exec(select(NutritionSettings)).first() or NutritionSettings(profile={})
+    settings.profile = body.model_dump()
+    s.add(settings)
+    s.commit()
+    return True
+
+
+def save_food(s: Session, food: Food):
+    s.add(food)
+    s.commit()
+    s.refresh(food)
+    return food
+
+
+@router.post('/foods')
+def create_food(body: FoodIn, s: Session = DB):
+    if 'calories' not in body.nutrients:
+        raise HTTPException(422, 'calories')
+    if body.fdc_id:
+        existing = s.exec(select(Food).where(Food.fdc_id == body.fdc_id)).first()
+        if existing:
+            if not existing.measures and body.measures:
+                existing.measures = [m.model_dump() for m in body.measures]
+                return save_food(s, existing)
+            return existing
+    return save_food(s, Food(**body.model_dump()))
+
+
+def get_food(s: Session, food_id: int):
+    food = s.exec(select(Food).where(Food.id == food_id)).first()
+    if not food:
+        raise HTTPException(404)
+    return food
+
+
+@router.put('/foods/{food_id}/favorite')
+def favorite(food_id: int, value: bool, s: Session = DB):
+    food = get_food(s, food_id)
+    food.favorite = value
+    return save_food(s, food)
+
+
+@router.post('/recipes')
+def recipe(body: Recipe, s: Session = DB):
+    foods = {f.id: f for f in s.exec(select(Food).where(col(Food.id).in_([i.food_id for i in body.ingredients])))}
+    if any(i.food_id not in foods for i in body.ingredients):
+        raise HTTPException(404)
+    totals = {}
+    for i in body.ingredients:
+        for key, amount in foods[i.food_id].nutrients.items():
+            totals[key] = totals.get(key, 0) + amount * i.quantity / body.portions
+    if max(totals.values()) > 1e7:
+        raise HTTPException(422)
+    return save_food(s, Food(**body.model_dump(), serving=f'1/{body.portions:g}', nutrients=totals))
+
+
+@router.post('/entries')
+def log(body: Entry, s: Session = DB):
+    get_food(s, body.food_id)
+    s.add(MealEntry(**body.model_dump(mode='json')))
+    s.commit()
+    return True
+
+
+@router.delete('/entries/{entry_id}')
+def remove(entry_id: int, s: Session = DB):
+    entry = s.exec(select(MealEntry).where(MealEntry.id == entry_id)).first()
+    if not entry:
+        raise HTTPException(404)
+    s.delete(entry)
+    s.commit()
+    return True

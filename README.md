@@ -82,6 +82,14 @@ Behind a reverse proxy with HTTPS (Caddy, Traefik, Coolify, …), multi-user, wi
 4. **Today**: the session of the day, the readiness check-in and any plan adjustments. Send the week to your watch.
 5. **Settings › Notifications** on your phone (on iPhone, add the app to the Home Screen first).
 
+## Nutrition
+
+Open **Nutrition › Daily targets** to complete your profile and choose a weight goal. Adult estimates use Mifflin–St Jeor, an activity multiplier and a daily adjustment of −250, 0 or +250 kcal for loss, maintenance or gain (never below estimated resting needs). Suggested protein/carbs/fat split: 20/50/30% of calories. Enter individual targets to override them; clear a field to restore its suggestion.
+
+Choose a date and meal, then **Add food**. Search USDA FoodData Central by name or barcode, scan with the camera (HTTPS or localhost), or create a food. Choose a household serving when USDA provides its weight, or enter grams. For recipes, enter the total servings made and add the ingredients for the whole batch. Star foods or recipes to put them first in your library.
+
+Search defaults to USDA's shared, rate-limited `DEMO_KEY`. For regular use, get a [free API key](https://fdc.nal.usda.gov/api-key-signup.html), set `OPENRUN_USDA_API_KEY` in `.env` and restart the server. Saved foods and recipes work without USDA access.
+
 ## AI coach options
 
 | Option | How | Cost |

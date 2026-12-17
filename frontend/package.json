@@ -13,6 +13,8 @@
     "test:units": "node --test scripts/test-units.mjs scripts/test-unit-regressions.mjs"
   },
   "dependencies": {
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "leaflet": "^1.9.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

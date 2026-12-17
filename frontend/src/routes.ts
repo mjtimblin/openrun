@@ -2,7 +2,7 @@ import { getLang, type Lang } from './i18n'
 
 // The hash in the address bar follows the UI language, while the app keeps stable, language-neutral
 // tab ids internally. Old links in any supported language keep working: every slug is an alias.
-export type Tab = 'today' | 'plan' | 'activities' | 'races' | 'progress' | 'coach' | 'settings'
+export type Tab = 'today' | 'plan' | 'activities' | 'races' | 'progress' | 'nutrition' | 'coach' | 'settings'
 
 const TAB_SLUGS: Record<Tab, Record<Lang, string>> = {
   today: { en: 'today', es: 'hoy' },
@@ -10,6 +10,7 @@ const TAB_SLUGS: Record<Tab, Record<Lang, string>> = {
   activities: { en: 'activities', es: 'actividades' },
   races: { en: 'races', es: 'carreras' },
   progress: { en: 'progress', es: 'progreso' },
+  nutrition: { en: 'nutrition', es: 'nutricion' },
   coach: { en: 'coach', es: 'coach' },
   settings: { en: 'settings', es: 'ajustes' },
 }

@@ -1,0 +1,26 @@
+.food-portion { display: grid; grid-template-columns: minmax(0, 2fr) minmax(96px, 1fr); gap: var(--s3); }
+.food-portion :is(select, input) { width: 100%; }
+.food-layout { display: grid; gap: var(--s4); grid-template-columns: minmax(310px, 2fr) minmax(0, 3fr); align-items: start; font-variant-numeric: tabular-nums; }
+.nutrition input[type=date] { width: auto; }
+.food-layout .progress { margin-top: 6px; }
+.food-energy { position: relative; display: grid; place-items: center; width: 172px; height: 172px; margin: auto; text-align: center; }
+.food-energy svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: var(--surface-2); stroke-width: 8; }
+.food-energy circle + circle { stroke: var(--accent); }
+.food-energy strong { font-size: 28px; line-height: 1.5; letter-spacing: -.04em; }
+.food-caption { text-align: center; font-weight: 600; color: var(--accent-text); }
+.food-fields { padding: 0; border: none; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.food-line { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; overflow-wrap: anywhere; }
+.food-choice { display: block; width: 100%; background: none; color: var(--text); text-align: start; padding: 10px 0; border: none; cursor: pointer; font: inherit; }
+.food-choice:hover, .food-star[aria-pressed=true] { color: var(--accent-text); }
+.food-choice small { display: block; color: var(--muted); }
+.food-choice + .food-choice { border-top: 1px solid var(--border); }
+.food-line .food-star, .food-fields .food-star { font-size: 24px; }
+@media (max-width: 760px) {
+  .food-layout { grid-template-columns: minmax(0, 1fr); }
+  .food-layout > section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; font-size: 13px; }
+  .food-layout > section > small { grid-column: 1 / -1; }
+  .food-energy { width: 128px; height: 128px; }
+  .food-energy strong { font-size: 22px; }
+  .food-caption { align-self: center; }
+}
+@media (max-width: 420px) { .bottombar .tabbtn { font-size: 10px; padding-inline: 0; } }

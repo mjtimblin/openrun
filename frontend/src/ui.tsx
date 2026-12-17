@@ -14,6 +14,7 @@ const PATHS: Record<string, string> = {
   refresh: 'M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5',
   history: 'M3 12a9 9 0 1 1 2.6 6.4M3 4v8h8m1-5v5l3 2',
   plus: 'M12 5v14M5 12h14',
+  utensils: 'M3 3v5a4 4 0 0 0 8 0V3M7 3v18M20 21V3c-3 1-5 5-5 10h5',
   x: 'M18 6 6 18M6 6l12 12',
   check: 'M20 6 9 17l-5-5',
   chevronDown: 'm6 9 6 6 6-6',

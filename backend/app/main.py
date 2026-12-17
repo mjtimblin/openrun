@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.routing import Match, Route
 from starlette.types import Receive, Scope, Send
 
-from . import auth, demo, i18n, mcp_http, offsite, scheduler, tenancy
+from . import auth, demo, i18n, mcp_http, nutrition, offsite, scheduler, tenancy
 from . import services as S
 from .ai import coach
 from .db import get_session, init_db
@@ -67,6 +67,7 @@ class WebCORSMiddleware(CORSMiddleware):
 app.add_middleware(WebCORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 DB = Depends(get_session)
+app.include_router(nutrition.router)
 
 
 # ---------------------------------------------------------------- access control (see app/auth.py)
