@@ -116,6 +116,21 @@ def test_milk_household_measures(client):
     assert recipe['ingredients'] == [cup]
 
 
+def test_search_prioritizes_plain_foods_without_hiding_brands(monkeypatch):
+    def post(url, json, **kwargs):
+        foods = [{'description': 'Tomatoes', 'dataType': 'Branded', 'brandOwner': f'Farm {i}'} for i in range(32)]
+        foods.extend([{'description': 'Guacamole with tomatoes'}, {'description': 'Tomatoes, canned'},
+                      {'description': 'Tomatoes, raw', 'dataType': 'Survey (FNDDS)'}])
+        items = [{**food, 'fdcId': i, 'foodNutrients': [{'nutrientId': 1008, 'value': 18}]}
+                 for i, food in enumerate(foods[:json['pageSize']], 1)]
+        return httpx.Response(200, json={'foods': items}, request=httpx.Request('POST', url))
+
+    monkeypatch.setattr(httpx, 'post', post)
+    results = nutrition.search('Tomatoes')
+    assert len(results) == 30
+    assert [f.name for f in results[:3]] == ['Tomatoes, raw', 'Tomatoes, canned', 'Tomatoes · Farm 0']
+
+
 def test_barcode_exact_match_and_nutrients(monkeypatch):
     item = {'fdcId': 12, 'description': 'Oats', 'gtinUpc': '012345678901', 'servingSize': 40,
             'servingSizeUnit': 'g', 'householdServingFullText': '1/2 cup',

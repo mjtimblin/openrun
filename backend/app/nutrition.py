@@ -1,5 +1,6 @@
 """Private food libraries, recipes and daily meal logs."""
 import os
+import re
 from datetime import date
 from typing import Annotated, Literal
 
@@ -100,11 +101,26 @@ def normalize(item: dict) -> FoodIn | None:
     return FoodIn(name=name[:300], serving='100 g', nutrients=nutrients, fdc_id=item['fdcId'], measures=household_measures(item))
 
 
+def generic_rank(item: dict, query: str) -> int:
+    if item.get('dataType') == 'Branded' or item.get('brandName') or item.get('brandOwner'):
+        return 3
+    description = item['description'].casefold()
+    if description in (query, f'{query}, raw', f'{query}, whole', f'{query}, plain'):
+        return 0
+    if description.startswith(f'{query},'):
+        return 1
+    # USDA often reverses the words, e.g. "Milk, reduced fat".
+    words = set(re.findall(r'\w+', query))
+    if len(words) > 1 and words <= set(re.findall(r'\w+', description)):
+        return 2
+    return 3
+
+
 @router.get('/search')
 def search(q: str = Query(min_length=2, max_length=120)):
     q = q.strip()
     barcode = q.isascii() and q.isdigit() and len(q) in (8, 12, 13, 14)
-    payload = {'query': q, 'pageSize': 30}
+    payload = {'query': q, 'pageSize': 30 if barcode else 60}
     if barcode:
         payload['dataType'] = ['Branded']
     try:
@@ -123,9 +139,13 @@ def search(q: str = Query(min_length=2, max_length=120)):
                 except (KeyError, ValueError, TypeError):
                     continue
                 if food:
-                    results.append(food)
+                    results.append((3 if barcode else generic_rank(item, q.casefold()), food))
             if results:
-                return results
+                # Promote a few close generic matches, preserving USDA relevance for the rest.
+                promoted = sorted((i for i, (rank, _) in enumerate(results) if rank < 3),
+                                  key=lambda i: results[i][0])[:5]
+                ordered = promoted + [i for i in range(len(results)) if i not in promoted]
+                return [results[i][1] for i in ordered[:30]]
         return []
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(502, 'USDA') from None
