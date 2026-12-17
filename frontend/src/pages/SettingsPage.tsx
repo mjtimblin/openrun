@@ -1,12 +1,12 @@
 import { unitSystem, fmtPace, paceUnit } from '../units'
 import { type UnitSystem } from '../units'
 import { useEffect, useRef, useState } from 'react'
-import { api, fmtDate, fmtHour, fmtTimeOfDay, useApi, type GStatus } from '../api'
+import { api, fmtDate, fmtDateTime, fmtHour, fmtTimeOfDay, useApi, type GStatus } from '../api'
 import { browserTimezone, trainingTimezoneChanged } from '../trainingDay'
 import type { Me } from '../App'
 import { DONATE_URL, REPO_URL } from '../project'
 import { Banner, Icon, Segmented, Sheet, type IconName } from '../ui'
-import { getLang, LANGS, locale, setLang, t, type Lang } from '../i18n'
+import { getLang, LANGS, setLang, t, type Lang } from '../i18n'
 import { isIOS, isStandalone } from '../device'
 import PrivacySheet from '../components/Privacy'
 import { InstallGuide } from '../components/Tour'
@@ -96,7 +96,6 @@ function GarminCoverage({ connected, onSynced }: { connected: boolean; onSynced:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   if (!data?.configured) return null
-  const localTime = (instant: string) => new Date(instant).toLocaleString(locale())
   const sources: Record<string, string> = {
     activities: t('settings.syncSource.activities'), hrv: t('settings.syncSource.hrv'), sleep: t('settings.syncSource.sleep'),
     stats: t('settings.syncSource.stats'), provider_readiness: t('settings.syncSource.providerReadiness'),
@@ -108,11 +107,11 @@ function GarminCoverage({ connected, onSynced }: { connected: boolean; onSynced:
       {Object.entries(data.sources).map(([source, outcome]) => {
         const [day] = Object.keys(outcome.covered ?? {}).sort().slice(-1)
         const [observation] = outcome.observation_dates?.slice(-1) ?? []
-        return <li key={source}><b>{sources[source]}</b> · {outcome.last_success ? localTime(outcome.last_success) : t('common.never')}
+        return <li key={source}><b>{sources[source]}</b> · {outcome.last_success ? fmtDateTime(outcome.last_success) : t('common.never')}
           {day && ` · ${t('settings.syncCoveredThrough', { date: fmtDate(day) })}`}
           {observation && ` · ${t('settings.syncObserved', { date: fmtDate(observation) })}`}
           {outcome.reason && ` · ${t('settings.syncPartial')}`}
-          {outcome.retry_at && ` · ${t('settings.syncRetryAt', { date: localTime(outcome.retry_at) })}`}
+          {outcome.retry_at && ` · ${t('settings.syncRetryAt', { date: fmtDateTime(outcome.retry_at) })}`}
         </li>
       })}
     </ul>
@@ -183,7 +182,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetent
           ? <button className="btn" disabled={busy} onClick={() => go(() => api.get<GStatus>('/api/garmin/status'))}><Icon name="refresh" />{t('common.retry')}</button>
           : <p className="small text-2">{t('common.loading')}</p>) : st.connected && !reconnecting ? (
           <>
-            <p className="small text-2">{t('settings.connected')}{st.name ? ` ${t('settings.as', { name: st.name })}` : ''}. {t('settings.lastSync')}: {st.last_sync ? new Date(st.last_sync).toLocaleString(locale()) : t('common.never')}.</p>
+            <p className="small text-2">{t('settings.connected')}{st.name ? ` ${t('settings.as', { name: st.name })}` : ''}. {t('settings.lastSync')}: {st.last_sync ? fmtDateTime(st.last_sync) : t('common.never')}.</p>
             <div className="row">
               <button className="btn" disabled={busy} onClick={async () => {
                 setBusy(true)
@@ -683,7 +682,7 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
       </details>
       <hr />
       <div className="row spread">
-        <span className="small muted">{last ? t('settings.lastRoutine', { date: new Date(last.at).toLocaleString(locale()) }) : t('settings.routineHasNotRun')}</span>
+        <span className="small muted">{last ? t('settings.lastRoutine', { date: fmtDateTime(last.at) }) : t('settings.routineHasNotRun')}</span>
         <button className="btn btn-sm" disabled={busy} onClick={async () => {
           setBusy(true)
           setMsg(null)
@@ -996,7 +995,7 @@ function UsersCard({ me }: { me: Me }) {
       )}
       {data.backup && (
         <div className="small text-2">
-          <Icon name="shield" size={14} /> {t('settings.backup')}: {data.backup.last ? new Date(data.backup.last).toLocaleString(locale()) : t('settings.notYet')}
+          <Icon name="shield" size={14} /> {t('settings.backup')}: {data.backup.last ? fmtDateTime(data.backup.last) : t('settings.notYet')}
           {' · '}{data.backup.offsite ? (data.backup.last_offsite ? t('settings.offSiteCopyOk') : t('settings.offSiteCopyPending')) : t('settings.noOffSiteCopy')}
           {data.backup.error && <div className="bad">{data.backup.error}</div>}
         </div>

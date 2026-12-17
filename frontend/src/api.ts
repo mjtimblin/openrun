@@ -189,6 +189,12 @@ export const fmtMonth = (m: string, o: Intl.DateTimeFormatOptions = { month: 'sh
   const date = localDate(/^\d{4}-\d{2}$/.test(m) ? `${m}-01` : m)
   return Number.isNaN(date.getTime()) ? m : date.toLocaleDateString(locale(), o)
 }
+/** Format an ISO instant with a readable date and time. */
+export const fmtDateTime = (d: string, o: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return fmtDate(d, { day: 'numeric', month: 'short', year: 'numeric' })
+  const date = new Date(d)
+  return Number.isNaN(date.getTime()) ? d : date.toLocaleString(locale(), o)
+}
 /** Format a wall-clock HH:MM value without applying a timezone conversion. */
 export const fmtTimeOfDay = (value: string, o: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }) => {
   const match = /^\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*(?:h)?\s*$/.exec(value)
