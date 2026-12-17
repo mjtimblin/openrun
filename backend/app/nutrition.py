@@ -210,11 +210,24 @@ def log(body: Entry, s: Session = DB):
     return True
 
 
-@router.delete('/entries/{entry_id}')
-def remove(entry_id: int, s: Session = DB):
+def get_entry(s: Session, entry_id: int) -> MealEntry:
     entry = s.exec(select(MealEntry).where(MealEntry.id == entry_id)).first()
     if not entry:
         raise HTTPException(404)
-    s.delete(entry)
+    return entry
+
+
+@router.put('/entries/{entry_id}')
+def update_entry(entry_id: int, body: Entry, s: Session = DB):
+    entry = get_entry(s, entry_id)
+    get_food(s, body.food_id)
+    entry.sqlmodel_update(body.model_dump(mode='json'))
+    s.commit()
+    return True
+
+
+@router.delete('/entries/{entry_id}')
+def remove(entry_id: int, s: Session = DB):
+    s.delete(get_entry(s, entry_id))
     s.commit()
     return True

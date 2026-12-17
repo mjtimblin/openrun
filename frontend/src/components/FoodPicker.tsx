@@ -51,6 +51,42 @@ type Props = {
   log: (item: Ingredient) => void
 }
 
+type PortionProps = { food: Food; initial?: Ingredient; submit: string; save: (item: Ingredient) => void }
+
+export function PortionForm({ food, initial, submit, save }: PortionProps) {
+  const units = food.measures?.map(m => ({ ...servingUnit(m.label), grams: m.grams })) ?? []
+  const [measure, setMeasure] = useState<number | null>(initial ? initial.measure ?? null : units.length ? 0 : null)
+  const unit = measure == null ? null : units[measure]
+  const scale = unit ? unit.grams / (100 * unit.count) : food.fdc_id ? .01 : 1
+  const [quantity, setQuantity] = useState(() => initial
+    ? String(+(initial.quantity / scale).toPrecision(12))
+    : String(unit?.count ?? (food.fdc_id ? 100 : 1)))
+  const amount = Number(quantity) * scale
+  const item = { food_id: food.id, quantity: amount, measure }
+  return <form className="stack" onSubmit={e => { e.preventDefault(); save(item) }}>
+    <div className="food-portion">
+      <label className="field">{t('nutrition.unit')}
+        <select value={measure ?? ''} disabled={!units.length} onChange={e => {
+          const index = e.target.value === '' ? null : Number(e.target.value)
+          setMeasure(index)
+          setQuantity(index == null ? '100' : String(units[index].count))
+        }}>
+          {units.map((m, index) => <option key={index} value={index}>{m.label} ({+(m.grams / m.count).toFixed(3)} g)</option>)}
+          {(measure == null || !units.some(m => /^g(rams?)?$/i.test(m.label) && m.count === m.grams)) &&
+            <option value="">{food.fdc_id ? t('nutrition.grams') : food.serving}</option>}
+        </select>
+      </label>
+      <label className="field">{t('nutrition.quantity')}
+        <input type="number" inputMode="decimal" required min={.001 / scale} max={10000 / scale} step="any" value={quantity} onChange={e => setQuantity(e.target.value)} />
+      </label>
+    </div>
+    {unit && quantity && <div className="muted">{portion(food, item)} · {+(amount * 100).toFixed(3)} g</div>}
+    <div className="pair-grid">{nutrients.map(k => <div key={k}><div className="muted"><NutrientLabel name={k} /></div>
+      <b>{food.nutrients[k] == null ? '—' : Number((food.nutrients[k] * amount).toFixed(2))}</b></div>)}</div>
+    <button className="btn btn-primary">{submit}</button>
+  </form>
+}
+
 export default function FoodPicker({ foods, run, log }: Props) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Result[] | null>(null)
@@ -63,19 +99,10 @@ export default function FoodPicker({ foods, run, log }: Props) {
   const [name, setName] = useState('')
   const [portions, setPortions] = useState('1')
   const [parts, setParts] = useState<Ingredient[]>([])
-  const [quantity, setQuantity] = useState('1')
-  const [measure, setMeasure] = useState<number | null>(null)
-  const units = selected?.measures?.map(m => ({ ...servingUnit(m.label), grams: m.grams })) ?? []
-  const unit = measure == null ? null : units[measure]
-  const scale = unit ? unit.grams / (100 * unit.count) : selected?.fdc_id ? .01 : 1
-  const amount = Number(quantity) * scale
   const library = foods.filter(f => f.name.toLowerCase().includes(query.trim().toLowerCase()))
   const byId = new Map(foods.map(f => [f.id, f]))
   function choose(food: Food | null) {
     select(food)
-    setMeasure(food?.measures?.length ? 0 : null)
-    const first = food?.measures?.[0]
-    setQuantity(first ? String(servingUnit(first.label).count) : food?.fdc_id ? '100' : '1')
     setCustom(false); setScan(false)
   }
   function create(food: Result) {
@@ -96,39 +123,18 @@ export default function FoodPicker({ foods, run, log }: Props) {
   }
   const back = <button className="btn btn-ghost" type="button" onClick={() => choose(null)}>‹ {t('common.back')}</button>
   if (custom) return <div className="stack">{back}<CustomFood save={create} /></div>
-  if (selected) return <form className="stack" onSubmit={e => {
-    e.preventDefault()
-    const item = { food_id: selected.id, quantity: amount, measure }
-    if (!recipe) return log(item)
-    setParts([...parts, item]); choose(null); setQuery(''); setResults(null)
-  }}>
+  if (selected) return <div className="stack">
     {back}
     <div className="row"><div className="grow"><h3>{selected.name}</h3>{!selected.fdc_id && selected.serving}</div>{star(selected)}</div>
     {selected.ingredients.map((i, index) => {
       const f = byId.get(i.food_id)
       return f && <div key={index}>{f.name} · {portion(f, i)}</div>
     })}
-    <div className="food-portion">
-      <label className="field">{t('nutrition.unit')}
-        <select value={measure ?? ''} disabled={!units.length} onChange={e => {
-          const index = e.target.value === '' ? null : Number(e.target.value)
-          setMeasure(index)
-          setQuantity(index == null ? '100' : String(units[index].count))
-        }}>
-          {units.map((m, index) => <option key={index} value={index}>{m.label} ({+(m.grams / m.count).toFixed(3)} g)</option>)}
-          {!units.some(m => /^g(rams?)?$/i.test(m.label) && m.count === m.grams) &&
-            <option value="">{selected.fdc_id ? t('nutrition.grams') : selected.serving}</option>}
-        </select>
-      </label>
-      <label className="field">{t('nutrition.quantity')}
-        <input type="number" inputMode="decimal" required min={.001 / scale} max={10000 / scale} step="any" value={quantity} onChange={e => setQuantity(e.target.value)} />
-      </label>
-    </div>
-    {unit && quantity && <div className="muted">{portion(selected, { food_id: selected.id, quantity: amount, measure })} · {+(amount * 100).toFixed(3)} g</div>}
-    <div className="pair-grid">{nutrients.map(k => <div key={k}><div className="muted"><NutrientLabel name={k} /></div>
-      <b>{selected.nutrients[k] == null ? '—' : Number((selected.nutrients[k] * amount).toFixed(2))}</b></div>)}</div>
-    <button className="btn btn-primary">{recipe ? t('nutrition.ingredient') : t('nutrition.add')}</button>
-  </form>
+    <PortionForm food={selected} submit={recipe ? t('nutrition.ingredient') : t('nutrition.add')} save={item => {
+      if (!recipe) return log(item)
+      setParts([...parts, item]); choose(null); setQuery(''); setResults(null)
+    }} />
+  </div>
   return <div className="stack">
     {recipe && <form className="stack card" onSubmit={e => {
       e.preventDefault()

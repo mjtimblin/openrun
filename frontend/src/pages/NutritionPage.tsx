@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { addDays, api, useApi } from '../api'
-import FoodPicker from '../components/FoodPicker'
+import FoodPicker, { PortionForm } from '../components/FoodPicker'
 import { NutrientFields, NutrientLabel } from '../components/NutrientFields'
 import { locale, t } from '../i18n'
-import { meals, nutrients, portion, suggestions, total, type Diary, type Meal, type Profile } from '../nutrition'
+import { meals, nutrients, portion, suggestions, total, type Diary, type Entry, type Food, type Ingredient, type Meal, type Profile } from '../nutrition'
 import { useTrainingDay } from '../trainingDay'
 import { Banner, Icon, Sheet } from '../ui'
 import { LB_KG, unitSystem, weightUnit } from '../units'
@@ -45,12 +45,46 @@ function Targets({ initial, save }: { initial: Profile; save: (p: Profile) => vo
   </form>
 }
 
+const actions = { edit: t('nutrition.edit'), copy: t('nutrition.copy'), move: t('nutrition.move') }
+type EntryChange = Ingredient & { day: string; meal: Meal }
+
+function EntryEditor({ entry, food, day, save }: {
+  entry: Entry; food: Food; day: string; save: (item: EntryChange, copy: boolean) => void
+}) {
+  const [action, setAction] = useState<keyof typeof actions>('edit')
+  const [destination, setDestination] = useState(day)
+  const [meal, setMeal] = useState(entry.meal)
+  return <div className="stack">
+    <div className="muted">{names[entry.meal]} · {day} · {portion(food, entry)}</div>
+    <div className="seg">{(['edit', 'copy', 'move'] as const).map(key =>
+      <button key={key} aria-pressed={key === action} onClick={() => setAction(key)}>{actions[key]}</button>)}</div>
+    {action === 'edit'
+      ? <PortionForm food={food} initial={entry} submit={t('common.save')} save={item => save({ ...item, day, meal: entry.meal }, false)} />
+      : <form className="stack" onSubmit={e => {
+        e.preventDefault()
+        save({ food_id: entry.food_id, measure: entry.measure, quantity: entry.quantity, day: destination, meal }, action === 'copy')
+      }}>
+        <label className="field">{t('nutrition.destinationDate')}
+          <input type="date" required value={destination} onChange={e => setDestination(e.target.value)} />
+        </label>
+        <label className="field">{t('nutrition.destinationMeal')}
+          <select value={meal} onChange={e => setMeal(e.target.value as Meal)}>
+            {meals.map(key => <option key={key} value={key}>{names[key]}</option>)}
+          </select>
+        </label>
+        <button className="btn btn-primary" disabled={!destination || (destination === day && meal === entry.meal)}>
+          {action === 'copy' ? t('nutrition.copyEntry') : t('nutrition.moveEntry')}
+        </button>
+      </form>}
+  </div>
+}
+
 export default function NutritionPage() {
   const today = useTrainingDay()
   const [date, setDate] = useState('')
   const day = date || today
   const { data, error, reload } = useApi<Diary>(`/api/nutrition?day=${day}`)
-  const [panel, open] = useState<Meal | 'targets' | null>(null)
+  const [panel, open] = useState<Meal | 'targets' | Entry | null>(null)
   const [failure, fail] = useState('')
   const [busy, setBusy] = useState(false)
   async function run(action: () => Promise<unknown>, close = false) {
@@ -104,18 +138,27 @@ export default function NutritionPage() {
             <button className="btn" onClick={() => open(meal)}><Icon name="plus" size={16} />{t('nutrition.add')}</button></div>
           {entries.map(e => {
             const f = foods.get(e.food_id)!
-            return <div className="food-line" key={e.id}><div className="grow">{f.name}<div className="muted">{portion(f, e)}</div></div>
-              <b>{fmt(e.quantity * (f.nutrients.calories ?? 0))} kcal</b>
+            return <div className="food-line" key={e.id}>
+              <button className="food-entry grow" disabled={busy} onClick={() => open(e)}>
+                <span className="grow">{f.name}<small className="muted">{portion(f, e)}</small></span>
+                <b>{fmt(e.quantity * (f.nutrients.calories ?? 0))} kcal</b>
+                <Icon name="more" label={t('nutrition.actions')} />
+              </button>
               <button className="btn btn-ghost btn-icon" disabled={busy} aria-label={t('nutrition.remove', { name: f.name })}
                 onClick={() => run(() => api.del(`/api/nutrition/entries/${e.id}`))}><Icon name="trash" size={17} /></button></div>
           })}
         </section>
       })}</div>
     </div>
-    {panel && <Sheet title={panel === 'targets' ? t('nutrition.targets') : names[panel]} onClose={() => { if (!busy) { open(null); fail('') } }}>
+    {panel && <Sheet title={typeof panel === 'object' ? foods.get(panel.food_id)?.name : panel === 'targets' ? t('nutrition.targets') : names[panel]} onClose={() => { if (!busy) { open(null); fail('') } }}>
       {failure && <Banner tone="bad">{failure}</Banner>}
       <fieldset className="food-fields" disabled={busy}>
-        {panel === 'targets' ? <Targets initial={data.profile} save={p => run(() => api.put('/api/nutrition/profile', p), true)} />
+        {typeof panel === 'object' ? <EntryEditor entry={panel} food={foods.get(panel.food_id)!} day={day} save={(item, copy) => run(async () => {
+          if (copy) await api.post('/api/nutrition/entries', item)
+          else await api.put(`/api/nutrition/entries/${panel.id}`, item)
+          if (item.day !== day) setDate(item.day === today ? '' : item.day)
+        }, true)} />
+          : panel === 'targets' ? <Targets initial={data.profile} save={p => run(() => api.put('/api/nutrition/profile', p), true)} />
           : <FoodPicker foods={data.foods} run={run} log={item => run(() => api.post('/api/nutrition/entries', { ...item, day, meal: panel }), true)} />}
       </fieldset>
     </Sheet>}

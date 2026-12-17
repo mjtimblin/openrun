@@ -27,6 +27,27 @@ def client(tmp_path):
         yield c
 
 
+def test_edit_copy_and_move_entry(client):
+    food = client.post('foods', json={'name': 'Milk', 'serving': 'cup', 'nutrients': {'calories': 122}}).json()
+    original = {'day': '2026-04-12', 'food_id': food['id'], 'meal': 'breakfast', 'quantity': 1}
+    assert client.post('entries', json=original).is_success
+    source = '?day=2026-04-12'
+    entry_id = client.get(source).json()['entries'][0]['id']
+    url = f'entries/{entry_id}'
+    with tenancy.as_user(2):
+        assert client.put(url, json=original).status_code == 404
+    edited = {**original, 'quantity': 0.75}
+    assert client.put(url, json=edited).is_success
+    assert client.get(source).json()['entries'][0]['quantity'] == 0.75
+    assert client.post('entries', json={**edited, 'meal': 'lunch'}).is_success
+    assert client.put(url, json={**edited, 'day': '2026-04-13', 'meal': 'dinner'}).is_success
+    copy, = client.get(source).json()['entries']
+    moved, = client.get('?day=2026-04-13').json()['entries']
+    assert copy['id'] != entry_id and copy['meal'] == 'lunch'
+    assert moved['id'] == entry_id and moved['meal'] == 'dinner'
+    assert moved['quantity'] == copy['quantity'] == 0.75
+
+
 def test_recipe_diary_and_isolation(client):
     day = '2026-04-12'
     diary = lambda: client.get(f'?day={day}').json()

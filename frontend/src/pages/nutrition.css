@@ -1,3 +1,6 @@
+.food-entry { display: flex; align-items: center; gap: 10px; background: none; border: 0; color: inherit; font: inherit; text-align: start; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+.food-entry small { display: block; }
+.food-entry svg, .food-entry:hover { color: var(--accent-text); }
 .food-portion { display: grid; grid-template-columns: minmax(0, 2fr) minmax(96px, 1fr); gap: var(--s3); }
 .food-portion :is(select, input) { width: 100%; }
 .food-layout { display: grid; gap: var(--s4); grid-template-columns: minmax(310px, 2fr) minmax(0, 3fr); align-items: start; font-variant-numeric: tabular-nums; }
