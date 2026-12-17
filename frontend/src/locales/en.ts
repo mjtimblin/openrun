@@ -764,7 +764,6 @@ export const en = {
   'settings.offDemo': "Off in the demo",
   'settings.offSiteCopyOk': "off-site copy OK",
   'settings.offSiteCopyPending': "off-site copy pending",
-  'settings.onlySeeData': "only you can see your data",
   'settings.openLinkChooseNew': "Open this link to choose a new OpenRun password:",
   'settings.openrunFreeOpenSource': "OpenRun is free and open source, made in spare time. If it helps your training, you can buy the developer a coffee: it pays for the time and keeps the project going.",
   'settings.openrunHost00': "OPENRUN_HOST=0.0.0.0 OPENRUN_PIN=your-pin ./run.sh",

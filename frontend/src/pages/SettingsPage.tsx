@@ -2,7 +2,7 @@ import { unitSystem, fmtPace, paceUnit } from '../units'
 import { type UnitSystem } from '../units'
 import { useEffect, useRef, useState } from 'react'
 import { api, fmtDate, fmtHour, fmtTimeOfDay, useApi, type GStatus } from '../api'
-import { browserTimezone, trainingTimezoneChanged, useTrainingDay } from '../trainingDay'
+import { browserTimezone, trainingTimezoneChanged } from '../trainingDay'
 import type { Me } from '../App'
 import { DONATE_URL, REPO_URL } from '../project'
 import { Banner, Icon, Segmented, Sheet, type IconName } from '../ui'
@@ -1107,7 +1107,6 @@ const settingsPath = () => window.location.hash.split('/')[1] ?? ''
 
 export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me, onMe }: { onChange: () => void; onGarminAuthChange: () => void; onUnits: (value: UnitSystem) => void; me: Me | null; onMe: (me: Me) => void }) {
   const net = useApi<Net>('/api/network')
-  const today = useTrainingDay()
   const admin = !!me?.is_admin
   const selfHost = admin && !!net.data && !net.data.public
   const [path, setPath] = useState(settingsPath)
@@ -1150,7 +1149,6 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
       <div className="settings-detail stack">
         <a className="btn btn-ghost" id="settings-back" href={tabHash('settings')}>‹ {t('settings.backIndex')}</a>
         {sections.map(([id, , , panel]) => (visited.has(id) || id === (selected || 'appearance')) && <section key={id} className="stack" hidden={id !== (selected || 'appearance')}>{panel}</section>)}
-        <p className="small muted">OpenRun · {t('settings.onlySeeData')} · {fmtDate(today, { year: 'numeric' })}</p>
       </div>
     </div>
   )
