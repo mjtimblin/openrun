@@ -13,6 +13,7 @@
     "test:units": "node --test scripts/test-units.mjs scripts/test-unit-regressions.mjs"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "leaflet": "^1.9.4",

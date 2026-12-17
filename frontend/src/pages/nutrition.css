@@ -1,6 +1,12 @@
-.food-entry { display: flex; align-items: center; gap: 10px; background: none; border: 0; color: inherit; font: inherit; text-align: start; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+.food-entry { display: flex; width: 100%; align-items: center; gap: 10px; background: none; border: 0; border-top: 1px solid var(--border); color: inherit; font: inherit; text-align: start; margin-top: 8px; padding: 12px 0 4px; cursor: grab; overflow-wrap: anywhere; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .food-entry small { display: block; }
-.food-entry svg, .food-entry:hover { color: var(--accent-text); }
+.food-entry:hover { color: var(--accent-text); }
+.food-entry[data-dragging=true] { opacity: .35; }
+.food-meal[data-over=true] { outline: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.food-drag { pointer-events: none; border-color: var(--accent); box-shadow: var(--shadow-1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.food-fields .food-modes { width: auto; }
+.food-modes button { display: grid; place-items: center; min-height: 40px; min-width: 44px; }
+.food-fields .food-submit { display: flex; margin-inline-start: auto; }
 .food-portion { display: grid; grid-template-columns: minmax(0, 2fr) minmax(96px, 1fr); gap: var(--s3); }
 .food-portion :is(select, input) { width: 100%; }
 .food-layout { display: grid; gap: var(--s4); grid-template-columns: minmax(310px, 2fr) minmax(0, 3fr); align-items: start; font-variant-numeric: tabular-nums; }
@@ -17,7 +23,7 @@
 .food-choice:hover, .food-star[aria-pressed=true] { color: var(--accent-text); }
 .food-choice small { display: block; color: var(--muted); }
 .food-choice + .food-choice { border-top: 1px solid var(--border); }
-.food-line .food-star, .food-fields .food-star { font-size: 24px; }
+.food-star[aria-pressed=true] svg { fill: currentColor; }
 @media (max-width: 760px) {
   .food-layout { grid-template-columns: minmax(0, 1fr); }
   .food-layout > section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; font-size: 13px; }

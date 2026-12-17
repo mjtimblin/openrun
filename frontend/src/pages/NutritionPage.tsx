@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
+import FoodAction from '../components/FoodAction'
 import { addDays, api, useApi } from '../api'
 import FoodPicker, { PortionForm } from '../components/FoodPicker'
 import { NutrientFields, NutrientLabel } from '../components/NutrientFields'
@@ -40,15 +42,16 @@ function Targets({ initial, save }: { initial: Profile; save: (p: Profile) => vo
     </div>
     <p className="muted">{estimates.calories ? t('nutrition.method') : t('nutrition.setup')}</p>
     <NutrientFields values={p.overrides} estimates={estimates} change={overrides => set({ ...p, overrides })} />
-    <div className="row spread"><button type="button" className="btn btn-ghost" onClick={() => set({ ...p, overrides: {} })}>{t('nutrition.reset')}</button>
-      <button className="btn btn-primary">{t('common.save')}</button></div>
+    <div className="row spread"><FoodAction icon="refresh" label={t('nutrition.reset')} onClick={() => set({ ...p, overrides: {} })} />
+      <FoodAction type="submit" className="btn-primary" icon="check" label={t('common.save')} /></div>
   </form>
 }
 
 const actions = { edit: t('nutrition.edit'), copy: t('nutrition.copy'), move: t('nutrition.move') }
 type EntryChange = Ingredient & { day: string; meal: Meal }
 
-function EntryEditor({ entry, food, day, save }: {
+function EntryEditor({ entry, food, day, save, remove }: {
+  remove: () => void
   entry: Entry; food: Food; day: string; save: (item: EntryChange, copy: boolean) => void
 }) {
   const [action, setAction] = useState<keyof typeof actions>('edit')
@@ -56,8 +59,13 @@ function EntryEditor({ entry, food, day, save }: {
   const [meal, setMeal] = useState(entry.meal)
   return <div className="stack">
     <div className="muted">{names[entry.meal]} · {day} · {portion(food, entry)}</div>
-    <div className="seg">{(['edit', 'copy', 'move'] as const).map(key =>
-      <button key={key} aria-pressed={key === action} onClick={() => setAction(key)}>{actions[key]}</button>)}</div>
+    <div className="row spread">
+      <div className="seg food-modes">{(['edit', 'copy', 'move'] as const).map(key =>
+        <button key={key} title={actions[key]} aria-label={actions[key]} aria-pressed={key === action} onClick={() => setAction(key)}>
+          <Icon name={key === 'edit' ? 'pencil' : key === 'copy' ? 'copy' : 'transfer'} />
+        </button>)}</div>
+      {action === 'edit' && <FoodAction icon="trash" className="btn-danger" label={t('nutrition.remove', { name: food.name })} onClick={remove} />}
+    </div>
     {action === 'edit'
       ? <PortionForm food={food} initial={entry} submit={t('common.save')} save={item => save({ ...item, day, meal: entry.meal }, false)} />
       : <form className="stack" onSubmit={e => {
@@ -72,11 +80,59 @@ function EntryEditor({ entry, food, day, save }: {
             {meals.map(key => <option key={key} value={key}>{names[key]}</option>)}
           </select>
         </label>
-        <button className="btn btn-primary" disabled={!destination || (destination === day && meal === entry.meal)}>
-          {action === 'copy' ? t('nutrition.copyEntry') : t('nutrition.moveEntry')}
-        </button>
+        <FoodAction type="submit" className="btn-primary food-submit" icon="check" disabled={!destination || (destination === day && meal === entry.meal)}
+          label={action === 'copy' ? t('nutrition.copyEntry') : t('nutrition.moveEntry')} />
       </form>}
   </div>
+}
+
+function EntryLine({ entry, food, busy, edit }: { entry: Entry; food: Food; busy: boolean; edit: () => void }) {
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: entry.id, disabled: busy })
+  return <button ref={setNodeRef} {...listeners} className="food-entry" disabled={busy} data-dragging={isDragging}
+    title={t('nutrition.actions')} onClick={edit}>
+    <span className="grow">{food.name}<small className="muted">{portion(food, entry)}</small></span>
+    <b>{fmt(entry.quantity * (food.nutrients.calories ?? 0))} kcal</b>
+  </button>
+}
+
+type MealProps = { entries: Entry[]; foods: Map<number, Food>; busy: boolean; open: (panel: Entry | Meal) => void }
+
+function MealCard({ meal, entries, foods, busy, open }: MealProps & { meal: Meal }) {
+  const { setNodeRef, isOver } = useDroppable({ id: meal })
+  return <section ref={setNodeRef} className="card food-meal" data-meal={meal} data-over={isOver}>
+    <div className="row spread"><div><h2>{names[meal]}</h2><span className="muted">{fmt(total(entries, foods, 'calories'))} kcal</span></div>
+      <FoodAction icon="plus" label={`${t('nutrition.add')}: ${names[meal]}`} onClick={() => open(meal)} /></div>
+    {entries.map(e => <EntryLine key={e.id} entry={e} food={foods.get(e.food_id)!} busy={busy} edit={() => open(e)} />)}
+  </section>
+}
+
+function MealList({ entries, move, ...props }: MealProps & { move: (entry: Entry, meal: Meal) => void }) {
+  const [dragged, setDragged] = useState<Entry>()
+  const releasedOver = useRef<string | undefined>(undefined)
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }))
+  return <DndContext sensors={sensors} collisionDetection={pointerWithin}
+    onDragStart={({ active }) => {
+      releasedOver.current = undefined
+      setDragged(entries.find(e => e.id === active.id))
+    }}
+    onDragCancel={() => setDragged(undefined)} onDragEnd={({ active, over, activatorEvent }) => {
+      setDragged(undefined)
+      // A quick mouse drag can finish before the last collision update renders.
+      const target = activatorEvent.type === 'mousedown' ? releasedOver.current : over?.id
+      const meal = meals.find(m => m === target)
+      const entry = entries.find(e => e.id === active.id)
+      if (entry && meal && meal !== entry.meal) move(entry, meal)
+    }}>
+    <div className="stack" onMouseUpCapture={e => {
+      releasedOver.current = (e.target as Element).closest<HTMLElement>('[data-meal]')?.dataset.meal
+    }}>
+      {meals.map(meal => <MealCard key={meal} meal={meal} entries={entries.filter(e => e.meal === meal)} {...props} />)}
+    </div>
+    <DragOverlay style={{ pointerEvents: 'none' }} dropAnimation={null}>
+      {dragged && <div className="card food-drag">{props.foods.get(dragged.food_id)?.name}</div>}
+    </DragOverlay>
+  </DndContext>
 }
 
 export default function NutritionPage() {
@@ -96,7 +152,7 @@ export default function NutritionPage() {
     } catch (e) { fail((e as Error).message) }
     finally { setBusy(false) }
   }
-  if (error) return <Banner tone="bad">{error} <button className="linkbtn" onClick={reload}>{t('common.retry')}</button></Banner>
+  if (error) return <Banner tone="bad">{error} <FoodAction icon="refresh" label={t('common.retry')} onClick={reload} /></Banner>
   if (!data || data.day !== day) return <p>{t('common.loading')}</p>
   const foods = new Map(data.foods.map(f => [f.id, f]))
   const targets = { ...suggestions(data.profile), ...data.profile.overrides }
@@ -105,12 +161,12 @@ export default function NutritionPage() {
   return <div className="stack nutrition">
     <div className="row spread">
       <div className="row">
-        <button className="btn btn-icon" aria-label={t('nutrition.previous')} onClick={() => setDate(addDays(day, -1))}>‹</button>
+        <FoodAction icon="chevronLeft" label={t('nutrition.previous')} onClick={() => setDate(addDays(day, -1))} />
         <input type="date" aria-label={t('nutrition.date')} value={day} onChange={e => setDate(e.target.value)} />
-        <button className="btn btn-icon" aria-label={t('nutrition.next')} onClick={() => setDate(addDays(day, 1))}>›</button>
-        {day !== today && <button className="linkbtn" onClick={() => setDate('')}>{t('navigation.today')}</button>}
+        <FoodAction icon="chevronRight" label={t('nutrition.next')} onClick={() => setDate(addDays(day, 1))} />
+        {day !== today && <FoodAction icon="calendar" label={t('navigation.today')} onClick={() => setDate('')} />}
       </div>
-      <button className="btn" onClick={() => open('targets')}>{t('nutrition.targets')}</button>
+      <FoodAction icon="target" label={t('nutrition.targets')} onClick={() => open('targets')} />
     </div>
     {!panel && failure && <Banner tone="bad">{failure}</Banner>}
     <div className="food-layout">
@@ -121,7 +177,7 @@ export default function NutritionPage() {
           <div><div className="micro">{t('nutrition.consumed')}</div><strong>{fmt(calories)}</strong> kcal
             {targets.calories != null && <div className="muted">/ {fmt(targets.calories)}</div>}</div>
         </div>
-        <div className="food-caption">{targets.calories == null ? <button className="linkbtn" onClick={() => open('targets')}>{t('nutrition.setup')}</button>
+        <div className="food-caption">{targets.calories == null ? <>{t('nutrition.setup')} <FoodAction icon="settings" label={t('nutrition.setup')} onClick={() => open('targets')} /></>
           : left < 0 ? t('nutrition.over', { n: fmt(-left) }) : t('nutrition.left', { n: fmt(left) })}</div>
         {nutrients.slice(1).map(k => {
           const value = total(data.entries, foods, k), target = targets[k]
@@ -131,29 +187,14 @@ export default function NutritionPage() {
         })}
         {!!data.entries.length && <small className="muted">{t('nutrition.missing')}</small>}
       </section>
-      <div className="stack">{meals.map(meal => {
-        const entries = data.entries.filter(e => e.meal === meal)
-        return <section className="card" key={meal}>
-          <div className="row spread"><div><h2>{names[meal]}</h2><span className="muted">{fmt(total(entries, foods, 'calories'))} kcal</span></div>
-            <button className="btn" onClick={() => open(meal)}><Icon name="plus" size={16} />{t('nutrition.add')}</button></div>
-          {entries.map(e => {
-            const f = foods.get(e.food_id)!
-            return <div className="food-line" key={e.id}>
-              <button className="food-entry grow" disabled={busy} onClick={() => open(e)}>
-                <span className="grow">{f.name}<small className="muted">{portion(f, e)}</small></span>
-                <b>{fmt(e.quantity * (f.nutrients.calories ?? 0))} kcal</b>
-                <Icon name="more" label={t('nutrition.actions')} />
-              </button>
-              <button className="btn btn-ghost btn-icon" disabled={busy} aria-label={t('nutrition.remove', { name: f.name })}
-                onClick={() => run(() => api.del(`/api/nutrition/entries/${e.id}`))}><Icon name="trash" size={17} /></button></div>
-          })}
-        </section>
-      })}</div>
+      <MealList entries={data.entries} foods={foods} busy={busy} open={open} move={({ id, food_id, measure, quantity }, meal) =>
+        run(() => api.put(`/api/nutrition/entries/${id}`, { food_id, measure, quantity, day, meal }))} />
     </div>
     {panel && <Sheet title={typeof panel === 'object' ? foods.get(panel.food_id)?.name : panel === 'targets' ? t('nutrition.targets') : names[panel]} onClose={() => { if (!busy) { open(null); fail('') } }}>
       {failure && <Banner tone="bad">{failure}</Banner>}
       <fieldset className="food-fields" disabled={busy}>
-        {typeof panel === 'object' ? <EntryEditor entry={panel} food={foods.get(panel.food_id)!} day={day} save={(item, copy) => run(async () => {
+        {typeof panel === 'object' ? <EntryEditor entry={panel} food={foods.get(panel.food_id)!} day={day}
+          remove={() => run(() => api.del(`/api/nutrition/entries/${panel.id}`), true)} save={(item, copy) => run(async () => {
           if (copy) await api.post('/api/nutrition/entries', item)
           else await api.put(`/api/nutrition/entries/${panel.id}`, item)
           if (item.day !== day) setDate(item.day === today ? '' : item.day)

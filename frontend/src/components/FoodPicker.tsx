@@ -2,7 +2,8 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { api } from '../api'
 import { t } from '../i18n'
 import { nutrients, portion, servingSummary, servingUnit, type Food, type Ingredient, type Result, type Values } from '../nutrition'
-import { Banner, Icon } from '../ui'
+import { Banner } from '../ui'
+import FoodAction from './FoodAction'
 import { NutrientFields, NutrientLabel } from './NutrientFields'
 
 function Scanner({ read }: { read: (code: string) => void }) {
@@ -41,7 +42,7 @@ function CustomFood({ save }: { save: (food: Result) => void }) {
     <label className="field">{t('nutrition.serving')}<input required maxLength={300} name="serving" /></label>
     <p className="muted">{t('nutrition.per')}</p>
     <NutrientFields values={values} change={change} />
-    <button className="btn btn-primary">{t('common.save')}</button>
+    <FoodAction type="submit" className="btn-primary food-submit" icon="check" label={t('common.save')} />
   </form>
 }
 
@@ -84,7 +85,7 @@ export function PortionForm({ food, initial, submit, save }: PortionProps) {
     {unit && quantity && <div className="muted">{portion(food, item)} · {+(amount * 100).toFixed(3)} g</div>}
     <div className="pair-grid">{nutrients.map(k => <div key={k}><div className="muted"><NutrientLabel name={k} /></div>
       <b>{food.nutrients[k] == null ? '—' : Number((food.nutrients[k] * amount).toFixed(2))}</b></div>)}</div>
-    <button className="btn btn-primary">{submit}</button>
+    <FoodAction type="submit" className="btn-primary food-submit" icon={initial ? 'check' : 'plus'} label={submit} />
   </form>
 }
 
@@ -122,13 +123,13 @@ export default function FoodPicker({ foods, recent, run, log }: Props) {
     finally { setSearching(false) }
   }
   function star(food: Food) {
-    return <button type="button" className="btn btn-icon btn-ghost food-star" aria-label={`${t('nutrition.favorite')}: ${food.name}`} aria-pressed={food.favorite}
+    return <FoodAction icon="heart" className="btn-ghost food-star" label={`${t('nutrition.favorite')}: ${food.name}`} aria-pressed={food.favorite}
       onClick={() => run(async () => {
         const updated = await api.put<Food>(`/api/nutrition/foods/${food.id}/favorite?value=${!food.favorite}`, {})
         if (selected) select(updated)
-      })}>{food.favorite ? '★' : '☆'}</button>
+      })} />
   }
-  const back = <button className="btn btn-ghost" type="button" onClick={() => choose(null)}>‹ {t('common.back')}</button>
+  const back = <FoodAction icon="chevronLeft" className="btn-ghost" label={t('common.back')} onClick={() => choose(null)} />
   if (custom) return <div className="stack">{back}<CustomFood save={create} /></div>
   if (selected) return <div className="stack">
     {back}
@@ -155,20 +156,20 @@ export default function FoodPicker({ foods, recent, run, log }: Props) {
       {parts.map((item, index) => {
         const f = byId.get(item.food_id)
         return <div className="food-line" key={index}><div className="grow">{f && `${f.name} · ${portion(f, item)}`}</div>
-          <button type="button" className="btn btn-icon" aria-label={t('nutrition.remove', { name: f?.name ?? '' })} onClick={() => setParts(parts.filter((_, i) => i !== index))}><Icon name="trash" /></button></div>
+          <FoodAction icon="trash" label={t('nutrition.remove', { name: f?.name ?? '' })} onClick={() => setParts(parts.filter((_, i) => i !== index))} /></div>
       })}
-      <div className="row"><button type="button" className="btn" onClick={() => setRecipe(false)}>{t('common.cancel')}</button>
-        <button disabled={!parts.length} className="btn btn-primary">{t('common.save')}</button></div>
+      <div className="row spread"><FoodAction icon="x" label={t('common.cancel')} onClick={() => setRecipe(false)} />
+        <FoodAction type="submit" icon="check" label={t('common.save')} disabled={!parts.length} className="btn-primary" /></div>
       <h3>{t('nutrition.ingredient')}</h3>
     </form>}
     <form className="row" onSubmit={e => { e.preventDefault(); search(query) }}>
       <label className="field grow">{t('nutrition.query')}<input type="search" minLength={2} maxLength={120} required disabled={searching} value={query}
         onChange={e => { setQuery(e.target.value); setResults(null); fail(false) }} /></label>
-      <button className="btn btn-primary" style={{ alignSelf: 'end' }} disabled={searching || query.trim().length < 2}>{searching ? t('common.loading') : t('nutrition.search')}</button>
+      <FoodAction type="submit" className="btn-primary" icon={searching ? 'refresh' : 'search'} label={searching ? t('common.loading') : t('nutrition.search')} style={{ alignSelf: 'end' }} disabled={searching || query.trim().length < 2} />
     </form>
-    <div className="row"><button className="btn" disabled={searching} onClick={() => setScan(!scan)}>{scan ? t('common.cancel') : t('nutrition.scan')}</button>
-      <button className="btn" onClick={() => { setScan(false); setCustom(true) }}>{t('nutrition.custom')}</button>
-      {!recipe && <button className="btn" onClick={() => setRecipe(true)}>{t('nutrition.recipe')}</button>}</div>
+    <div className="row"><FoodAction icon={scan ? 'x' : 'barcode'} label={scan ? t('common.cancel') : t('nutrition.scan')} disabled={searching} onClick={() => setScan(!scan)} />
+      <FoodAction icon="newFood" label={t('nutrition.custom')} onClick={() => { setScan(false); setCustom(true) }} />
+      {!recipe && <FoodAction icon="recipe" label={t('nutrition.recipe')} onClick={() => setRecipe(true)} />}</div>
     {scan && <Scanner read={search} />}
     {failed && <Banner>{t('nutrition.unavailable')}</Banner>}
     {results && !results.length && <p>{t('nutrition.empty')}</p>}
