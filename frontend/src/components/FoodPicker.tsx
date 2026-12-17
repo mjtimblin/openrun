@@ -47,6 +47,7 @@ function CustomFood({ save }: { save: (food: Result) => void }) {
 
 type Props = {
   foods: Food[]
+  recent: number[]
   run: (action: () => Promise<unknown>) => void
   log: (item: Ingredient) => void
 }
@@ -87,7 +88,7 @@ export function PortionForm({ food, initial, submit, save }: PortionProps) {
   </form>
 }
 
-export default function FoodPicker({ foods, run, log }: Props) {
+export default function FoodPicker({ foods, recent, run, log }: Props) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Result[] | null>(null)
   const [searching, setSearching] = useState(false)
@@ -99,8 +100,14 @@ export default function FoodPicker({ foods, run, log }: Props) {
   const [name, setName] = useState('')
   const [portions, setPortions] = useState('1')
   const [parts, setParts] = useState<Ingredient[]>([])
-  const library = foods.filter(f => f.name.toLowerCase().includes(query.trim().toLowerCase()))
   const byId = new Map(foods.map(f => [f.id, f]))
+  const term = query.trim().toLowerCase()
+  const matches = foods.filter(f => f.name.toLowerCase().includes(term))
+  function section(title: string, items: Food[]) {
+    if (!items.length) return null
+    return <div><h3>{title}</h3>{items.map(f => <div className="food-line" key={f.id}>
+      <button className="food-choice grow" onClick={() => choose(f)}>{f.name}<small>{servingSummary(f)}</small></button>{star(f)}</div>)}</div>
+  }
   function choose(food: Food | null) {
     select(food)
     setCustom(false); setScan(false)
@@ -166,7 +173,12 @@ export default function FoodPicker({ foods, run, log }: Props) {
     {failed && <Banner>{t('nutrition.unavailable')}</Banner>}
     {results && !results.length && <p>{t('nutrition.empty')}</p>}
     {results && <div>{results.map(f => <button key={f.fdc_id} className="food-choice" onClick={() => create(f)}>{f.name}<small>{servingSummary(f)}</small></button>)}</div>}
-    {!!library.length && <div><h3>{t('nutrition.library')}</h3>{library.map(f => <div className="food-line" key={f.id}>
-      <button className="food-choice grow" onClick={() => choose(f)}>{f.name}<small>{servingSummary(f)}</small></button>{star(f)}</div>)}</div>}
+    {!results && !searching && section(t('nutrition.recent'), recent.flatMap(id => {
+      const food = byId.get(id)
+      return food && food.name.toLowerCase().includes(term) ? [food] : []
+    }))}
+    {section(t('nutrition.favorites'), matches.filter(f => f.favorite))}
+    {section(t('nutrition.library'), matches.filter(f => !f.fdc_id && !f.ingredients.length))}
+    {section(t('nutrition.recipes'), matches.filter(f => f.ingredients.length))}
   </div>
 }

@@ -159,7 +159,7 @@ export default function NutritionPage() {
           if (item.day !== day) setDate(item.day === today ? '' : item.day)
         }, true)} />
           : panel === 'targets' ? <Targets initial={data.profile} save={p => run(() => api.put('/api/nutrition/profile', p), true)} />
-          : <FoodPicker foods={data.foods} run={run} log={item => run(() => api.post('/api/nutrition/entries', { ...item, day, meal: panel }), true)} />}
+          : <FoodPicker foods={data.foods} recent={data.recent} run={run} log={item => run(() => api.post('/api/nutrition/entries', { ...item, day, meal: panel }), true)} />}
       </fieldset>
     </Sheet>}
   </div>

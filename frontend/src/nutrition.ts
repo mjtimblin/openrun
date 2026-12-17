@@ -11,7 +11,7 @@ export type Profile = {
   age: number | null; weight: number | null; height: number | null; sex: 'male' | 'female' | null
   activity: 'low' | 'light' | 'moderate' | 'high'; goal: 'lose' | 'maintain' | 'gain'; overrides: Values
 }
-export type Diary = { day: string; foods: Food[]; entries: Entry[]; profile: Profile }
+export type Diary = { day: string; foods: Food[]; recent: number[]; entries: Entry[]; profile: Profile }
 
 // Keep the USDA serving intact for storage, but let people enter cups, slices, etc. directly.
 export function servingUnit(label: string) {

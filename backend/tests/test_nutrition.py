@@ -27,6 +27,21 @@ def client(tmp_path):
         yield c
 
 
+def test_recent_foods_follow_log_order_across_days(client):
+    def create(name, **fields):
+        body = {'name': name, 'serving': '100 g', 'nutrients': {'calories': 50}, **fields}
+        return client.post('foods', json=body).json()['id']
+
+    milk = create('Milk', fdc_id=2705386)
+    oats = create('My oats')
+    create('Unlogged', fdc_id=123)
+    for day, food in [('2026-04-11', milk), ('2026-04-12', oats), ('2026-04-12', milk)]:
+        assert client.post('entries', json={'day': day, 'meal': 'breakfast', 'quantity': 1, 'food_id': food}).is_success
+    assert client.get('?day=2026-04-13').json()['recent'] == [milk, oats]
+    with tenancy.as_user(2):
+        assert client.get('?day=2026-04-13').json()['recent'] == []
+
+
 def test_edit_copy_and_move_entry(client):
     food = client.post('foods', json={'name': 'Milk', 'serving': 'cup', 'nutrients': {'calories': 122}}).json()
     original = {'day': '2026-04-12', 'food_id': food['id'], 'meal': 'breakfast', 'quantity': 1}

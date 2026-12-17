@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, StringConstraints
-from sqlmodel import Session, col, select
+from sqlmodel import Session, col, func, select
 
 from .db import Athlete, Food, MealEntry, NutritionSettings, get_session
 
@@ -139,7 +139,9 @@ def diary(day: date, s: Session = DB):
     if athlete:
         profile = {**profile, 'age': profile['age'] or athlete.age, 'weight': profile['weight'] or athlete.weight_kg,
                    'sex': profile['sex'] or athlete.sex}
-    return {'day': day, 'profile': profile,
+    recent = (select(MealEntry.food_id).group_by(col(MealEntry.food_id))
+              .order_by(func.max(MealEntry.id).desc()).limit(6))
+    return {'day': day, 'profile': profile, 'recent': s.exec(recent).all(),
             'foods': s.exec(select(Food).order_by(col(Food.favorite).desc(), col(Food.id).desc())).all(),
             'entries': s.exec(select(MealEntry).where(MealEntry.day == day.isoformat()).order_by(col(MealEntry.id))).all()}
 
