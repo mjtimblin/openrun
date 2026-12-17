@@ -151,17 +151,21 @@ def search(q: str = Query(min_length=2, max_length=120)):
         raise HTTPException(502, 'USDA') from None
 
 
-@router.get('')
-def diary(day: date, s: Session = DB):
+def nutrition_profile(s: Session) -> dict:
     settings = s.exec(select(NutritionSettings)).first()
     athlete = s.exec(select(Athlete)).first()
     profile = settings.profile if settings else Profile().model_dump()
     if athlete:
         profile = {**profile, 'age': profile['age'] or athlete.age, 'weight': profile['weight'] or athlete.weight_kg,
                    'sex': profile['sex'] or athlete.sex}
+    return profile
+
+
+@router.get('')
+def diary(day: date, s: Session = DB):
     recent = (select(MealEntry.food_id).group_by(col(MealEntry.food_id))
               .order_by(func.max(MealEntry.id).desc()).limit(6))
-    return {'day': day, 'profile': profile, 'recent': s.exec(recent).all(),
+    return {'day': day, 'profile': nutrition_profile(s), 'recent': s.exec(recent).all(),
             'foods': s.exec(select(Food).order_by(col(Food.favorite).desc(), col(Food.id).desc())).all(),
             'entries': s.exec(select(MealEntry).where(MealEntry.day == day.isoformat()).order_by(col(MealEntry.id))).all()}
 
@@ -184,6 +188,10 @@ def save_food(s: Session, food: Food):
 
 @router.post('/foods')
 def create_food(body: FoodIn, s: Session = DB):
+    return save_food(s, resolve_food(s, body))
+
+
+def resolve_food(s: Session, body: FoodIn) -> Food:
     if 'calories' not in body.nutrients:
         raise HTTPException(422, 'calories')
     if body.fdc_id:
@@ -191,9 +199,8 @@ def create_food(body: FoodIn, s: Session = DB):
         if existing:
             if not existing.measures and body.measures:
                 existing.measures = [m.model_dump() for m in body.measures]
-                return save_food(s, existing)
             return existing
-    return save_food(s, Food(**body.model_dump()))
+    return Food(**body.model_dump())
 
 
 def get_food(s: Session, food_id: int):
@@ -212,6 +219,10 @@ def favorite(food_id: int, value: bool, s: Session = DB):
 
 @router.post('/recipes')
 def recipe(body: Recipe, s: Session = DB):
+    return save_food(s, build_recipe(s, body))
+
+
+def build_recipe(s: Session, body: Recipe) -> Food:
     foods = {f.id: f for f in s.exec(select(Food).where(col(Food.id).in_([i.food_id for i in body.ingredients])))}
     if any(i.food_id not in foods for i in body.ingredients):
         raise HTTPException(404)
@@ -221,7 +232,7 @@ def recipe(body: Recipe, s: Session = DB):
             totals[key] = totals.get(key, 0) + amount * i.quantity / body.portions
     if max(totals.values()) > 1e7:
         raise HTTPException(422)
-    return save_food(s, Food(**body.model_dump(), serving=f'1/{body.portions:g}', nutrients=totals))
+    return Food(**body.model_dump(), serving=f'1/{body.portions:g}', nutrients=totals)
 
 
 @router.post('/entries')

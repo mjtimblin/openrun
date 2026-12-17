@@ -11,7 +11,7 @@ import openai
 import pytest
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app import demo, i18n
+from app import demo, i18n, nutrition
 from app import services as S
 from app.ai import coach
 from app.ai.measurements import Measurements, ToolInputError
@@ -32,6 +32,19 @@ def database(tmp_path, monkeypatch):
         s.commit()
     yield engine
     engine.dispose()
+
+
+def test_nutrition_targets_keep_profile_and_recalculate_macros(database):
+    with as_user(1), Session(database) as s:
+        profile = nutrition.Profile(age=30, weight=70, height=180, sex='male', activity='low', goal='gain')
+        nutrition.save_profile(profile, s)
+        original = coach.run_tool(s, 'get_nutrition', {})
+        assert original['targets']['calories'] == 2266
+        updated = coach.run_tool(s, 'update_nutrition_targets', {'overrides': {'calories': 2000}})
+        assert updated['targets']['protein'] == 100 and updated['targets']['fiber'] == 28
+        reset = coach.run_tool(s, 'update_nutrition_targets', {'reset': ['calories']})
+        assert reset['targets'] == original['targets']
+        assert nutrition.nutrition_profile(s) == profile.model_dump()
 
 
 @pytest.mark.parametrize("units,language", [("metric", "en"), ("imperial", "es")])
@@ -69,6 +82,33 @@ def test_all_tools_with_training_data(database, monkeypatch, units, language):
                 return result
 
             revision = {"contract_revision": context.revision}
+            milk = nutrition.FoodIn(name='Milk', fdc_id=123, serving='100 g', nutrients={'calories': 50, 'protein': 3},
+                                    measures=[nutrition.Measure(label='1 cup', grams=244)])
+            monkeypatch.setattr(nutrition, 'search', lambda q: [milk] if q == 'milk' else [])
+            result = tool('search_foods', source='usda', query='milk')['foods'][0]
+            assert 'food_id' not in result and result['measures'][0]['grams'] == 244
+            food_id = tool('import_usda_food', query='milk', fdc_id=result['fdc_id'])['food']['food_id']
+            assert tool('set_food_favorite', food_id=food_id, favorite=True)['food']['favorite']
+            assert tool('search_foods', source='favorites')['foods'][0]['food_id'] == food_id
+            oats = tool('create_food', name='Oats', serving='bowl', nutrients={'calories': 300})['food']
+            parts = [{'food_id': food_id, 'measure': 0, 'quantity': 1}, {'food_id': oats['food_id'], 'quantity': 1}]
+            recipe = tool('create_recipe', name='Porridge', ingredients=parts, portions=2)['food']
+            assert recipe['nutrients']['calories'] == 211
+            logged = tool('log_food', date=tomorrow, meal='snacks', food_id=recipe['food_id'], quantity=1)['entry']
+            assert 'protein' in tool('get_nutrition', date=tomorrow)['incomplete']
+            moved = tool('update_meal_entry', entry_id=logged['entry_id'], date=today.isoformat(), meal='dinner')['entry']
+            assert moved['entry_id'] == logged['entry_id'] and moved['nutrients']['calories'] == 211
+            assert not tool('get_nutrition', date=tomorrow)['entries']
+            entry = tool('log_food', date=yesterday, meal='breakfast', **parts[0])['entry']
+            assert entry['nutrients']['calories'] == 122
+            copy = tool('update_meal_entry', entry_id=entry['entry_id'], copy=True, meal='lunch', quantity=50)['entry']
+            assert copy['unit'] == 'g' and copy['entry_id'] != entry['entry_id']
+            tool('update_nutrition_targets', overrides={'calories': 2100, 'protein': 100})
+            day = tool('get_nutrition', date=yesterday)
+            assert day['totals']['calories'] == 147 and day['targets']['calories'] == 2100
+            assert 'sodium' in day['incomplete'] and 'sodium' not in day['totals']
+            assert tool('update_nutrition_targets', reset=['protein'])['overrides'] == {'calories': 2100}
+            assert tool('delete_meal_entry', entry_id=copy['entry_id'])['ok']
             profile = tool("get_athlete_profile")
             assert profile["hr_zones"] and profile["paces"]["easy"]
             assert profile["events"]["half"]["distance"] == 21097.5 / context.scale

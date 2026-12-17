@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 
+from . import nutrition_tools
 from .measurements import Measurements, ToolInputError
 from .tool_inputs import EVENT_IDS, EVENT_METERS, GOALS, ZONE_IDS
 
@@ -281,6 +282,7 @@ def acknowledge(u, row):
 
 
 PROJECTIONS = {
+    **dict.fromkeys(nutrition_tools.NAMES, nutrition_tools.project),
     "get_athlete_profile": profile, "update_athlete_profile": profile,
     "get_plan_overview": lambda u, r: {"plan": plan(u, r)}, "generate_plan": lambda u, r: {"plan": plan(u, r)},
     "get_workouts": lambda u, r: {"workouts": [workout(u, w) for w in r]},

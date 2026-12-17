@@ -10,6 +10,7 @@ from jsonschema import Draft202012Validator, validators
 from ..integrations import orycron
 from ..training.vdot import RACE_DISTANCES_M, parse_time
 from .measurements import Measurements, ToolInputError
+from .nutrition_tools import WRITES as NUTRITION_WRITES
 
 EVENTS = {"short_record": "1k", "short_track": "1500", "classic_track": "mile", "long_track": "3k",
           "short_road": "5k", "mid_road": "10k", "long_road": "15k", "half": "half", "marathon": "marathon"}
@@ -22,7 +23,7 @@ ZONES.update(short_road="five_k", mid_road="ten_k")
 ZONE_IDS = {value: key for key, value in ZONES.items()}
 
 MEASURED_WRITES = {"update_athlete_profile", "create_workout", "add_race", "generate_plan", "add_extra_run"}
-WRITES = MEASURED_WRITES | {"adapt_today_to_readiness", "not_feeling_100", "delete_workout", "move_workout",
+WRITES = MEASURED_WRITES | NUTRITION_WRITES | {"adapt_today_to_readiness", "not_feeling_100", "delete_workout", "move_workout",
                            "delete_race", "report_break", "reschedule_missed", "push_to_garmin"}
 ToolValidator = validators.extend(Draft202012Validator, type_checker=Draft202012Validator.TYPE_CHECKER.redefine(
     "integer", lambda _, value: type(value) is int,

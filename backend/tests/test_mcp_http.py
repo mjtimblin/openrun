@@ -96,6 +96,21 @@ def tool_data(tool_result):
     return json.loads(tool_result["content"][0]["text"])
 
 
+def test_nutrition_tools_over_mcp(engine):
+    with TestClient(main.app, base_url=PUBLIC_URL) as client:
+        food = tool_data(call_tool(client, 'create_food', {'name': 'Toast', 'serving': 'slice', 'nutrients': {'calories': 90}}))['food']
+        args = {'meal': 'breakfast', 'food_id': food['food_id'], 'quantity': 2}
+        entry = tool_data(call_tool(client, 'log_food', args))['entry']
+        diary = tool_data(call_tool(client, 'get_nutrition'))
+        assert diary['totals'] == {'calories': 180} and diary['entries'] == [entry]
+        assert 'user_id' not in entry and 'user_id' not in food
+        assert call_tool(client, 'log_food', {**args, 'quantity': -1})['isError']
+        assert call_tool(client, 'log_food', {**args, 'measure': 0})['isError']
+        assert call_tool(client, 'delete_meal_entry', {'entry_id': entry['entry_id']}, token='or_second')['isError']
+        assert tool_data(call_tool(client, 'get_nutrition', token='or_second'))['entries'] == []
+        assert tool_data(call_tool(client, 'get_nutrition'))['entry_count'] == 1
+
+
 def test_protocols_and_lifespan(engine, monkeypatch):
     stops = []
     monkeypatch.setenv("OPENRUN_SCHEDULER", "1")
