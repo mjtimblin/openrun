@@ -1,3 +1,4 @@
+import { Button, Chip, Field, Inline, Stack } from '../design'
 import { fmtPaceRange, fmtDistance, fmtStepDuration } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, fmtDur, localizeDates, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
@@ -35,7 +36,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
             <span className="stepbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />
             <div className="grow">
               <div><strong>{KIND[s.kind]}</strong> · {dur(s)}{s.zone ? <span className="muted"> · {ZONE_LABEL[s.zone] ?? s.zone}</span> : null}</div>
-              {s.pace_slow && s.pace_fast ? <div className="num" style={{ fontWeight: 600 }}>{fmtPaceRange(s.pace_slow, s.pace_fast)}</div> : null}
+              {s.pace_slow && s.pace_fast ? <div className="num fw-semibold">{fmtPaceRange(s.pace_slow, s.pace_fast)}</div> : null}
               {s.note ? <div className="muted small">{s.note}</div> : null}
             </div>
           </li>
@@ -70,21 +71,21 @@ function SwapList({ w, busy, onPick }: { w: Workout; busy: boolean; onPick: (a: 
   if (!alts.data) return <Skeleton h={120} />
   if (!alts.data.length) return <p className="small muted">{t('workout.detail.thereNoAlternativesWorkout')}</p>
   return (
-    <div className="stack" style={{ gap: 8 }}>
-      <p className="small text-2" style={{ margin: 0 }}>{t('workout.detail.pickAnotherSessionDay')}</p>
+    <Stack className="gap-2">
+      <p className="small text-2 m-0">{t('workout.detail.pickAnotherSessionDay')}</p>
       {alts.data.map((a) => (
         <button key={a.key} className="altcard" disabled={busy} style={{ ['--zc' as string]: zoneVar(workoutLevel({ ...a, sport: 'running' })) }} onClick={() => onPick(a)}>
-          <span className="row spread" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-            <strong style={{ overflowWrap: 'anywhere' }}>{a.title}</strong>
-            <span className={`chip ${a.same_stimulus ? 'chip-good' : a.intensity === 'low' ? '' : 'chip-outline'}`} style={{ flexShrink: 0 }}>
+          <Inline as="span" className="spread flex-nowrap align-items-start">
+            <strong>{a.title}</strong>
+            <Chip className={`flex-shrink-0 ${a.same_stimulus ? 'chip-good' : a.intensity === 'low' ? '' : 'chip-outline'}`}>
               {a.same_stimulus ? t('workout.detail.sameGoal') : a.intensity === 'low' ? t('workout.detail.easier') : t('workout.detail.similar')}
-            </span>
-          </span>
+            </Chip>
+          </Inline>
           <span className="num small muted">{fmtDistance(a.distance_km * 1000)} · {fmtDur(a.duration_min)}</span>
           <span className="small text-2 clamp3">{a.description}</span>
         </button>
       ))}
-    </div>
+    </Stack>
   )
 }
 
@@ -132,8 +133,8 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
 
   return (
     <Sheet title={w.title} onClose={onClose} labelledBy="wd-title" headerAction={w.activity_id != null && (
-      <button className="btn btn-ghost btn-icon" aria-label={t('activity.share')} title={t('activity.share')}
-        aria-haspopup="dialog" onClick={() => setSharing(true)}><Icon name="share" size={19} /></button>
+      <Button variant="ghost" iconOnly aria-label={t('activity.share')} title={t('activity.share')}
+        aria-haspopup="dialog" onClick={() => setSharing(true)}><Icon name="share" /></Button>
     )}>
       {sharing && w.activity_id != null && (
         <Sheet title={t('activity.share')} onClose={() => setSharing(false)}>
@@ -143,25 +144,25 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
       {reviewing && <Sheet title={t('match.title')} onClose={() => setReviewing(false)}>
         <WorkoutMatch id={w.id} onChange={() => { onChange(); onClose() }} />
       </Sheet>}
-      <div className="row small text-2" style={{ marginBottom: 12 }}>
-        <span className="chip"><span className="zbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />{fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        <span className="chip"><WorkoutMeta w={w} /></span>
-        {w.phase && <span className="chip">{PHASE_LABEL[w.phase] ?? w.phase}</span>}
-        <span className={`chip ${w.status === 'done' ? 'chip-good' : w.status === 'skipped' ? 'chip-bad' : w.status === 'modified' ? 'chip-warn' : ''}`}>{STATUS_LABEL[w.status] ?? w.status}</span>
-        {w.extra && <span className="chip chip-outline">{t('common.optional')}</span>}
-        {w.garmin_workout_id && <span className="chip chip-good"><Icon name="watch" size={14} />{t('common.garminLabel')}</span>}
-      </div>
+      <Inline className="small text-2 mb-3">
+        <Chip><span className="zbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />{fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' })}</Chip>
+        <Chip><WorkoutMeta w={w} /></Chip>
+        {w.phase && <Chip>{PHASE_LABEL[w.phase] ?? w.phase}</Chip>}
+        <Chip className={`${w.status === 'done' ? 'chip-good' : w.status === 'skipped' ? 'chip-bad' : w.status === 'modified' ? 'chip-warn' : ''}`}>{STATUS_LABEL[w.status] ?? w.status}</Chip>
+        {w.extra && <Chip className="chip-outline">{t('common.optional')}</Chip>}
+        {w.garmin_workout_id && <Chip className="chip-good"><Icon name="watch" size="sm" />{t('common.garminLabel')}</Chip>}
+      </Inline>
       {swapping ? (
         <>
           <SwapList w={w} busy={busy} onPick={swap} />
-          <div className="actions" style={{ marginTop: 12 }}>
-            <button className="btn" onClick={() => setSwapping(false)}>{t('workout.detail.keepWorkout')}</button>
+          <div className="actions mt-3">
+            <Button onClick={() => setSwapping(false)}>{t('workout.detail.keepWorkout')}</Button>
           </div>
         </>
       ) : (
         <>
           {w.sport === 'running' && <StepProfile key={w.automatic_change_status} steps={w.steps} onHover={setHl} />}
-          <p style={{ marginTop: 12 }} className="text-2">{w.description}</p>
+          <p className="text-2 mt-3">{w.description}</p>
           {w.swapped_from && <p className="small muted">{t('workout.detail.replacesOriginalPlan', { title: w.swapped_from })}</p>}
           {w.note && <Banner>{localizeDates(w.note)}</Banner>}
           {w.sport === 'running' && <Steps steps={w.steps} hl={hl} />}
@@ -171,48 +172,48 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
 
           <hr />
           <div className="actions">
-            {w.sport === 'running' && <button className="btn" aria-haspopup="dialog" onClick={() => setReviewing(true)}>{t('match.title')}</button>}
+            {w.sport === 'running' && <Button aria-haspopup="dialog" onClick={() => setReviewing(true)}>{t('match.title')}</Button>}
             {w.sport === 'running' && open && w.status !== 'skipped' && (
-              <button className="btn btn-primary" disabled={busy} onClick={() => act(() => api.post('/api/garmin/push', { ids: [w.id] }).then((r) => {
+              <Button variant="primary" disabled={busy} onClick={() => act(() => api.post('/api/garmin/push', { ids: [w.id] }).then((r) => {
                 const res = (r as { ok: boolean; error?: string }[])[0]
                 if (!res.ok) throw new Error(res.error)
               }), t('workout.detail.sentGarminConnectSync'))}>
                 <Icon name="watch" />{w.garmin_workout_id ? t('workout.detail.resendWatch') : t('common.sendWatch')}
-              </button>
+              </Button>
             )}
             {w.sport === 'strength' && (
-              <button className={`btn ${w.status === 'done' ? '' : 'btn-primary'}`} disabled={busy} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/done`), (r) => ({ tone: 'ok', text: r.status === 'done' ? t('workout.detail.sessionDone') : t('workout.detail.unmarked') }))}>
+              <Button variant={w.status === 'done' ? 'secondary' : 'primary'} disabled={busy} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/done`), (r) => ({ tone: 'ok', text: r.status === 'done' ? t('workout.detail.sessionDone') : t('workout.detail.unmarked') }))}>
                 <Icon name="check" />{w.status === 'done' ? t('workout.detail.unmark') : t('workout.detail.markDone')}
-              </button>
+              </Button>
             )}
           </div>
           <details className="workout-edit">
             <summary>{t('workout.detail.changeWorkout')}</summary>
             <div className="actions">
-            {canSwap && <button className="btn" disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('workout.detail.changeWorkout')}</button>}
-            <button className="btn" disabled={busy || w.status === 'skipped' || w.activity_id != null} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('workout.detail.markedSkipped'))}>
+            {canSwap && <Button disabled={busy} onClick={() => { setMsg(null); setSwapping(true) }}><Icon name="refresh" />{t('workout.detail.changeWorkout')}</Button>}
+            <Button disabled={busy || w.status === 'skipped' || w.activity_id != null} onClick={() => act(() => api.post<Workout>(`/api/workouts/${w.id}/skip`), t('workout.detail.markedSkipped'))}>
               <Icon name="skip" />{t('common.skip')}
-            </button>
+            </Button>
           </div>
           {open && (
             <div className="moverow">
-              <label className="field">{t('workout.detail.moveAnotherDay')}
+              <Field>{t('workout.detail.moveAnotherDay')}
                 <input type="date" value={newDate} min={today} disabled={busy} onChange={(e) => setNewDate(e.target.value)} />
-              </label>
-              <button className="btn" disabled={busy || !newDate || newDate === w.date}
+              </Field>
+              <Button disabled={busy || !newDate || newDate === w.date}
                  onClick={() => act(() => api.post<WorkoutUpdate>(`/api/workouts/${w.id}/move`, { date: newDate }),
                    (r) => updateNotice(t('workout.detail.moved'), r, t('workout.detail.rescheduledGarmin')))}>
                 <Icon name="move" />{t('workout.detail.move')}
-              </button>
+              </Button>
             </div>
           )}
-          <div className="actions" style={{ marginTop: 16 }}>
+          <div className="actions mt-3">
             {!confirmDel ? (
-              <button className="btn btn-danger" disabled={busy} onClick={() => setConfirmDel(true)}><Icon name="trash" />{t('workout.detail.delete')}</button>
+              <Button variant="danger" disabled={busy} onClick={() => setConfirmDel(true)}><Icon name="trash" />{t('workout.detail.delete')}</Button>
             ) : (
               <>
-                <button className="btn btn-danger" disabled={busy} onClick={() => act(async () => { await api.del(`/api/workouts/${w.id}`) }, t('workout.detail.deleted'), true)}>{t('workout.detail.yesDelete')}</button>
-                <button className="btn" onClick={() => setConfirmDel(false)}>{t('common.cancel')}</button>
+                <Button variant="danger" disabled={busy} onClick={() => act(async () => { await api.del(`/api/workouts/${w.id}`) }, t('workout.detail.deleted'), true)}>{t('workout.detail.yesDelete')}</Button>
+                <Button onClick={() => setConfirmDel(false)}>{t('common.cancel')}</Button>
               </>
             )}
           </div>
@@ -224,7 +225,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
           }} />
         </>
       )}
-      {msg && <div style={{ marginTop: 12 }}><Banner tone={msg.tone}>{msg.text}</Banner></div>}
+      {msg && <div className="mt-3"><Banner tone={msg.tone}>{msg.text}</Banner></div>}
     </Sheet>
   )
 }

@@ -1,3 +1,4 @@
+import { Button, Card, Field, Inline, Stack } from '../design'
 import { weightUnit, weightValue, weightKg, fmtDistance } from '../units'
 import { useEffect, useState } from 'react'
 import { api, fmtDate, type PlanWeek } from '../api'
@@ -29,7 +30,7 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
     api.get<{ timezone: string | null }>('/api/settings').then((st) => { if (st.timezone) setTimezone(st.timezone) }).catch(() => {})
   }, [])
   return (
-    <form className="stack" onSubmit={async (e) => {
+    <Stack as="form" onSubmit={async (e) => {
       e.preventDefault()
       setErr(null)
       try {
@@ -39,18 +40,18 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
         onNext()
       } catch (e) { setErr((e as Error).message) }
     }}>
-      <p className="text-2" style={{ margin: 0 }}>{t('onboarding.setsHeartRateZones')}</p>
+      <p className="text-2 m-0">{t('onboarding.setsHeartRateZones')}</p>
       <div className="form-grid">
-        <label className="field">{t('common.name')}<input value={a.name} onChange={(e) => set('name', e.target.value)} /></label>
-        <label className="field">{t('common.sex')}<select value={a.sex} onChange={(e) => set('sex', e.target.value)}><option value="male">{t('common.male')}</option><option value="female">{t('common.female')}</option></select></label>
-        <label className="field">{t('common.age')}<input type="number" inputMode="numeric" min={10} max={100} required value={a.age} onChange={(e) => set('age', e.target.value)} /></label>
-        <label className="field">{t('onboarding.weight', { unit: weightUnit() })}<input type="number" inputMode="decimal" min={weightValue(30)} max={weightValue(200)} step="any" value={a.weight_kg} onChange={(e) => { setWeightEdited(true); set('weight_kg', e.target.value) }} /></label>
-        <label className="field">{t('onboarding.maxHrOptional')}<input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></label>
-        <label className="field">{t('onboarding.restingHrOptional')}<input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></label>
-        <label className="field">{t('settings.trainingTimezone')}<input value={timezone} placeholder={t('settings.serverTimezone')} onChange={(e) => setTimezone(e.target.value)} /></label>
+        <Field>{t('common.name')}<input value={a.name} onChange={(e) => set('name', e.target.value)} /></Field>
+        <Field>{t('common.sex')}<select value={a.sex} onChange={(e) => set('sex', e.target.value)}><option value="male">{t('common.male')}</option><option value="female">{t('common.female')}</option></select></Field>
+        <Field>{t('common.age')}<input type="number" inputMode="numeric" min={10} max={100} required value={a.age} onChange={(e) => set('age', e.target.value)} /></Field>
+        <Field>{t('onboarding.weight', { unit: weightUnit() })}<input type="number" inputMode="decimal" min={weightValue(30)} max={weightValue(200)} step="any" value={a.weight_kg} onChange={(e) => { setWeightEdited(true); set('weight_kg', e.target.value) }} /></Field>
+        <Field>{t('onboarding.maxHrOptional')}<input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></Field>
+        <Field>{t('onboarding.restingHrOptional')}<input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></Field>
+        <Field>{t('settings.trainingTimezone')}<input value={timezone} placeholder={t('settings.serverTimezone')} onChange={(e) => setTimezone(e.target.value)} /></Field>
       </div>
-      <div className="row"><button className="btn btn-primary">{t('onboarding.continue')}<Icon name="chevronRight" size={16} /></button>{err && <span className="err small">{err}</span>}</div>
-    </form>
+      <Inline><Button variant="primary" type="submit">{t('onboarding.continue')}<Icon name="chevronRight" size="sm" /></Button>{err && <span className="err small">{err}</span>}</Inline>
+    </Stack>
   )
 }
 
@@ -61,8 +62,8 @@ function YourData({ st, refresh, onNext }: { st: OnbState; refresh: () => Promis
     ['files', t('onboarding.anotherWatchStrava'), t('onboarding.uploadStravaExportZip')],
   ]
   return (
-    <div className="stack">
-      <p className="text-2" style={{ margin: 0 }}>{t('onboarding.historyPlanStartsReal')}</p>
+    <Stack>
+      <p className="text-2 m-0">{t('onboarding.historyPlanStartsReal')}</p>
       <div className="choice-grid">
         {opts.map(([k, title, d]) => (
           <button key={k} type="button" className={`choice${pick === k ? ' on' : ''}`} aria-pressed={pick === k} onClick={() => setPick(k)}>
@@ -73,10 +74,10 @@ function YourData({ st, refresh, onNext }: { st: OnbState; refresh: () => Promis
       {pick === 'garmin' && <GarminCard onChange={refresh} />}
       {pick === 'files' && <HistoryImportCard />}
       {st.activities > 0 && <Banner tone="ok">{t('onboarding.activitiesLoaded', { n: st.activities })}{st.weekly_km != null ? ` · ${t('onboarding.recentAverageWeek', { distance: fmtDistance(st.weekly_km * 1000, 1) })}` : ''}.</Banner>}
-      <div className="row">
-        <button className="btn btn-primary" onClick={() => refresh().then(onNext)}>{st.activities ? t('onboarding.continue') : t('onboarding.continueWithoutData')}<Icon name="chevronRight" size={16} /></button>
-      </div>
-    </div>
+      <Inline>
+        <Button variant="primary" onClick={() => refresh().then(onNext)}>{st.activities ? t('onboarding.continue') : t('onboarding.continueWithoutData')}<Icon name="chevronRight" size="sm" /></Button>
+      </Inline>
+    </Stack>
   )
 }
 
@@ -97,36 +98,36 @@ export default function Onboarding({ name, onFinish }: { name: string; onFinish:
   if (st.weekly_km) initial.current_weekly_km = st.weekly_km
   if (st.longest_km) initial.longest_recent_run_km = st.longest_km
   return (
-    <div className="stack" style={{ maxWidth: 820 }}>
-      <div className="card stack">
-        <div className="row spread">
-          <h2 style={{ margin: 0 }}>{step === 0 ? `${t('onboarding.hi')}${name ? `, ${name}` : ''} 👋` : STEPS[step]}</h2>
-          {step < 3 && <button className="btn btn-ghost btn-sm" onClick={finish}>{t('onboarding.skipNow')}</button>}
-        </div>
+    <Stack className="reading-width">
+      <Card className="vstack">
+        <Inline className="spread">
+          <h2 className="m-0">{step === 0 ? `${t('onboarding.hi')}${name ? `, ${name}` : ''} 👋` : STEPS[step]}</h2>
+          {step < 3 && <Button variant="ghost" size="sm" onClick={finish}>{t('onboarding.skipNow')}</Button>}
+        </Inline>
         <ol className="onb-steps" aria-label={t('common.steps')}>
-          {STEPS.map((s, i) => <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>{i < step ? <Icon name="check" size={14} /> : i + 1} {s}</li>)}
+          {STEPS.map((s, i) => <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>{i < step ? <Icon name="check" size="sm" /> : i + 1} {s}</li>)}
         </ol>
         {step === 0 && <AboutYou name={name} onNext={() => setStep(1)} />}
         {step === 1 && <YourData st={st} refresh={refresh} onNext={() => setStep(2)} />}
-        {step === 1 && <div><button className="btn" onClick={() => setStep(0)}>← {t('common.back')}</button></div>}
+        {step === 1 && <div><Button onClick={() => setStep(0)}><Icon name="chevronLeft" />{t('common.back')}</Button></div>}
         {step === 3 && (
-          <div className="stack">
-            <p style={{ margin: 0 }}>{t('onboarding.planReadyEveryMorning')}</p>
+          <Stack>
+            <p className="m-0">{t('onboarding.planReadyEveryMorning')}</p>
             {week && <section>
               <h3>{fmtDate(week.start)} – {fmtDate(week.end)} · {fmtDistance(week.planned_km * 1000, 1)}</h3>
-              {week.workouts.map(w => <p className="row spread" key={w.id}><b>{fmtDate(w.date)}</b> {w.title}</p>)}
+              {week.workouts.map(w => <Inline as="p" className="spread" key={w.id}><b>{fmtDate(w.date)}</b> {w.title}</Inline>)}
             </section>}
-            <ul className="small text-2" style={{ margin: 0, paddingLeft: 18 }}>
+            <ul className="small text-2 m-0 ps-3">
               <li>{t('onboarding.todayShowsWorkoutDay')}</li>
               <li>{t('onboarding.ifMissKeySession')}</li>
               <li>{t('onboarding.turnAlerts')} <a href={`${tabHash('settings')}/notifications`} onClick={finish}>{t('onboarding.settingsNotifications')}</a> {t('onboarding.iphoneFirstAddApp')}</li>
               <li>{t('onboarding.aiCoachAnswersQuestions')}</li>
             </ul>
-            <div className="row"><button className="btn btn-primary" onClick={finish}>{t('onboarding.start')}<Icon name="chevronRight" size={16} /></button></div>
-          </div>
+            <Inline><Button variant="primary" onClick={finish}>{t('onboarding.start')}<Icon name="chevronRight" size="sm" /></Button></Inline>
+          </Stack>
         )}
-      </div>
+      </Card>
       {step === 2 && <PlanForm initial={initial} onCreated={plan => { setWeek(plan.weeks.find(w => w.index === 1)); setStep(3) }} onCancel={() => setStep(1)} />}
-    </div>
+    </Stack>
   )
 }

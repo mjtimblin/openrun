@@ -1,3 +1,4 @@
+import { Button, ButtonLink, Card, Chip, Inline, Stack } from '../design'
 import { paceUnit, fmtDistance, fmtElevation } from '../units'
 import { useState } from 'react'
 import { addDays, api, fmtDate, fmtPace, fmtTime, garminActivityUrl, useApi, VERDICT, type SelfEvaluation } from '../api'
@@ -49,7 +50,7 @@ function UploadActivity({ onDone }: { onDone: (notice: UploadNotice | null) => v
   }
   return (
     <label className={`btn file-btn${busy ? ' disabled' : ''}`} title={t('activities.fitGpxTcxFiles')}>
-      <Icon name="upload" size={16} />{busy ? t('common.uploading') : t('activities.uploadActivity')}
+      <Icon name="upload" size="sm" />{busy ? t('common.uploading') : t('activities.uploadActivity')}
       <input className="sr-only" type="file" multiple accept=".fit,.gpx,.tcx,.gz,.zip" disabled={busy} onChange={(e) => { if (e.target.files?.length) upload(Array.from(e.target.files)); e.target.value = '' }} />
     </label>
   )
@@ -63,7 +64,7 @@ export function ActFacts({ a }: { a: Act }) {
   parts.push(<span key="t" className="fact-time">{fmtTime(a.duration_s)}</span>)
   if (run && a.pace_s_km) parts.push(<span key="p">{fmtPace(a.pace_s_km)} {paceUnit()}</span>)
   if (run && a.elevation_gain) parts.push(<span key="e" title={t('common.elevationGain')}>↑ {fmtElevation(a.elevation_gain)}</span>)
-  if (a.avg_hr) parts.push(<span key="h" title={t('activities.averageHeartRate')}><Icon name="heart" size={12} /> {Math.round(a.avg_hr)}</span>)
+  if (a.avg_hr) parts.push(<span key="h" title={t('activities.averageHeartRate')}><Icon name="heart" size="sm" /> {Math.round(a.avg_hr)}</span>)
   return <div className="meta num act-facts">{parts}</div>
 }
 
@@ -87,24 +88,24 @@ export default function ActivitiesPage({ onChanged }: { onChanged: () => void })
   const climb = runs.reduce((s, a) => s + (a.elevation_gain || 0), 0)
   const secs = list.reduce((s, a) => s + (a.duration_s || 0), 0)
   return (
-    <div className="stack">
-      <div className="toolbar spread">
-        <div className="toolbar">
+    <Stack>
+      <Inline className="spread">
+        <Inline>
           <Segmented label={t('common.type')} value={f} onChange={setF} options={[['running', t('activities.running')], ['strength_training', t('common.strength')], ['all', t('activities.all')]]} />
           <Segmented label={t('common.period')} value={days} onChange={setDays} options={[['90', periods[90]], ['365', periods[365]], ['all', periods.all]]} />
-        </div>
+        </Inline>
         <div className="activity-upload">
           <UploadActivity onDone={(notice) => { setUpMsg(notice); if (notice?.tone === 'ok') { reload(); onChanged() } }} />
           <small className="muted">{t('activities.fitGpxTcxFiles')}</small>
         </div>
-      </div>
+      </Inline>
       {upMsg && <Banner tone={upMsg.tone}>
-        <div className="row" style={{ overflowWrap: 'anywhere' }}>{upMsg.text}
-          {upMsg.activity && <button className="btn btn-sm" onClick={() => setOpen(upMsg.activity ?? null)}>{t('today.viewDetails')} · {upMsg.activity.name}</button>}
-          {upMsg.retry && <button className="btn btn-sm" onClick={upMsg.retry}>{t('common.retry')}</button>}
-        </div>
+        <Inline>{upMsg.text}
+          {upMsg.activity && <Button size="sm" onClick={() => setOpen(upMsg.activity ?? null)}>{t('today.viewDetails')} · {upMsg.activity.name}</Button>}
+          {upMsg.retry && <Button size="sm" onClick={upMsg.retry}>{t('common.retry')}</Button>}
+        </Inline>
       </Banner>}
-      {error ? <Banner tone="bad">{error} <button className="btn btn-sm" disabled={loading} onClick={reload}>{t('common.retry')}</button></Banner> : loading && !data ? <Skeleton h={320} /> : (
+      {error ? <Banner tone="bad">{error} <Button size="sm" disabled={loading} onClick={reload}>{t('common.retry')}</Button></Banner> : loading && !data ? <Skeleton h={320} /> : (
         <>
           {list.length > 0 && (
             <div className="mini-stats">
@@ -114,9 +115,9 @@ export default function ActivitiesPage({ onChanged }: { onChanged: () => void })
               {climb > 0 && <div><span className="micro">{t('common.elevationGain')}</span><b>{fmtElevation(climb)}</b></div>}
             </div>
           )}
-          {list.length === 0 && (data?.length ? <Empty icon="activity" title={t('activities.noMatch')}><button className="btn" onClick={() => setF('all')}>{t('activities.all')}</button></Empty> : <Empty icon="activity" title={t('activities.nothingYet')}>{t('activities.connectGarminSettingsUpload')}</Empty>)}
+          {list.length === 0 && (data?.length ? <Empty icon="activity" title={t('activities.noMatch')}><Button onClick={() => setF('all')}>{t('activities.all')}</Button></Empty> : <Empty icon="activity" title={t('activities.nothingYet')}>{t('activities.connectGarminSettingsUpload')}</Empty>)}
           {Array.from(weeks, ([monday, activities]) => (
-            <section className="card activity-week" key={monday}>
+            <Card as="section" className="activity-week" key={monday}>
               {monday && <h2 className="micro">{fmtDate(monday)} – {fmtDate(addDays(monday, 6), { day: 'numeric', month: 'short', year: 'numeric' })}</h2>}
               <div className="list">
                 {activities.map((a) => {
@@ -128,24 +129,24 @@ export default function ActivitiesPage({ onChanged }: { onChanged: () => void })
                       onKeyDown={run ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(a) } } : undefined}>
                       <Icon name={run ? 'activity' : a.sport.includes('strength') ? 'dumbbell' : 'heart'} className="muted" />
                       <div className="grow">
-                        <div className="row" style={{ gap: 8 }}>
+                        <Inline>
                           <span className="title">{a.name}</span>
-                          {a.analysis?.verdict && <span className={`chip ${VERDICT[a.analysis.verdict][1]}`} style={{ height: 22, fontSize: 12 }}>{VERDICT[a.analysis.verdict][0]}</span>}
-                        </div>
+                          {a.analysis?.verdict && <Chip className={`${VERDICT[a.analysis.verdict][1]}`}>{VERDICT[a.analysis.verdict][0]}</Chip>}
+                        </Inline>
                         <div className="small muted">{fmtDate(a.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</div>
                         <ActFacts a={a} />
                       </div>
-                      {url && <a className="btn btn-ghost btn-icon" href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={t('activities.viewGarminConnect')}><Icon name="external" size={18} /></a>}
-                      {run && <Icon name="chevronRight" size={18} className="muted" />}
+                      {url && <ButtonLink variant="ghost" iconOnly href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={t('activities.viewGarminConnect')}><Icon name="external" /></ButtonLink>}
+                      {run && <Icon name="chevronRight" className="muted" />}
                     </div>
                   )
                 })}
               </div>
-            </section>
+            </Card>
           ))}
         </>
       )}
       {open && <ActivityAnalysisSheet activityId={open.id} title={open.name} linked={selected?.linked_workout} running={!selected || isRun(selected)} laps={!!open.analysis || !!open.external_id?.startsWith('garmin:')} onChange={() => { reload(); onChanged() }} onClose={() => setOpen(null)} />}
-    </div>
+    </Stack>
   )
 }

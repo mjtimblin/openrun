@@ -3,7 +3,7 @@ import { api } from '../api'
 import { t } from '../i18n'
 import { servingSummary, type Food, type Result } from '../nutrition'
 import { Banner, Segmented } from '../ui'
-import FoodAction from './FoodAction'
+import IconButton from './IconButton'
 
 function Scanner({ read }: { read: (code: string) => void }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -60,16 +60,16 @@ export default function FoodBrowser({ hidden, foods, recent, choose, create, cus
     <form className="food-search" onSubmit={e => { e.preventDefault(); search(query) }}>
       <input type="search" aria-label={t('nutrition.query')} placeholder={t('nutrition.query')} minLength={2} maxLength={120} required
         disabled={results === 'loading'} value={query} onChange={e => { setQuery(e.target.value); setResults(null); setScan(false) }} />
-      <FoodAction icon={scan ? 'x' : 'barcode'} label={scan ? t('common.cancel') : t('nutrition.scan')} disabled={results === 'loading'}
+      <IconButton icon={scan ? 'x' : 'barcode'} label={scan ? t('common.cancel') : t('nutrition.scan')} disabled={results === 'loading'}
         onClick={() => { setScan(!scan); setResults(null) }} />
-      {term && <FoodAction text type="submit" className="btn-primary" icon="search" label={results === 'loading' ? t('common.loading') : t('nutrition.search')}
+      {term && <IconButton text type="submit" variant="primary" icon="search" label={results === 'loading' ? t('common.loading') : t('nutrition.search')}
         disabled={results === 'loading' || term.length < 2} />}
     </form>
     {scan ? <div className="food-content"><Scanner read={search} /></div> : <>
-      {!term && <div className="food-tabs"><Segmented value={tab} onChange={setTab} label={t('nutrition.add')} options={[
+      {!term && <Segmented value={tab} onChange={setTab} label={t('nutrition.add')} options={[
         ['recent', t('nutrition.recent')], ['favorites', t('nutrition.favorites')],
         ['library', t('nutrition.library')], ['recipes', t('nutrition.recipes')],
-      ]} /></div>}
+      ]} />}
       <div className="food-content" key={`${term}:${tab}:${Array.isArray(results)}`}>
         {results === 'error' && <Banner>{t('nutrition.unavailable')}</Banner>}
         {Array.isArray(results) && !results.length && <p>{t('nutrition.empty')}</p>}
@@ -82,9 +82,9 @@ export default function FoodBrowser({ hidden, foods, recent, choose, create, cus
           <button className="food-choice grow" onClick={() => choose(f)}>{f.name}<small>{servingSummary(f)}</small></button>{actions(f)}
         </div>)}
       </div>
-      <div className="food-footer">
-        <FoodAction text icon="newFood" label={t('nutrition.custom')} onClick={custom} />
-        {recipe && <FoodAction text icon="recipe" label={t('nutrition.recipe')} onClick={recipe} />}
+      <div className="action-footer">
+        <IconButton text icon="newFood" label={t('nutrition.custom')} onClick={custom} />
+        {recipe && <IconButton text icon="recipe" label={t('nutrition.recipe')} onClick={recipe} />}
       </div>
     </>}
   </div>

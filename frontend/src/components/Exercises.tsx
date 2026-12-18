@@ -1,3 +1,4 @@
+import { Button, Inline } from '../design'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { t } from '../i18n'
@@ -21,19 +22,19 @@ export function ExerciseList({ items, storeKey }: { items: Exercise[]; storeKey?
         const n = done[i] ?? 0
         return (
           <li key={e.name} className={n >= e.sets ? 'ex-done' : ''}>
-            <div className="row spread" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0 }}>
+            <Inline className="spread flex-nowrap align-items-start">
+              <div className="min-w-0">
                 <b>{e.name}</b>
                 <div className="small num">{e.sets > 1 ? `${e.sets} × ` : ''}{e.reps}{e.rest_s ? ` · ${t('common.rest')} ${e.rest_s >= 60 ? `${Math.round(e.rest_s / 6) / 10} min` : `${e.rest_s} s`}` : ''}{e.load ? ` · ${e.load}` : ''}</div>
                 <div className="small muted">{e.cue}</div>
               </div>
               {storeKey && (
-                <button className="btn btn-sm" style={{ flex: 'none' }} aria-label={t('exercise.setDone', { name: e.name })}
+                <Button size="sm" className="flex-shrink-0" aria-label={t('exercise.setDone', { name: e.name })}
                   onClick={() => setDone((d) => ({ ...d, [i]: n >= e.sets ? 0 : n + 1 }))}>
                   {n >= e.sets ? '✓' : `${n}/${e.sets}`}
-                </button>
+                </Button>
               )}
-            </div>
+            </Inline>
           </li>
         )
       })}

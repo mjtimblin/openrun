@@ -1,3 +1,4 @@
+import { Button, ButtonLink, Card, Chip, Inline } from '../design'
 import { useEffect, useRef, useState } from 'react'
 import { api, useApi } from '../api'
 import { Banner, Icon, Markdown } from '../ui'
@@ -137,42 +138,42 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
 
   return (
     <div className="chat" hidden={!active}>
-      <div className="chat-toolbar row spread">
+      <Inline className="chat-toolbar spread">
         {info.data?.configured && !info.data.demo && (
-          <details className="small"><summary>{t('navigation.aiCoach')}</summary><span className="chip">
-            <Icon name="sparkles" size={14} />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}
-          </span></details>
+          <details className="small"><summary>{t('navigation.aiCoach')}</summary><Chip>
+            <Icon name="sparkles" size="sm" />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}
+          </Chip></details>
         )}
-        {msgs.length > 0 && <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => { if (window.confirm(t('coach.confirmClear'))) api.del('/api/chat').then(() => { setMsgs([]); setFailure(null) }).catch(e => setFailure(e.message)) }}><Icon name="plus" size={16} />{t('coach.newConversation')}</button>}
-      </div>
+        {msgs.length > 0 && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { if (window.confirm(t('coach.confirmClear'))) api.del('/api/chat').then(() => { setMsgs([]); setFailure(null) }).catch(e => setFailure(e.message)) }}><Icon name="plus" size="sm" />{t('coach.newConversation')}</Button>}
+      </Inline>
       <div className="msgs" ref={messages} aria-live="polite">
-        {info.error && <Banner tone="bad">{info.error} <button className="btn" onClick={info.reload}>{t('common.retry')}</button></Banner>}
-        {info.data && (info.data.demo || !info.data.configured) && <div className="card stack coach-empty">
-          <Icon name="message" size={32} /><h2>{info.data.demo ? t('coach.aiCoachOffDemo') : t('coach.coachHasNoAi')}</h2>
-          <div className="row"><a className="btn btn-primary" href={tabHash('today')}>{t('navigation.today')} →</a>
-            {!info.data.demo && <a className="btn" href={`${tabHash('settings')}/coach`}>{t('coach.settingsAiCoach')}</a>}</div>
-        </div>}
+        {info.error && <Banner tone="bad">{info.error} <Button onClick={info.reload}>{t('common.retry')}</Button></Banner>}
+        {info.data && (info.data.demo || !info.data.configured) && <Card className="coach-empty vstack">
+          <Icon name="message" size="display" /><h2>{info.data.demo ? t('coach.aiCoachOffDemo') : t('coach.coachHasNoAi')}</h2>
+          <Inline><ButtonLink variant="primary" href={tabHash('today')}>{t('navigation.today')}<Icon name="chevronRight" /></ButtonLink>
+            {!info.data.demo && <ButtonLink href={`${tabHash('settings')}/coach`}>{t('coach.settingsAiCoach')}</ButtonLink>}</Inline>
+        </Card>}
         {msgs.length === 0 && info.data?.configured && !info.data.demo && (
-          <div className="card">
+          <Card>
             <p className="text-2">{t('coach.askAnythingCoachReads')}</p>
-            <div className="row">{SUGGESTIONS.map((s) => <button key={s} className="btn btn-sm btn-wrap" onClick={() => send(s)}>{s}</button>)}</div>
-          </div>
+            <Inline>{SUGGESTIONS.map((s) => <Button key={s} size="sm" className="btn-wrap" onClick={() => send(s)}>{s}</Button>)}</Inline>
+          </Card>
         )}
         {msgs.map((m, i) => m.role === 'tool' ? (
           <div key={i} className="toolcard">
-            {[...new Set(m.tools)].map((x) => <span key={x} className="chip"><Icon name={CHANGES.test(x) ? 'zap' : 'check'} size={13} />{TOOL_LABEL[x] ?? x}</span>)}
+            {[...new Set(m.tools)].map((x) => <Chip key={x}><Icon name={CHANGES.test(x) ? 'zap' : 'check'} size="sm" />{TOOL_LABEL[x] ?? x}</Chip>)}
           </div>
         ) : (
           <div key={i} className={`msg ${m.role}`}>{m.role === 'assistant' ? <Markdown text={m.text} /> : m.text}</div>
         ))}
-        {busy && <div className="toolcard"><span className="chip"><Icon name="refresh" size={13} className="spin" />{status ? `${status}…` : t('coach.thinking')}</span></div>}
+        {busy && <div className="toolcard"><Chip><Icon name="refresh" size="sm" className="spin" />{status ? `${status}…` : t('coach.thinking')}</Chip></div>}
         {failure && <Banner tone="bad">{failure} <a href={tabHash('settings')}>{t('coach.settingsAiCoach')}</a></Banner>}
       </div>
       {info.data?.configured && !info.data.demo && <form className="composer" onSubmit={(e) => { e.preventDefault(); send(text) }}>
         <label className="sr-only" htmlFor="coach-input">{t('coach.messageCoach')}</label>
         <textarea id="coach-input" ref={ta} rows={1} value={text} placeholder={t('coach.writeCoach')} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} />
-        <button className="btn btn-primary btn-icon" disabled={busy || !text.trim()} aria-label={t('common.send')}><Icon name="send" /></button>
+        <Button variant="primary" iconOnly type="submit" disabled={busy || !text.trim()} aria-label={t('common.send')}><Icon name="send" /></Button>
       </form>}
     </div>
   )

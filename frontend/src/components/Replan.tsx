@@ -1,3 +1,4 @@
+import { Button, Card, CardHeader, Field, Inline, Stack } from '../design'
 import { useState } from 'react'
 import { api, fmtDate, localizeDates, type Decision } from '../api'
 import { Banner, Icon, Sheet } from '../ui'
@@ -18,7 +19,7 @@ export function BreakForm({ initialDays, onDone }: { initialDays?: number | null
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   return (
-    <form className="stack" style={{ gap: 10 }} onSubmit={async (e) => {
+    <Stack as="form" className="gap-2" onSubmit={async (e) => {
       e.preventDefault()
       setBusy(true)
       setErr(null)
@@ -28,17 +29,17 @@ export function BreakForm({ initialDays, onDone }: { initialDays?: number | null
         onDone(`${adjusted} ${r.notes.join(' ')}${r.rebuild ? ` ${t('replan.afterSuchLongBreak')}` : ''}`)
       } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
     }}>
-      <div className="row" style={{ alignItems: 'flex-end' }}>
-        <label className="field" style={{ width: 120 }}>{t('replan.daysOff')}<input type="number" min={1} max={120} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>
-        <label className="field grow">{t('replan.reason')}
+      <Inline className="align-items-end">
+        <Field className="short-field">{t('replan.daysOff')}<input type="number" min={1} max={120} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
+        <Field className="grow">{t('replan.reason')}
           <select value={reason} onChange={(e) => setReason(e.target.value)}>
             <option value="illness">{t('replan.illness')}</option><option value="injury">{t('replan.injuryNiggle')}</option><option value="travel">{t('replan.travelWork')}</option><option value="other">{t('replan.other')}</option>
           </select>
-        </label>
-      </div>
-      <p className="small muted" style={{ margin: 0 }}>{t('replan.closesWorkoutsDidnT')}</p>
-      <div className="row"><button className="btn btn-primary btn-sm" disabled={busy || !+days}>{t('replan.adjustPlan')}</button>{err && <span className="err small">{err}</span>}</div>
-    </form>
+        </Field>
+      </Inline>
+      <p className="small muted m-0">{t('replan.closesWorkoutsDidnT')}</p>
+      <Inline><Button variant="primary" size="sm" type="submit" disabled={busy || !+days}>{t('replan.adjustPlan')}</Button>{err && <span className="err small">{err}</span>}</Inline>
+    </Stack>
   )
 }
 
@@ -60,42 +61,42 @@ export function ReplanCard({ data, onChanged, hasPlan = true }: { data: ReplanCh
     } catch (e) { setMsg(`Error: ${(e as Error).message}`) } finally { setBusy(false) }
   }
   return (
-    <div className="card">
-      <div className="card-head"><span className="micro">{t('replan.planAdjustments')}</span><Icon name="calendar" size={18} /></div>
+    <Card>
+      <CardHeader><span className="micro">{t('replan.planAdjustments')}</span><Icon name="calendar" /></CardHeader>
       {paused && <Banner tone="info">{t('replan.activityChecksPaused')} <a href={`${tabHash('settings')}/devices`}>{t('settings.syncCoverage')}</a></Banner>}
-      {data.match_review?.map((item) => <div key={item.workout_id} className="row spread">
-        <b>{item.title}</b><button className="btn btn-sm" onClick={() => setReview(item.workout_id)}>{t('match.review')}</button>
-      </div>)}
+      {data.match_review?.map((item) => <Inline key={item.workout_id} className="spread">
+        <b>{item.title}</b><Button size="sm" onClick={() => setReview(item.workout_id)}>{t('match.review')}</Button>
+      </Inline>)}
       {review != null && <Sheet title={t('match.title')} onClose={() => setReview(null)}>
         <WorkoutMatch id={review} onChange={() => { setReview(null); onChanged() }} />
       </Sheet>}
       {suggestBreak && !brk && (
-        <div className="stack" style={{ gap: 8 }}>
+        <Stack className="gap-2">
           <div><b>{t('replan.haventRunDays', { days: t('common.durationDays', { n: data.days_since_run ?? 0 }) })}</b> <span className="text-2">{t('replan.haveHadBreakIll')}</span></div>
-          <div className="row"><button className="btn btn-sm btn-primary" onClick={() => setBrk(true)}>{t('replan.yesAdjust')}</button></div>
-        </div>
+          <Inline><Button variant="primary" size="sm" onClick={() => setBrk(true)}>{t('replan.yesAdjust')}</Button></Inline>
+        </Stack>
       )}
       {brk && <BreakForm initialDays={data.days_since_run} onDone={(m) => { setMsg(m); setBrk(false); onChanged() }} />}
       {keys.map((m) => (
-        <div key={m.id} className="stack" style={{ gap: 6, marginTop: 10 }}>
+        <Stack key={m.id} className="gap-2 mt-2">
           <div>{t('replan.didntDo')} <b>“{m.title}”</b> ({day(m.date)}).</div>
           {m.slot ? (
             <>
               <div className="small text-2">{t('replan.iMove')} <b>{day(m.slot.date)}</b>{m.slot.replaces_title ? <> {t('replan.instead')} “{m.slot.replaces_title}”</> : ''}{t('replan.withoutTwoHardDays')}</div>
-              <div className="row">
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => act(m.id, true)}>{t('replan.reschedule')}</button>
-                <button className="btn btn-sm" disabled={busy} onClick={() => act(m.id, false)}>{t('replan.letGo')}</button>
-              </div>
+              <Inline>
+                <Button variant="primary" size="sm" disabled={busy} onClick={() => act(m.id, true)}>{t('replan.reschedule')}</Button>
+                <Button size="sm" disabled={busy} onClick={() => act(m.id, false)}>{t('replan.letGo')}</Button>
+              </Inline>
             </>
           ) : (
-            <div className="row">
+            <Inline>
               <span className="small text-2 grow">{t('replan.noSlotWeekWithout')}</span>
-              <button className="btn btn-sm" disabled={busy} onClick={() => act(m.id, false)}>{t('replan.ok')}</button>
-            </div>
+              <Button size="sm" disabled={busy} onClick={() => act(m.id, false)}>{t('replan.ok')}</Button>
+            </Inline>
           )}
-        </div>
+        </Stack>
       ))}
-      {msg && <div style={{ marginTop: 10 }}><Banner tone={msg.startsWith('Error') ? 'bad' : 'ok'}>{localizeDates(msg)}</Banner></div>}
-    </div>
+      {msg && <div className="mt-2"><Banner tone={msg.startsWith('Error') ? 'bad' : 'ok'}>{localizeDates(msg)}</Banner></div>}
+    </Card>
   )
 }

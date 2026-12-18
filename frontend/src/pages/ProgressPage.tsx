@@ -1,3 +1,4 @@
+import { Button, ButtonLink, Card, CardHeader, Chip, Inline, Stack } from '../design'
 import { fmtPace } from '../units'
 import { paceUnit } from '../units'
 import { useEffect, useState } from 'react'
@@ -51,8 +52,8 @@ function RecordsView() {
   if (!data) return null
   const rec = data.records[win]
   return (
-    <div className="card">
-      <div className="card-head" style={{ flexWrap: 'wrap' }}>
+    <Card>
+      <CardHeader className="flex-wrap">
         <Segmented label={t('common.period')} value={win} onChange={setWin} options={[['all', t('progress.allTime')], ['1y', t('common.twelveMonths')], ['6m', t('progress.sixMonths')], ['1m', t('progress.thirtyDays')]]} />
         {data.history_since && (
           <span className="small muted">
@@ -60,34 +61,34 @@ function RecordsView() {
             <a href={tabHash('settings')} onClick={() => setTimeout(() => document.getElementById('importar')?.scrollIntoView({ behavior: 'smooth' }), 300)}>{t('progress.importEarlierYears')}</a>
           </span>
         )}
-      </div>
+      </CardHeader>
       <div className="list">
         {PR_KEYS.map((k) => {
           const r = rec[k]
           const url = garminActivityUrl(r?.external_id)
           return (
             <div key={k} className="list-row">
-              <div style={{ width: 92, fontWeight: 700 }}>{DIST_LABEL[k]}</div>
+              <div className="short-field fw-bold">{DIST_LABEL[k]}</div>
               {r ? (
                 <>
                   <div className="grow">
                     <div className="big-time">{r.time}</div>
                     <div className="meta num">{fmtPace(r.pace_s_km)} {paceUnit()} · {fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}{r.approx ? ` · ${t('progress.approx')}` : ''}</div>
                   </div>
-                  <div className="right row" style={{ flexWrap: 'nowrap' }}>
-                    {daysBetween(r.date, today) <= 30 && <span className="chip chip-accent">{t('progress.new')}</span>}
-                    {url && <a className="btn btn-ghost btn-icon" href={url} target="_blank" rel="noreferrer" aria-label={t('progress.viewActivityGarmin', { dist: DIST_LABEL[k] })}><Icon name="external" size={18} /></a>}
-                  </div>
+                  <Inline className="right flex-nowrap">
+                    {daysBetween(r.date, today) <= 30 && <Chip className="chip-accent">{t('progress.new')}</Chip>}
+                    {url && <ButtonLink variant="ghost" iconOnly href={url} target="_blank" rel="noreferrer" aria-label={t('progress.viewActivityGarmin', { dist: DIST_LABEL[k] })}><Icon name="external" /></ButtonLink>}
+                  </Inline>
                 </>
               ) : <div className="grow muted">{t('progress.noRecord')}</div>}
             </div>
           )
         })}
       </div>
-      <p className="small muted" style={{ marginTop: 12, marginBottom: 0 }}>
+      <p className="small muted mt-3 mb-0">
         {t('progress.bestEffortsWithinAny')}
       </p>
-    </div>
+    </Card>
   )
 }
 
@@ -100,15 +101,15 @@ function PredictionsView({ goal }: { goal?: string }) {
   if (!data) return null
   const models = MODEL_ORDER.filter((m) => data.models[m])
   if (!models.length) return <>
-    <div className="card"><Empty icon="trophy" title={t('progress.noDataPredict')}>{t('progress.syncActivitiesEffortsLeast')}</Empty></div>
+    <Card><Empty icon="trophy" title={t('progress.noDataPredict')}>{t('progress.syncActivitiesEffortsLeast')}</Empty></Card>
     <PaceInsightsCard onApplied={reload} />
   </>
   return (
-    <div className="stack">
+    <Stack>
       {data.suggest_vdot && (
         <Banner tone="info">
           {t('progress.recentEffortsPointVdot')} <b>{data.suggest_vdot}</b> {t('progress.planUses')} <b>{data.current_vdot}</b>.{' '}
-          <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={async () => {
+          <Button size="sm" className="ms-2" onClick={async () => {
             const r = await api.post<{ vdot: number; workouts_updated: number; garmin_updated: number }>('/api/athlete/recalibrate', { vdot: data.suggest_vdot, source: 'race_estimate' })
             setMsg(t('progress.vdotWorkoutsRePaced', {
               vdot: r.vdot,
@@ -116,20 +117,20 @@ function PredictionsView({ goal }: { goal?: string }) {
               garmin: t('settings.updatedGarmin', { n: r.garmin_updated }),
             }))
             reload()
-          }}>{t('progress.recalibratePaces')}</button>
+          }}>{t('progress.recalibratePaces')}</Button>
         </Banner>
       )}
       {msg && <Banner tone="ok">{msg}</Banner>}
-      <div className="card">
-        <div className="card-head"><span className="micro">{t('progress.racePrediction')}</span>{data.consensus_vdot && <span className="chip num">{t('progress.consensusVdot')} {data.consensus_vdot}</span>}</div>
+      <Card>
+        <CardHeader><span className="micro">{t('progress.racePrediction')}</span>{data.consensus_vdot && <Chip className="num">{t('progress.consensusVdot')} {data.consensus_vdot}</Chip>}</CardHeader>
         <div className="only-mobile list">
           {distances.map((k) => (
-            <div key={k} className="list-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
-              <div className="row spread">
+            <div key={k} className="list-row flex-column align-items-stretch gap-1">
+              <Inline className="spread">
                 <b>{DIST_LABEL[k]}</b>
                 <span><b className="big-time">{data.consensus[k]?.time ?? '–'}</b> <span className="small muted">{fmtPace(data.consensus[k]?.pace_s_km)}{paceUnit()}</span></span>
-              </div>
-              <details className="small num"><summary>{t('readiness.details')}</summary>{models.map(m => <div key={m} className="row spread"><span>{data.models[m].label}</span><b>{data.models[m].times[k]?.time ?? '–'}</b></div>)}</details>
+              </Inline>
+              <details className="small num"><summary>{t('readiness.details')}</summary>{models.map(m => <Inline key={m} className="spread"><span>{data.models[m].label}</span><b>{data.models[m].times[k]?.time ?? '–'}</b></Inline>)}</details>
             </div>
           ))}
         </div>
@@ -139,23 +140,23 @@ function PredictionsView({ goal }: { goal?: string }) {
             <tbody>
               {distances.map((k) => (
                 <tr key={k}>
-                  <td style={{ fontWeight: 600 }}>{DIST_LABEL[k]}</td>
-                  <td className="n"><b className="big-time" style={{ fontSize: 17 }}>{data.consensus[k]?.time ?? '–'}</b><div className="small muted">{fmtPace(data.consensus[k]?.pace_s_km)}{paceUnit()}</div></td>
+                  <td className="fw-semibold">{DIST_LABEL[k]}</td>
+                  <td className="n"><b className="big-time lead-text">{data.consensus[k]?.time ?? '–'}</b><div className="small muted">{fmtPace(data.consensus[k]?.pace_s_km)}{paceUnit()}</div></td>
                   {models.map((m) => <td key={m} className="n num">{data.models[m].times[k]?.time ?? '–'}</td>)}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <ul className="small muted" style={{ margin: '12px 0 0', paddingLeft: 18 }}>
+        <ul className="small muted mt-3 mb-0 ps-3">
           {models.map((m) => <li key={m}><b>{data.models[m].label}</b>{data.models[m].vdot ? ` (VDOT ${data.models[m].vdot})` : ''}: {data.models[m].source}</li>)}
           <li>{t('progress.consensusMedianModelsVdot', { days: t('common.durationDays', { n: data.window_days }) })}</li>
         </ul>
-      </div>
+      </Card>
       <PaceInsightsCard onApplied={reload} />
       {data.trend.length > 1 && (
-        <div className="card">
-          <div className="card-head"><span className="micro">{t('progress.fitnessTrendVdotMonth')}</span></div>
+        <Card>
+          <CardHeader><span className="micro">{t('progress.fitnessTrendVdotMonth')}</span></CardHeader>
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={data.trend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid stroke={c.border} vertical={false} />
@@ -165,9 +166,9 @@ function PredictionsView({ goal }: { goal?: string }) {
               <Line dataKey="vdot" name="VDOT" stroke={c.s1} strokeWidth={2} dot={{ r: 4 }} />
             </LineChart>
           </ResponsiveContainer>
-        </div>
+        </Card>
       )}
-    </div>
+    </Stack>
   )
 }
 
@@ -182,7 +183,7 @@ function LoadView() {
   const last = series[series.length - 1]
   const acwr = last?.acwr
   return (
-    <div className="stack">
+    <Stack>
       {last && (
         <Banner tone={acwr && acwr > 1.5 ? 'bad' : acwr && acwr > 1.3 ? 'warn' : last.tsb < -20 ? 'warn' : 'info'}>
           {acwr && acwr > 1.3 ? t('progress.haveTrainedMuchMore')
@@ -198,8 +199,8 @@ function LoadView() {
         <StatTile label={t('common.loadVsUsual')} value={acwr ?? '–'} tone={acwr && acwr > 1.5 ? 'bad' : acwr && acwr > 1.3 ? 'warn' : ''} sub={t('progress.lastWeekLastFour')} />
         <StatTile label={t('progress.levelHr')} value={est.data?.vdot ?? '–'} sub={est.data ? t('progress.vdotEstimatedRunsRough', { n: est.data.n_runs }) : t('progress.needsMaxRestingHr')} />
       </div>
-      <div className="card">
-        <div className="card-head"><span className="micro">{t('progress.fitnessFatigueFreshness')}</span></div>
+      <Card>
+        <CardHeader><span className="micro">{t('progress.fitnessFatigueFreshness')}</span></CardHeader>
         {series.length === 0 ? <Empty icon="activity" title={t('progress.noLoadYet')}>{t('progress.syncGarmin')}</Empty> : (
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={series} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
@@ -215,8 +216,8 @@ function LoadView() {
             </LineChart>
           </ResponsiveContainer>
         )}
-      </div>
-    </div>
+      </Card>
+    </Stack>
   )
 }
 
@@ -226,9 +227,9 @@ function HealthView() {
   if (loading && !data) return <Skeleton h={320} />
   const rows = data?.rows ?? []
   return (
-    <div className="stack">
-      <div className="card">
-        <div className="card-head"><span className="micro">{t('progress.overnightHrvRmssd')}</span></div>
+    <Stack>
+      <Card>
+        <CardHeader><span className="micro">{t('progress.overnightHrvRmssd')}</span></CardHeader>
         <p className="small muted">{t('progress.bandNormalRange60')}</p>
         {!rows.some((r) => r.hrv_rmssd) ? <Empty icon="heart" title={t('progress.noHrvYet')}>{t('progress.garminZeppMeasurementChest')}</Empty> : (
           <ResponsiveContainer width="100%" height={220}>
@@ -242,9 +243,9 @@ function HealthView() {
             </LineChart>
           </ResponsiveContainer>
         )}
-      </div>
-      <div className="card">
-        <div className="card-head"><span className="micro">{t('progress.sleepRestingHr')}</span></div>
+      </Card>
+      <Card>
+        <CardHeader><span className="micro">{t('progress.sleepRestingHr')}</span></CardHeader>
         {!rows.some((r) => r.sleep_score || r.rest_hr) ? <Empty icon="moon" title={t('progress.noData')} /> : (
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={rows} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
@@ -258,8 +259,8 @@ function HealthView() {
             </LineChart>
           </ResponsiveContainer>
         )}
-      </div>
-    </div>
+      </Card>
+    </Stack>
   )
 }
 
@@ -270,9 +271,9 @@ type PaceRestore = Decision & { workouts?: { id: number; date: string; title: st
 type Insights = { pending: PaceProposal | null; log: PaceRecord[]; sessions: PaceEvidence[]; auto: boolean; decision: Decision; undo_revision: number | null }
 
 function PaceRuns({ runs }: { runs: PaceEvidence[] }) {
-  return <div className="row">{runs.map((run) => <span key={run.id} className={`chip ${VERDICT[run.verdict]?.[1] ?? ''}`}>
+  return <Inline>{runs.map((run) => <Chip key={run.id} className={`${VERDICT[run.verdict]?.[1] ?? ''}`}>
     {run.name ? `${run.name} · ` : ''}{fmtDate(run.date)} · {VERDICT[run.verdict]?.[0] ?? run.verdict}
-  </span>)}</div>
+  </Chip>)}</Inline>
 }
 
 function paceDecisionText(reason: string) {
@@ -296,8 +297,8 @@ function PaceInsightsCard({ onApplied }: { onApplied: () => void }) {
     finally { setBusy(false) }
   }
   return (
-    <div className="card">
-      <div className="card-head"><span className="micro">{t('progress.automaticPacesPostRun')}</span><span className={`chip ${data.auto ? 'chip-good' : ''}`}>{data.auto ? t('progress.automatic') : t('common.manual')}</span></div>
+    <Card>
+      <CardHeader><span className="micro">{t('progress.automaticPacesPostRun')}</span><Chip className={`${data.auto ? 'chip-good' : ''}`}>{data.auto ? t('progress.automatic') : t('common.manual')}</Chip></CardHeader>
       <p className="small text-2">{t('progress.eachQualitySessionCompared')}</p>
       {data.sessions.length > 0 ? (
         <PaceRuns runs={data.sessions} />
@@ -307,44 +308,44 @@ function PaceInsightsCard({ onApplied }: { onApplied: () => void }) {
         <Banner tone="info">
           {t('progress.proposal')}: VDOT {pending.from} → <b>{pending.to}</b> ({pending.reason}).
           <PaceRuns runs={pending.evidence} />
-          <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => {
+          <Button size="sm" disabled={busy} onClick={() => run(async () => {
             const result = await api.post<Insights>('/api/pace-insights/apply', { token: pending.token })
             reload()
             if (result.decision.status === 'applied') {
               onApplied()
               setNote({ tone: 'ok', text: t('progress.paceApplied') })
             } else setNote({ tone: 'bad', text: paceDecisionText(result.decision.reason) })
-          })}>{t('common.apply')}</button>
+          })}>{t('common.apply')}</Button>
         </Banner>
       )}
       {data.log.length > 0 && (
-        <ul className="small text-2" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+        <ul className="small text-2 mt-2 mb-0 ps-3">
           {data.log.slice().reverse().map((x) => <li key={x.revision ?? x.date + x.to}>{fmtDate(x.date, { day: 'numeric', month: 'short' })}: VDOT {x.from} → {x.to} · {paceHistoryReason(x)}
             {!!x.evidence?.length && <details><summary>{t('progress.paceSupportingRuns')}</summary><PaceRuns runs={x.evidence} /></details>}
           </li>)}
         </ul>
       )}
-      {data.undo_revision != null && !preview && <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => {
+      {data.undo_revision != null && !preview && <Button size="sm" disabled={busy} onClick={() => run(async () => {
         const result = await api.get<PaceRestore>(undoPath)
         if (result.status === 'proposed') setPreview(result)
         else setNote({ tone: 'bad', text: t('progress.paceDecision.restoreConflict') })
-      })}>{t('progress.pacePreviewRestore')}</button>}
-      {preview && <div className="stack">
+      })}>{t('progress.pacePreviewRestore')}</Button>}
+      {preview && <Stack>
         <p className="small">{t('progress.paceRestoreTo', { vdot: preview.vdot ?? '–' })}</p>
         <ul className="small">{preview.workouts?.map((w) => <li key={w.id}>{fmtDate(w.date)} · {w.title}</li>)}</ul>
-        <div className="row">
-          <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(async () => {
+        <Inline>
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => run(async () => {
             const result = await api.post<PaceRestore>(undoPath)
             setPreview(null)
             reload()
             if (result.status === 'applied') onApplied()
             setNote(result.status === 'applied' ? { tone: 'ok', text: t('progress.paceRestored') } : { tone: 'bad', text: t('progress.paceDecision.restoreConflict') })
-          })}>{t('progress.paceConfirmRestore')}</button>
-          <button className="btn btn-sm" disabled={busy} onClick={() => setPreview(null)}>{t('common.cancel')}</button>
-        </div>
-      </div>}
+          })}>{t('progress.paceConfirmRestore')}</Button>
+          <Button size="sm" disabled={busy} onClick={() => setPreview(null)}>{t('common.cancel')}</Button>
+        </Inline>
+      </Stack>}
       {note && <Banner tone={note.tone}>{note.text}</Banner>}
-    </div>
+    </Card>
   )
 }
 
@@ -364,13 +365,13 @@ export default function ProgressPage({ goal }: { goal?: string }) {
   })
   useEffect(() => { try { localStorage.setItem('progress-sec', sec) } catch { /* private mode */ } }, [sec])
   return (
-    <div className="stack progress-page">
+    <Stack>
       <Segmented label={t('progress.section')} value={sec} onChange={setSec}
         options={[['records', t('progress.records')], ['pred', t('progress.predictions')], ['load', t('progress.load')], ['health', t('progress.health')]]} />
       {sec === 'records' && <RecordsView />}
       {sec === 'pred' && <PredictionsView goal={goal} />}
       {sec === 'load' && <LoadView />}
       {sec === 'health' && <HealthView />}
-    </div>
+    </Stack>
   )
 }

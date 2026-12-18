@@ -1,3 +1,4 @@
+import { Button, ButtonLink, Card, Field, Inline } from './design'
 import { setUnitSystem, type UnitSystem } from './units'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { api, TrainingDataVersion, type GStatus, type Plan } from './api'
@@ -45,18 +46,18 @@ function SyncChip({ st, onSynced }: { st: GStatus | null; onSynced: () => void }
   if (!st.connected) {
     const label = st.state === 'unavailable' ? t('app.garminTemporarilyUnavailable')
       : st.state === 'reconnect_required' ? t('app.reconnectGarmin') : t('app.connectGarmin')
-    return <a className="chip chip-warn" href={`${tabHash('settings')}/devices`} title={st.error ?? label} aria-label={label}><Icon name="watch" size={16} /><span className="topbar-label">{label}</span></a>
+    return <a className="chip chip-warn" href={`${tabHash('settings')}/devices`} title={st.error ?? label} aria-label={label}><Icon name="watch" size="sm" /><span className="topbar-label">{label}</span></a>
   }
   return (
-    <button className="btn btn-sm btn-ghost" disabled={busy} title={err ?? t('app.syncGarmin')} aria-label={t('app.syncGarmin')}
+    <Button variant="ghost" size="sm" disabled={busy} title={err ?? t('app.syncGarmin')} aria-label={t('app.syncGarmin')}
       onClick={async () => {
         setBusy(true)
         setErr(null)
         try { await api.post('/api/garmin/sync?days=14'); onSynced() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
       }}>
-      <Icon name="refresh" size={16} className={busy ? 'spin' : ''} />
+      <Icon name="refresh" size="sm" className={busy ? 'spin' : ''} />
       <span className="small">{busy ? t('app.syncing') : err ? t('app.syncFailed') : <><span className="topbar-label">{t('app.sync')} </span>{ago(st.last_sync)}</>}</span>
-    </button>
+    </Button>
   )
 }
 
@@ -132,8 +133,8 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
       : t('app.signSeePlan')
   const newPw = mode !== 'login'
   return (
-    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16 }}>
-      <form className="card stack" style={{ width: 'min(380px, 100%)', textAlign: 'center' }} onSubmit={async (e) => {
+    <div className="center-screen">
+      <Card as="form" className="vstack compact-panel text-center" onSubmit={async (e) => {
         e.preventDefault()
         setBusy(true)
         setErr(null)
@@ -146,66 +147,66 @@ function AuthScreen({ onOk }: { onOk: () => void }) {
         } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
       }}>
         <div>
-          <img src="/icon.svg" width={56} height={56} alt="" style={{ borderRadius: 14 }} />
-          <h2 style={{ marginTop: 12 }}>OpenRun</h2>
+          <img className="rounded-mark" src="/icon.svg" width={56} height={56} alt="" />
+          <h2 className="mt-3">OpenRun</h2>
           <p className="small muted">{intro}</p>
           {mode === 'register' && code && invite === null && !err && <p className="small muted">{t('app.checkingInvitation')}</p>}
         </div>
-        <label className="field" style={{ textAlign: 'left' }}>{t('auth.username')}
+        <Field className="text-start">{t('auth.username')}
           <input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoComplete="username" autoCapitalize="none"
             autoCorrect="off" spellCheck={false} autoFocus={mode !== 'reset'} readOnly={mode === 'reset'} required />
-        </label>
-        {mode === 'register' && <p className="small muted" style={{ textAlign: 'left', margin: '-6px 0 0' }}>{t('app.lowercaseLettersNumbersNo')}</p>}
+        </Field>
+        {mode === 'register' && <p className="small muted text-start m-0">{t('app.lowercaseLettersNumbersNo')}</p>}
         {mode === 'register' && (
-          <label className="field" style={{ textAlign: 'left' }}>{t('common.name')}
+          <Field className="text-start">{t('common.name')}
             <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder={t('app.howCoachWillCall')} />
-          </label>
+          </Field>
         )}
-        <label className="field" style={{ textAlign: 'left' }}>{mode === 'reset' ? t('common.newPassword') : t('auth.password')}
-          <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            <input type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} style={{ flex: 1, minWidth: 0 }}
+        <Field className="text-start">{mode === 'reset' ? t('common.newPassword') : t('auth.password')}
+          <Inline className="flex-nowrap">
+            <input className="grow" type={showPw ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
               autoComplete={newPw ? 'new-password' : 'current-password'} minLength={newPw ? 10 : undefined} autoFocus={mode === 'reset'} required />
-            <button type="button" className="btn btn-ghost btn-icon" aria-label={showPw ? t('app.hidePassword') : t('app.showPassword')}
-              aria-pressed={showPw} onClick={() => setShowPw(!showPw)}><Icon name={showPw ? 'eyeOff' : 'eye'} size={18} /></button>
-          </div>
-        </label>
+            <Button type="button" variant="ghost" iconOnly aria-label={showPw ? t('app.hidePassword') : t('app.showPassword')}
+              aria-pressed={showPw} onClick={() => setShowPw(!showPw)}><Icon name={showPw ? 'eyeOff' : 'eye'} /></Button>
+          </Inline>
+        </Field>
         {newPw && (
-          <p className="small muted" style={{ textAlign: 'left', margin: 0 }}>
+          <p className="small muted text-start m-0">
             {t('auth.passwordRequirements')}
             {password && password.length < 10 && <> <b>{t('app.more', { n: 10 - password.length })}</b></>}
           </p>
         )}
         {mode === 'register' && (
-          <label className="row small" style={{ textAlign: 'left', gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start', cursor: 'pointer' }}>
-            <input type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} style={{ marginTop: 3 }} required />
+          <Inline as="label" className="small text-start flex-nowrap align-items-start clickable">
+            <input className="mt-1" type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} required />
             <span>{t('app.iHaveRead')} <button type="button" className="linkbtn" onClick={() => setShowPrivacy(true)}>{t('app.privacyNotice')}</button></span>
-          </label>
+          </Inline>
         )}
-        <button className="btn btn-primary btn-block" disabled={busy || !username || !password || (mode === 'register' && !privacy) || (mode === 'reset' && !resetFor)}>
+        <Button variant="primary" type="submit" className="w-100" disabled={busy || !username || !password || (mode === 'register' && !privacy) || (mode === 'reset' && !resetFor)}>
           {mode === 'register' ? t('auth.createAccount') : mode === 'reset' ? t('app.saveSign') : t('auth.signIn')}
-        </button>
+        </Button>
         {err && <Banner tone="bad">{err}</Banner>}
         {mode !== 'login'
-          ? <button type="button" className="btn btn-ghost btn-sm" onClick={toLogin}>{t('app.iAlreadyHaveAccount')}</button>
+          ? <Button type="button" variant="ghost" size="sm" onClick={toLogin}>{t('app.iAlreadyHaveAccount')}</Button>
           : <>
-            <button type="button" className="btn btn-ghost btn-sm" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t('app.forgotPassword')}</button>
-            {forgot && <p className="small muted" style={{ margin: 0 }}>{t('app.askWhoeverRunsApp')}</p>}
+            <Button type="button" variant="ghost" size="sm" aria-expanded={forgot} onClick={() => setForgot(!forgot)}>{t('app.forgotPassword')}</Button>
+            {forgot && <p className="small muted m-0">{t('app.askWhoeverRunsApp')}</p>}
             {openSignup
-              ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setErr(null); setPassword(''); setSignup(true) }}>{t('auth.createAccount')}</button>
-              : <p className="small muted" style={{ margin: 0 }}>{t('app.noAccountAskWhoever')}</p>}
+              ? <Button type="button" variant="ghost" size="sm" onClick={() => { setErr(null); setPassword(''); setSignup(true) }}>{t('auth.createAccount')}</Button>
+              : <p className="small muted m-0">{t('app.noAccountAskWhoever')}</p>}
           </>}
         {mode === 'login' && demo && (
-          <button type="button" className="btn btn-block" disabled={busy} onClick={async () => {
+          <Button type="button" className="w-100" disabled={busy} onClick={async () => {
             setBusy(true)
             try { await api.post('/api/auth/demo'); onOk() } catch (x) { setErr((x as Error).message) } finally { setBusy(false) }
-          }}><Icon name="sparkles" />{t('app.tryDemo')}</button>
+          }}><Icon name="sparkles" />{t('app.tryDemo')}</Button>
         )}
-        <div className="row small" style={{ justifyContent: 'center', gap: 4 }}>
+        <Inline className="small justify-content-center gap-1">
           {LANGS.map(([code, label]) => (
-            <button key={code} type="button" className="btn btn-ghost btn-sm" aria-pressed={code === getLang()} onClick={() => setLang(code)}>{label}</button>
+            <Button key={code} type="button" variant="ghost" size="sm" aria-pressed={code === getLang()} onClick={() => setLang(code)}>{label}</Button>
           ))}
-        </div>
-      </form>
+        </Inline>
+      </Card>
       {showPrivacy && <PrivacySheet onClose={() => setShowPrivacy(false)} />}
     </div>
   )
@@ -310,31 +311,31 @@ export default function App() {
 
   if (needPin) return <AuthScreen onOk={() => { setNeedPin(false); loadMe(); synced() }} />
   if (!unitsReady) return <main className="main" aria-busy={!authError}>
-    {authError ? <Banner tone="bad">{t('app.connectionError', { err: authError })} <button className="btn btn-ghost" onClick={loadMe}>{t('common.retry')}</button></Banner> : <p className="muted">{t('common.loading')}</p>}
+    {authError ? <Banner tone="bad">{t('app.connectionError', { err: authError })} <Button variant="ghost" onClick={loadMe}>{t('common.retry')}</Button></Banner> : <p className="muted">{t('common.loading')}</p>}
   </main>
   return (
     <TrainingDay.Provider value={trainingDay?.date ?? null}>
     <div className="shell">
       <nav className="sidebar" aria-label={t('app.main')}>
-        <div className="brand"><img src="/icon.svg" width={34} height={34} alt="" style={{ borderRadius: 10 }} /><span>OpenRun</span></div>
+        <div className="brand"><img className="rounded-mark" src="/icon.svg" width={34} height={34} alt="" /><span>OpenRun</span></div>
         {TABS.map(([k, l, ic]) => (
-          <a key={k} href={tabHash(k)} className="navitem" aria-current={tab === k ? 'page' : undefined} style={{ textDecoration: 'none' }}>
+          <a key={k} href={tabHash(k)} className="navitem text-decoration-none" aria-current={tab === k ? 'page' : undefined}>
             <Icon name={ic} />{l}
           </a>
         ))}
         <div className="sidebar-foot small muted">
-          {me ? <a href={tabHash('settings')} style={{ color: 'inherit' }}>{me.name || me.username}</a> : 'OpenRun'} · <a href={REPO_URL} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>{t('app.openSource')}</a>
+          {me ? <a className="inherit-color" href={tabHash('settings')}>{me.name || me.username}</a> : 'OpenRun'} · <a className="inherit-color" href={REPO_URL} target="_blank" rel="noreferrer">{t('app.openSource')}</a>
         </div>
       </nav>
       <div className={tab === 'coach' ? 'content content-coach' : 'content'}>
         <header className="topbar">
           <h1>{TITLES[tab]}</h1>
-          <div className="row">
-            {me?.is_demo && <details className="demo-info"><summary>Demo</summary><div className="card small">{t('app.demoAccountSampleData')}</div></details>}
+          <Inline>
+            {me?.is_demo && <details className="demo-info"><summary>Demo</summary><Card className="small">{t('app.demoAccountSampleData')}</Card></details>}
             {!me?.is_demo && <SyncChip st={gst} onSynced={synced} />}
-            <a href={tabHash('coach')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('navigation.aiCoach')}><Icon name="message" /></a>
-            <a href={tabHash('settings')} className="btn btn-ghost btn-icon mobile-only" aria-label={t('navigation.settings')}><Icon name="user" /></a>
-          </div>
+            <ButtonLink href={tabHash('coach')} variant="ghost" iconOnly className="mobile-only" aria-label={t('navigation.aiCoach')}><Icon name="message" /></ButtonLink>
+            <ButtonLink href={tabHash('settings')} variant="ghost" iconOnly className="mobile-only" aria-label={t('navigation.settings')}><Icon name="user" /></ButtonLink>
+          </Inline>
         </header>
         <main className={tab === 'coach' ? 'main main-coach' : 'main'} key={me?.id}>
           {err && !needPin && <Banner tone="bad">{t('app.connectionError', { err })}</Banner>}
@@ -359,7 +360,7 @@ export default function App() {
       <nav className="bottombar" aria-label={t('app.main')}>
         {TABS.filter(([k]) => k !== 'settings' && k !== 'coach').map(([k, l, ic]) => (
           <button key={k} className="tabbtn" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>
-            <Icon name={ic} size={24} />{l}
+            <Icon name={ic} size="lg" />{l}
           </button>
         ))}
       </nav>

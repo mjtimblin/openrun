@@ -1,7 +1,8 @@
+import { Field, Stack } from '../design'
 import { useState, type ReactNode } from 'react'
 import { locale, t } from '../i18n'
 import { nutrients, servingUnit, type Food, type Ingredient } from '../nutrition'
-import FoodAction from './FoodAction'
+import IconButton from './IconButton'
 import { NutrientLabel } from './NutrientFields'
 
 type Props = {
@@ -21,12 +22,12 @@ export default function PortionForm({ food, initial, submit, save, remove, child
     : String(unit?.count ?? (food.fdc_id ? 100 : 1)))
   const amount = Number(quantity) * scale
   return <form className="food-step" onSubmit={e => { e.preventDefault(); save({ food_id: food.id, quantity: amount, measure }) }}>
-    <div className="food-content stack">
+    <Stack className="food-content">
       <div className="food-portion">
-        <label className="field">{t('nutrition.quantity')}
+        <Field>{t('nutrition.quantity')}
           <input type="number" inputMode="decimal" required min={.001 / scale} max={10000 / scale} step="any" value={quantity} onChange={e => setQuantity(e.target.value)} />
-        </label>
-        {units.length ? <label className="field">{t('nutrition.unit')}
+        </Field>
+        {units.length ? <Field>{t('nutrition.unit')}
           <select value={measure ?? ''} onChange={e => {
             const index = e.target.value === '' ? null : Number(e.target.value)
             setMeasure(index)
@@ -36,7 +37,7 @@ export default function PortionForm({ food, initial, submit, save, remove, child
             {(measure == null || !units.some(m => /^g(rams?)?$/i.test(m.label) && m.count === m.grams)) &&
               <option value="">{t('nutrition.grams')}</option>}
           </select>
-        </label> : <span className="food-unit">{food.fdc_id ? t('nutrition.grams') : `× ${food.serving}`}</span>}
+        </Field> : <span className="food-unit">{food.fdc_id ? t('nutrition.grams') : `× ${food.serving}`}</span>}
       </div>
       {!!units.length && <div className="muted">{amount > 0 ? `${+(amount * 100).toFixed(3)} g` : '—'}</div>}
       <div className="food-facts">{nutrients.map(k => <div key={k}>
@@ -44,10 +45,10 @@ export default function PortionForm({ food, initial, submit, save, remove, child
         <b>{food.nutrients[k] == null || amount <= 0 ? '—' : fmt(food.nutrients[k] * amount)}</b>
       </div>)}</div>
       {children}
-    </div>
-    <div className="food-footer">
-      {remove && <FoodAction text icon="trash" className="btn-danger" label={t('nutrition.delete')} onClick={remove} />}
-      <FoodAction text type="submit" className="btn-primary" icon={initial ? 'check' : 'plus'} label={submit} />
+    </Stack>
+    <div className="action-footer">
+      {remove && <IconButton text icon="trash" variant="danger" label={t('nutrition.delete')} onClick={remove} />}
+      <IconButton text type="submit" variant="primary" icon={initial ? 'check' : 'plus'} label={submit} />
     </div>
   </form>
 }

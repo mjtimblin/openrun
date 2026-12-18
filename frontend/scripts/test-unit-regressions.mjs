@@ -8,6 +8,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import { loadI18n } from './load-i18n.mjs'
+import { design } from './load-design.mjs'
 
 const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
 const compile = (source) => ts.transpileModule(source, {
@@ -45,7 +46,7 @@ test('activity feedback remains visible without streams in both languages and un
   ]) {
     units.setUnitSystem(system)
     let slot = 0
-    const context = vm.createContext({
+    const context = vm.createContext({ ...design,
       React, Fragment: React.Fragment, exports: {}, t: loadI18n(locale).t,
       useState: (initial) => [slot++ === 0 ? detail : initial, noop], useEffect: noop, useMemo: (fn) => fn(),
       Summary: noop, tokens: () => ({}), Icon: noop, Banner: ({ children }) => React.createElement('p', null, children),
@@ -76,7 +77,7 @@ function appHarness(api) {
   const TrainingDataVersion = React.createContext('')
   const documentListeners = new Map()
   let index = 0
-  const context = vm.createContext({
+  const context = vm.createContext({ ...design,
     React, Fragment: React.Fragment, TrainingDay, TrainingDataVersion, exports: {}, api, queueMicrotask, ...units, t,
     useState(initial) {
       const slot = index++
@@ -108,7 +109,7 @@ function appHarness(api) {
   return {
     async mount() { render(); effects.splice(0).forEach((fn) => fn()); await setImmediate() },
     html: () => renderToStaticMarkup(render()),
-    retry: () => visit(render(), 'button').props.onClick(),
+    retry: () => visit(render(), design.Button).props.onClick(),
     async refreshOnVisibility() {
       render(); effects.splice(0).forEach((fn) => fn())
       documentListeners.get('visibilitychange')()
@@ -180,6 +181,7 @@ function coachHarness(fetch) {
   const states = []
   let index = 0
   const modules = {
+    '../design': design,
     react: {
       useState(initial) {
         const slot = index++
@@ -267,7 +269,7 @@ test('a coach quota rejection returns the unsaved prompt to the composer', async
 
 test('Activities totals and race pace tooltips use the selected units', () => {
   const file = ast('pages/ActivitiesPage.tsx')
-  const context = vm.createContext({
+  const context = vm.createContext({ ...design,
     React, exports: {}, ...units, t, api: {},
     useState: (initial) => [initial, noop],
     useApi: () => ({ data: [{ id: 1, name: 'Run', sport: 'running', distance_m: 1609.344, duration_s: 500, elevation_gain: 30.48 }], loading: false, reload: noop }),
@@ -297,9 +299,9 @@ test('Activities totals and race pace tooltips use the selected units', () => {
 
 test('workout step rows and profile legends use imperial time symbols', () => {
   units.setUnitSystem('imperial')
-  const context = vm.createContext({
+  const context = vm.createContext({ ...design,
     React, exports: {}, ...units, t, useState: () => [null, () => {}], useRef: () => ({ current: null }),
-    KIND: {}, ZONE_LABEL: {}, HEIGHT: [0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1],
+    Icon: () => null, KIND: {}, ZONE_LABEL: {}, HEIGHT: [0.2, 0.3, 0.45, 0.6, 0.75, 0.9, 1],
     zoneLevel: () => 2, zoneVar: () => '#000', levelLabel: () => 'Easy',
   })
   vm.runInContext(compile(declaration(ast('components/WorkoutDetail.tsx'), 'dur')), context)
@@ -307,6 +309,7 @@ test('workout step rows and profile legends use imperial time symbols', () => {
   assert.equal(context.dur({ duration_type: 'time', duration_value: 90 }), '1 min 30 s')
   const model = ast('components/stepProfileModel.ts')
   const profile = ast('components/StepProfile.tsx')
+  vm.runInContext(compile(declaration(ast('components/IconButton.tsx'), 'IconButton')), context)
   vm.runInContext(compile([...['stepSeconds', 'flatten', 'zoneMinutes'].map((name) => declaration(model, name)), declaration(profile, 'StepProfile')].join('\n')), context)
   const html = renderToStaticMarkup(context.exports.default({ steps: [{ kind: 'run', duration_type: 'time', duration_value: 3900 }] }))
   assert.match(html, /1 h 05 min/)
@@ -327,7 +330,7 @@ test('workout step rows and profile legends use imperial time symbols', () => {
 
 test('Today and race strategy temperatures and dew points follow account units', () => {
   const weather = { available: true, temp: 20, dew: 10, hour: 8, sum_f: 118 }
-  const context = vm.createContext({
+  const context = vm.createContext({ ...design,
     React, exports: {}, ...units, t, useApi: () => ({ data: weather }),
     Icon: noop, Banner: ({ children }) => React.createElement('div', null, children),
     w: weather, st: { heat_pct: 0 },
@@ -336,7 +339,7 @@ test('Today and race strategy temperatures and dew points follow account units',
   const race = ast('components/RaceStrategy.tsx')
   let chip
   const visit = (node) => {
-    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(race) === 'span' && node.getText(race).includes('fmtTemperature(w.temp)')) chip = node
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(race) === 'Chip' && node.getText(race).includes('fmtTemperature(w.temp)')) chip = node
     ts.forEachChild(node, visit)
   }
   visit(race)
@@ -388,7 +391,7 @@ test('the race form converts manual entries and calendar presets without changin
   const states = []
   let slot = 0
   let submitted
-  const context = vm.createContext({
+  const context = vm.createContext({ ...design,
     React, ...units, t, prioHelp: () => ({}), useTrainingDay: () => '2027-01-01',
     Sheet: noop, Segmented: noop, DateBox: noop, Icon: noop,
     useState(initial) {
@@ -417,7 +420,7 @@ test('the race form converts manual entries and calendar presets without changin
   }
   const unit = () => control((node) => node.type === 'select')
   const distance = () => control((node) => node.type === 'input' && node.props.type === 'number')
-  const save = () => control((node) => node.type === 'form').onSubmit({ preventDefault: noop })
+  const save = () => control((node) => node.props.as === 'form').onSubmit({ preventDefault: noop })
 
   units.setUnitSystem('imperial')
   await control((node) => node.type === 'button' && node.props.className === 'list-row').onClick()
@@ -455,7 +458,7 @@ test('the race form converts manual entries and calendar presets without changin
 test('workout steps, profile tooltips, plan zones and lap targets render fastest first', () => {
   const files = ['components/WorkoutDetail.tsx', 'components/stepProfileModel.ts', 'pages/PlanPage.tsx', 'components/ActivityAnalysis.tsx']
   for (const path of files) assert.ok(read(path).includes('fmtPaceRange('), path)
-  const context = vm.createContext({ React, exports: {}, ...units, t, ZONE_LABEL: {}, zoneLevel: () => 2, zoneVar: () => 'blue', KIND: {}, LAP_TYPE: {}, StatusChip: noop })
+  const context = vm.createContext({ React, exports: {}, ...design, ...units, t, ZONE_LABEL: {}, zoneLevel: () => 2, zoneVar: () => 'blue', KIND: {}, LAP_TYPE: {}, StatusChip: noop })
   const model = ast('components/stepProfileModel.ts')
   vm.runInContext(compile(declaration(model, 'flatten') + '\n' + declaration(model, 'stepSeconds') + '\n' + declaration(ast('components/ActivityAnalysis.tsx'), 'LapsTable')), context)
   const step = { kind: 'run', duration_type: 'time', duration_value: 60, pace_slow: 435, pace_fast: 380 }

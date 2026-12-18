@@ -1,3 +1,4 @@
+import { Button, Inline, Stack } from '../design'
 import { useState } from 'react'
 import { canPromptInstall, isAndroid, isIOS, isStandalone, promptInstall } from '../device'
 import { Icon, Sheet, type IconName } from '../ui'
@@ -6,12 +7,12 @@ import { t } from '../i18n'
 /** How to put the app on the home screen, for the device in hand. */
 export function InstallGuide() {
   const [installed, setInstalled] = useState(isStandalone())
-  if (installed) return <p className="small muted" style={{ margin: 0 }}><Icon name="check" size={14} /> {t('tour.appAlreadyInstalledDevice')}</p>
+  if (installed) return <p className="small muted m-0"><Icon name="check" size="sm" /> {t('tour.appAlreadyInstalledDevice')}</p>
   if (canPromptInstall()) {
     return (
-      <button className="btn btn-primary" onClick={async () => setInstalled(await promptInstall())}>
-        <Icon name="download" size={16} />{t('tour.installApp')}
-      </button>
+      <Button variant="primary" onClick={async () => setInstalled(await promptInstall())}>
+        <Icon name="download" size="sm" />{t('tour.installApp')}
+      </Button>
     )
   }
   const steps = isIOS()
@@ -20,7 +21,7 @@ export function InstallGuide() {
       ? [t('tour.openPageChrome'), t('tour.tapMenuTopRight'), t('tour.chooseInstallAppAdd')]
       : [t('tour.openSameAddressPhone'), t('tour.iphoneShareAddHome')]
   return (
-    <ol className="small text-2" style={{ margin: 0, paddingLeft: 18 }}>
+    <ol className="small text-2 m-0 ps-3">
       {steps.map((s) => <li key={s}>{s}</li>)}
     </ol>
   )
@@ -44,24 +45,24 @@ export default function Tour({ onClose }: { onClose: () => void }) {
   const last = i === SLIDES.length - 1
   return (
     <Sheet title={s.title} onClose={onClose}>
-      <div className="stack tour" style={{ textAlign: 'center', alignItems: 'center' }}>
-        <div className="tour-icon"><Icon name={s.icon} size={34} /></div>
-        <p className="text-2" style={{ margin: 0, maxWidth: 420 }}>{s.body}</p>
-        {s.extra === 'install' && <div style={{ textAlign: 'left', width: '100%', maxWidth: 420 }}><InstallGuide /></div>}
+      <Stack className="tour text-center align-items-center">
+        <div className="tour-icon"><Icon name={s.icon} size="display" /></div>
+        <p className="text-2 m-0 compact-panel">{s.body}</p>
+        {s.extra === 'install' && <div className="text-start w-100 compact-panel"><InstallGuide /></div>}
         <div className="tour-dots" role="tablist" aria-label={t('common.steps')}>
           {SLIDES.map((x, k) => (
             <button key={x.title} role="tab" aria-selected={k === i} aria-label={x.title} className={k === i ? 'on' : ''} onClick={() => setI(k)} />
           ))}
         </div>
-        <div className="row" style={{ width: '100%', justifyContent: 'space-between' }}>
+        <Inline className="w-100 spread">
           {i > 0
-            ? <button className="btn btn-ghost" onClick={() => setI(i - 1)}>{t('common.back')}</button>
-            : <button className="btn btn-ghost" onClick={onClose}>{t('common.skip')}</button>}
-          <button className="btn btn-primary" autoFocus onClick={() => (last ? onClose() : setI(i + 1))}>
-            {last ? t('tour.letSGo') : t('common.next')}{!last && <Icon name="chevronRight" size={16} />}
-          </button>
-        </div>
-      </div>
+            ? <Button variant="ghost" onClick={() => setI(i - 1)}>{t('common.back')}</Button>
+            : <Button variant="ghost" onClick={onClose}>{t('common.skip')}</Button>}
+          <Button variant="primary" autoFocus onClick={() => (last ? onClose() : setI(i + 1))}>
+            {last ? t('tour.letSGo') : t('common.next')}{!last && <Icon name="chevronRight" size="sm" />}
+          </Button>
+        </Inline>
+      </Stack>
     </Sheet>
   )
 }

@@ -8,6 +8,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import { loadI18n } from './load-i18n.mjs'
+import { design } from './load-design.mjs'
 
 const { t } = loadI18n()
 
@@ -26,7 +27,7 @@ function harness(api, component = 'GarminCard', props = {}) {
   const effects = []
   let index = 0
   const context = vm.createContext({
-    React, api, t, exports: {},
+    React, api, t, exports: {}, ...design,
     useState(initial) {
       const slot = index++
       if (!(slot in states)) states[slot] = initial
@@ -52,7 +53,7 @@ function harness(api, component = 'GarminCard', props = {}) {
   const find = (type) => {
     const visit = (node) => {
       if (!node || typeof node !== 'object') return null
-      if (node.type === type) return node
+      if (node.type === type || node.props?.as === type || (type === 'button' && node.type === design.Button)) return node
       for (const child of React.Children.toArray(node.props?.children)) {
         const found = visit(child)
         if (found) return found

@@ -1,3 +1,5 @@
+import { Inline } from '../design'
+import IconButton from './IconButton'
 import { minuteSymbol, fmtDur, fmtStepDuration } from '../units'
 import { useState } from 'react'
 import { levelLabel, ZONE_LABEL, zoneVar, type Step } from '../api'
@@ -62,16 +64,16 @@ export default function StepProfile({ steps, height = 72, legend = true, onHover
         })}
       </svg>
       {total > 0 && !segs.some(s => s.open && !s.sec) && <div className="profile-axis num" aria-hidden>{[0, 1, 2, 3, 4].map(i => <span key={i}>{Math.round(totalMin * i / 4)}{i === 4 && ' min'}</span>)}</div>}
-      <div className="row profile-readout small num">
+      <Inline className="profile-readout small num">
         <div className="grow" aria-live="polite" aria-atomic="true"><b>{name(tip)} · {duration(tip)}</b><div className="text-2">{facts(tip)}</div></div>
         {segs.length > 1 && <>
-          <button type="button" className="btn btn-icon" aria-label={t('workout.previousStep')} disabled={!active} onClick={() => select(active - 1)}>‹</button>
-          <button type="button" className="btn btn-icon" aria-label={t('workout.nextStep')} disabled={active === segs.length - 1} onClick={() => select(active + 1)}>›</button>
+          <IconButton icon="chevronLeft" label={t('workout.previousStep')} disabled={!active} onClick={() => select(active - 1)} />
+          <IconButton icon="chevronRight" label={t('workout.nextStep')} disabled={active === segs.length - 1} onClick={() => select(active + 1)} />
         </>}
-      </div>
+      </Inline>
       {legend && total > 0 && (
         <div className="profile-legend">
-          <span><b style={{ color: 'var(--text)' }}>{fmtDur(totalMin)}</b> {hasOpen ? t('workout.profile.estimatedTotal') : t('workout.profile.total')}</span>
+          <span><b className="text-main">{fmtDur(totalMin)}</b> {hasOpen ? t('workout.profile.estimatedTotal') : t('workout.profile.total')}</span>
           {minutesByZone.map(([l, m]) => (
             <span key={l}><i style={{ background: zoneVar(l) }} />{levelLabel(l)} {Math.round(m)}{minuteSymbol()}</span>
           ))}

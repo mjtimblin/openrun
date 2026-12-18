@@ -1,3 +1,4 @@
+import { Field } from '../design'
 import { t } from '../i18n'
 import { nutrients, type Nutrient, type Values } from '../nutrition'
 
@@ -11,7 +12,7 @@ export function NutrientLabel({ name }: { name: Nutrient }) {
 }
 
 export function NutrientFields({ values, change, estimates }: { values: Values; change: (v: Values) => void; estimates?: Values }) {
-  const fields = nutrients.map(k => <label key={k} className="field"><NutrientLabel name={k} />
+  const fields = nutrients.map(k => <Field key={k}><NutrientLabel name={k} />
     <input type="number" inputMode="decimal" min="0" max="10000000" step="any" required={!estimates && k === 'calories'}
       placeholder={String(estimates?.[k] ?? '—')} value={values[k] ?? ''} onChange={e => {
         const next = { ...values }
@@ -19,7 +20,7 @@ export function NutrientFields({ values, change, estimates }: { values: Values; 
         else delete next[k]
         change(next)
       }} />
-  </label>)
+  </Field>)
   return <>
     <div className="pair-grid">{fields.slice(0, 4)}</div>
     <details><summary>{t('nutrition.more')}</summary><div className="pair-grid">{fields.slice(4)}</div></details>

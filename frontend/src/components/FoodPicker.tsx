@@ -1,8 +1,9 @@
+import { Field, Inline, Stack } from '../design'
 import { useState } from 'react'
 import { api } from '../api'
 import { t } from '../i18n'
 import { portion, type Food, type Ingredient, type Result, type Values } from '../nutrition'
-import FoodAction from './FoodAction'
+import IconButton from './IconButton'
 import FoodBrowser from './FoodBrowser'
 import FoodDialog, { type DialogProps } from './FoodDialog'
 import { NutrientFields } from './NutrientFields'
@@ -40,13 +41,13 @@ function CustomFood({ original, save }: { original?: Food; save: (food: Result) 
     const fields = new FormData(e.currentTarget)
     save({ name: String(fields.get('name')), serving: String(fields.get('serving')), nutrients: values })
   }}>
-    <div className="food-content stack">
-      <label className="field">{t('common.name')}<input required maxLength={300} name="name" defaultValue={original?.name} /></label>
-      <label className="field">{t('nutrition.serving')}<input required maxLength={300} name="serving" defaultValue={original?.serving} /></label>
+    <Stack className="food-content">
+      <Field>{t('common.name')}<input required maxLength={300} name="name" defaultValue={original?.name} /></Field>
+      <Field>{t('nutrition.serving')}<input required maxLength={300} name="serving" defaultValue={original?.serving} /></Field>
       <p className="muted">{t('nutrition.required')} {t('nutrition.per')}</p>
       <NutrientFields values={values} change={change} />
-    </div>
-    <div className="food-footer"><FoodAction text type="submit" className="btn-primary" icon="check" label={t('common.save')} /></div>
+    </Stack>
+    <div className="action-footer"><IconButton text type="submit" variant="primary" icon="check" label={t('common.save')} /></div>
   </form>
 }
 
@@ -89,9 +90,9 @@ export default function FoodPicker({ foods, recent, run, log, meal, clearError, 
   }
   function actions(food: Food) {
     return <>
-      {!food.fdc_id && !recipe && <FoodAction icon="pencil" className="btn-ghost" label={`${t('nutrition.edit')}: ${food.name}`}
+      {!food.fdc_id && !recipe && <IconButton icon="pencil" variant="ghost" label={`${t('nutrition.edit')}: ${food.name}`}
         onClick={() => food.ingredients.length ? startRecipe(food) : go({ page: 'custom', original: food })} />}
-      <FoodAction icon="heart" className="btn-ghost food-star" label={`${t('nutrition.favorite')}: ${food.name}`} aria-pressed={food.favorite}
+      <IconButton icon="heart" variant="ghost" className="food-star" label={`${t('nutrition.favorite')}: ${food.name}`} aria-pressed={food.favorite}
         onClick={() => run(() => api.put(`/api/nutrition/foods/${food.id}/favorite?value=${!food.favorite}`, {}))} />
     </>
   }
@@ -100,7 +101,7 @@ export default function FoodPicker({ foods, recent, run, log, meal, clearError, 
       recent={recent} choose={choose} actions={actions} create={save} custom={() => go({ page: 'custom' })}
       recipe={recipe ? undefined : () => startRecipe()} />
     {editing && <div className="food-line"><small className="muted grow">{t('nutrition.editImpact')}</small>
-      <FoodAction icon="trash" className="btn-danger" label={t('nutrition.remove', { name: editing.name })} onClick={() => {
+      <IconButton icon="trash" variant="danger" label={t('nutrition.remove', { name: editing.name })} onClick={() => {
         if (window.confirm(t('nutrition.confirmDelete', { name: editing.name }))) run(async () => {
           await api.del(`/api/nutrition/foods/${editing.id}`); back()
         })
@@ -118,29 +119,29 @@ export default function FoodPicker({ foods, recent, run, log, meal, clearError, 
           return f && <div key={index}>{f.name} · {portion(f, i)}</div>
         })}
       </details>}
-      {!step.food.archived && <div className="row">{actions(byId.get(step.food.id) ?? step.food)}</div>}
+      {!step.food.archived && <Inline>{actions(byId.get(step.food.id) ?? step.food)}</Inline>}
     </PortionForm>}
     {step.page === 'recipe' && recipe && <form className="food-step" onSubmit={e => {
       e.preventDefault()
       save({ name: recipe.name, portions: Number(recipe.portions), ingredients: recipe.parts })
     }}>
-      <div className="food-content stack">
-        <label className="field">{t('common.name')}<input required maxLength={300} value={recipe.name} onChange={e => setRecipe({ ...recipe, name: e.target.value })} /></label>
-        <label className="field">{t('nutrition.yield')}<input type="number" inputMode="decimal" required min="0.001" max="10000" step="any" value={recipe.portions} onChange={e => setRecipe({ ...recipe, portions: e.target.value })} /></label>
+      <Stack className="food-content">
+        <Field>{t('common.name')}<input required maxLength={300} value={recipe.name} onChange={e => setRecipe({ ...recipe, name: e.target.value })} /></Field>
+        <Field>{t('nutrition.yield')}<input type="number" inputMode="decimal" required min="0.001" max="10000" step="any" value={recipe.portions} onChange={e => setRecipe({ ...recipe, portions: e.target.value })} /></Field>
         <div><h3>{t('nutrition.ingredients')}</h3>
           {recipe.parts.map((item, index) => {
             const f = byId.get(item.food_id)
             return <div className="food-line" key={index}>
               <button type="button" className="food-choice grow" onClick={() => f && go({ page: 'portion', food: f, index })}>
                 {f && <>{f.name}<small>{portion(f, item)}</small></>}</button>
-              <FoodAction icon="trash" className="btn-ghost" label={t('nutrition.remove', { name: f?.name ?? '' })}
+              <IconButton icon="trash" variant="ghost" label={t('nutrition.remove', { name: f?.name ?? '' })}
                 onClick={() => setRecipe({ ...recipe, parts: recipe.parts.filter((_, i) => i !== index) })} />
             </div>
           })}
         </div>
-        <FoodAction text icon="plus" label={t('nutrition.ingredient')} onClick={browse} />
-      </div>
-      <div className="food-footer"><FoodAction text type="submit" icon="check" label={t('common.save')} disabled={!recipe.parts.length} className="btn-primary" /></div>
+        <IconButton text icon="plus" label={t('nutrition.ingredient')} onClick={browse} />
+      </Stack>
+      <div className="action-footer"><IconButton text type="submit" icon="check" label={t('common.save')} disabled={!recipe.parts.length} variant="primary" /></div>
     </form>}
   </FoodDialog>
 }

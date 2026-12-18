@@ -1,3 +1,4 @@
+import { Button, Card, CardHeader, Chip, Field, Inline, Meter, Stack } from '../design'
 import { fmtPaceRange } from '../units'
 import { distanceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
@@ -25,9 +26,9 @@ function DayPicker({ value, onChange, max, label }: { value: number[]; onChange:
     else if (!max || value.length < max) onChange([...value, d].sort((a, b) => a - b))
   }
   return (
-    <div className="seg seg-multi" role="group" aria-label={label} style={{ display: 'flex', width: '100%' }}>
+    <div className="seg seg-multi d-flex w-100" role="group" aria-label={label}>
       {DAY_NAMES.map((n, i) => (
-        <button key={n} type="button" aria-pressed={value.includes(i)} style={{ flex: 1, minWidth: 0 }} onClick={() => toggle(i)}>{n}</button>
+        <button className="grow" key={n} type="button" aria-pressed={value.includes(i)} onClick={() => toggle(i)}>{n}</button>
       ))}
     </div>
   )
@@ -109,46 +110,46 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
   }
 
   if (preview) return (
-    <form className="card stack plan-form" onSubmit={submit}>
+    <Card as="form" className="plan-form vstack" onSubmit={submit}>
       <h2 tabIndex={-1} ref={el => el?.focus()}>{preview.name}</h2>
       <b>{t('plan.weeks', { n: preview.weekly_km.length })} · {t('plan.longest')}: {fmtDistance(preview.longest_km * 1000)}</b>
       <div className="preview-weeks num">{preview.weekly_km.map((km, i) => <span key={i}>{t('plan.w')}{i + 1} · {fmtDistance(km * 1000, 1)}</span>)}</div>
       {preview.warnings.map(w => <Banner key={w} tone="warn">{localizeDates(w)}</Banner>)}
       <p>{t('plan.replaceNotice')}</p>
       <div className="actions">
-        <button className="btn" type="button" disabled={busy} onClick={() => setPreview(null)}>{t('common.back')}</button>
-        <button className="btn btn-primary" disabled={busy}>{t('plan.replace')}</button>
+        <Button type="button" disabled={busy} onClick={() => setPreview(null)}>{t('common.back')}</Button>
+        <Button variant="primary" type="submit" disabled={busy}>{t('plan.replace')}</Button>
       </div>
-    </form>
+    </Card>
   )
   return (
-    <form className="card plan-form" onSubmit={submit}>
-      <div className="card-head"><h2>{t('plan.newPlan')}</h2></div>
+    <Card as="form" className="plan-form" onSubmit={submit}>
+      <CardHeader><h2>{t('plan.newPlan')}</h2></CardHeader>
       <p className="muted small">{t('plan.periodisationBaseBuildPeak')}</p>
       <div className="form-grid">
-        <label className="field">{t('common.goal')}
+        <Field>{t('common.goal')}
           <select value={f.goal} disabled={busy} onChange={(e) => set('goal', e.target.value)}>{GOALS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        </label>
+        </Field>
         <div className="field">
           <label htmlFor="pf-race-date">{t('plan.raceDate')}</label>
           <div className="input-clear">
             <input id="pf-race-date" type="date" min={addDays(today, 1)} value={f.race_date} disabled={busy} onChange={(e) => set('race_date', e.target.value)} />
-            {f.race_date && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => set('race_date', '')} aria-label={t('plan.clearRaceDate')}><Icon name="x" /></button>}
+            {f.race_date && <Button type="button" iconOnly disabled={busy} onClick={() => set('race_date', '')} aria-label={t('plan.clearRaceDate')}><Icon name="x" /></Button>}
           </div>
         </div>
-        <label className="field">{t('plan.numberWeeks')}
+        <Field>{t('plan.numberWeeks')}
           <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={f.race_date ? '' : f.weeks} disabled={!!f.race_date}
             placeholder={f.race_date ? t('plan.setRaceDate') : 'auto'} onChange={(e) => set('weeks', e.target.value.replace(/\D/g, ''))} />
-        </label>
-        <label className="field">{t('plan.goalTimeOptional')}
+        </Field>
+        <Field>{t('plan.goalTimeOptional')}
           <input placeholder="1:45:00" inputMode="numeric" autoComplete="off" value={f.goal_time} onChange={(e) => set('goal_time', clock(e.target.value))} />
-        </label>
-        <div className="field" style={{ gridColumn: '1 / -1' }}>
+        </Field>
+        <div className="field full-span">
           <label htmlFor="pf-start-week">{t('plan.startWeek')}</label>
           <div className="input-clear">
             <input id="pf-start-week" type="date" max="9999-12-31" value={startDay} disabled={busy} onChange={(e) => changeStartDay(e.target.value)}
               aria-invalid={!!startWeekError} aria-describedby={startWeekError ? 'pf-start-week-hint pf-start-week-error' : 'pf-start-week-hint'} />
-            {startDay && <button type="button" className="btn btn-icon" disabled={busy} onClick={() => changeStartDay('')} aria-label={t('plan.clearStartWeek')}><Icon name="x" /></button>}
+            {startDay && <Button type="button" iconOnly disabled={busy} onClick={() => changeStartDay('')} aria-label={t('plan.clearStartWeek')}><Icon name="x" /></Button>}
           </div>
           <span id="pf-start-week-hint" className="small muted">
             {startWeek && <>{fmtDate(startWeek, WEEK_DATE_FORMAT)} – {fmtDate(addDays(startWeek, 6), WEEK_DATE_FORMAT)}<br /></>}
@@ -156,49 +157,49 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
           </span>
           {startWeekError && <span id="pf-start-week-error" className="err small" role="alert">{localizeDates(startWeekError)}</span>}
         </div>
-        <div className="field" style={{ gridColumn: '1 / -1' }}>
+        <div className="field full-span">
           <span>{t('plan.runningDays')} <span className="muted">· {t('plan.perWeek', { n: runDays.length })}</span></span>
           <DayPicker value={runDays} onChange={(v) => set('run_days', v)} label={t('plan.runningDays')} />
           {runDays.length <= 2 && runDays.length > 0 && (
             <span className="small muted">{t('plan.twelveDaysPlanBuilt')}</span>
           )}
         </div>
-        <label className="field">{t('plan.longRunDay')}
+        <Field>{t('plan.longRunDay')}
           <select value={longDay} onChange={(e) => set('long_run_day', +e.target.value)} disabled={!runDays.length}>
             {runDays.map((i) => <option key={i} value={i}>{DAY_NAMES[i]}</option>)}
           </select>
-        </label>
-        <label className="field">{t('plan.maximumDistancePerWeek', { unit: distanceUnit() })}
+        </Field>
+        <Field>{t('plan.maximumDistancePerWeek', { unit: distanceUnit() })}
           <input type="text" inputMode="decimal" maxLength={8} placeholder={t('plan.noLimit')} value={shownDistance('max_weekly_km')}
             onChange={(e) => setDistanceEdits((p) => ({ ...p, max_weekly_km: dec(e.target.value) }))} />
-        </label>
-        <label className="field">{t('plan.currentDistanceWeek', { unit: distanceUnit() })}
+        </Field>
+        <Field>{t('plan.currentDistanceWeek', { unit: distanceUnit() })}
           <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('current_weekly_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, current_weekly_km: dec(e.target.value) }))} />
-        </label>
-        <label className="field">{t('plan.longestRecentRun', { unit: distanceUnit() })}
+        </Field>
+        <Field>{t('plan.longestRecentRun', { unit: distanceUnit() })}
           <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('longest_recent_run_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, longest_recent_run_km: dec(e.target.value) }))} />
-        </label>
-        <label className="field">{t('plan.level')}
+        </Field>
+        <Field>{t('plan.level')}
           <select value={f.level} onChange={(e) => set('level', e.target.value)}>
             <option value="beginner">{t('plan.beginner')}</option><option value="intermediate">{t('plan.intermediate')}</option><option value="advanced">{t('plan.advanced')}</option>
           </select>
-        </label>
-        <label className="field">{t('plan.hillsNearby')}
+        </Field>
+        <Field>{t('plan.hillsNearby')}
           <select value={f.hills ? '1' : '0'} onChange={(e) => set('hills', e.target.value === '1')}>
             <option value="1">{t('plan.yes')}</option><option value="0">{t('plan.noSwapHillSessions')}</option>
           </select>
-        </label>
-        <label className="field">{t('plan.recentRaceDistance')}
+        </Field>
+        <Field>{t('plan.recentRaceDistance')}
           <select value={f.recent_race_distance} onChange={(e) => set('recent_race_distance', e.target.value)}>{DIST.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        </label>
-        <label className="field">{t('plan.recentRaceTime')}
+        </Field>
+        <Field>{t('plan.recentRaceTime')}
           <input placeholder="45:30" inputMode="numeric" autoComplete="off" value={f.recent_race_time} onChange={(e) => set('recent_race_time', clock(e.target.value))} />
-        </label>
-        <div className="field" style={{ gridColumn: '1 / -1' }}>
-          <label className="row" style={{ gap: 8, alignItems: 'center' }}>
+        </Field>
+        <div className="field full-span">
+          <Inline as="label">
             <input type="checkbox" checked={!!f.include_strength} onChange={(e) => set('include_strength', e.target.checked)} />
             <span>{t('plan.addStrengthTraining')}</span>
-          </label>
+          </Inline>
           {f.include_strength && (
             <>
               <DayPicker value={strengthDays} onChange={(v) => set('strength_days', v)} max={3} label={t('plan.strengthDays')} />
@@ -206,17 +207,17 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
                 {strengthDays.length ? t('plan.strengthDaysPerWeek', { days: t('common.durationDays', { n: strengthDays.length }) }) : t('plan.noDaysPickedGoes')}
                 {' '}{t('plan.bestHardRunningDay')}
               </span>
-              {beforeKey && <span className="small" style={{ color: 'var(--warn)' }}>{t('plan.oneStrengthDayDay')}</span>}
+              {beforeKey && <span className="small warn">{t('plan.oneStrengthDayDay')}</span>}
             </>
           )}
         </div>
       </div>
-      {err && <p className="err" role="alert" style={{ marginTop: 16 }}>{localizeDates(err)}</p>}
-      <div className="form-actions" style={{ marginTop: 16 }}>
-        {onCancel && <button type="button" className="btn btn-ghost" onClick={onCancel}>{t('common.cancel')}</button>}
-        <button className="btn btn-primary" disabled={busy || !runDays.length}>{busy ? t('plan.generating') : replacing ? t('plan.preview') : t('plan.generatePlan')}</button>
+      {err && <p className="err mt-3" role="alert">{localizeDates(err)}</p>}
+      <div className="form-actions mt-3">
+        {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>}
+        <Button variant="primary" type="submit" disabled={busy || !runDays.length}>{busy ? t('plan.generating') : replacing ? t('plan.preview') : t('plan.generatePlan')}</Button>
       </div>
-    </form>
+    </Card>
   )
 }
 
@@ -237,7 +238,7 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
   const today = useTrainingDay()
   const inRange = (d: string) => d >= start && daysBetween(start, d) < total
   return (
-    <div style={{ paddingTop: races.some((r) => inRange(r.date)) ? 22 : 0 }}>
+    <div className={races.some((r) => inRange(r.date)) ? 'pt-4' : undefined}>
       <div className="phasebar" role="img" aria-label={segs.map((s) => `${PHASE_LABEL[s.phase] ?? s.phase} ${t('plan.weeks', { n: s.count })}`).join(', ')}>
         {segs.map((s, i) => (
           <div key={i} style={{ flex: s.count, background: `color-mix(in srgb, ${PHASE_COLOR[s.phase] ?? 'var(--z0)'} 30%, var(--surface))` }}>
@@ -247,14 +248,14 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
         {inRange(today) && <div className="phase-marker" style={{ left: `${pct(today)}%` }} title={t('navigation.today')} />}
         {races.filter((r) => inRange(r.date)).map((r) => (
           <span key={r.id} className="phase-flag" style={{ left: `${pct(r.date)}%` }} title={`${r.name} (${r.priority})`}>
-            <span className={`prio prio-${r.priority}`} style={{ width: 18, height: 18, fontSize: 10 }}>{r.priority}</span>
+            <span className={`prio-sm prio prio-${r.priority}`}>{r.priority}</span>
           </span>
         ))}
       </div>
-      <div className="row spread small muted" style={{ marginTop: 6 }}>
+      <Inline className="spread small muted mt-2">
         <span>{fmtDate(start, { day: 'numeric', month: 'short' })}</span>
         <span>{fmtDate(plan.weeks[n - 1]?.end ?? start, { day: 'numeric', month: 'short' })}</span>
-      </div>
+      </Inline>
     </div>
   )
 }
@@ -315,12 +316,12 @@ function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; d
       onContextMenu={movable ? (e) => e.preventDefault() : undefined}
       onClick={() => { if (!dnd.suppressClick.current) onPick(w) }}>
       <span className="t">{w.race_id ? '🏁 ' : ''}{w.title.replace(/^🏁\s*/, '')}</span>
-      <span className="m row" style={{ gap: 6 }}>
+      <Inline as="span" className="m">
         {w.sport === 'running' ? fmtDistance(w.distance_km * 1000, 2) : t('common.strength')}
-        {w.garmin_workout_id && <Icon name="watch" size={13} label={t('common.garminLabel')} />}
+        {w.garmin_workout_id && <Icon name="watch" size="sm" label={t('common.garminLabel')} />}
         {w.extra && <span>· {t('plan.optional')}</span>}
         {w.status === 'modified' && <span>· {t('plan.adjusted')}</span>}
-      </span>
+      </Inline>
     </button>
   )
 }
@@ -337,25 +338,25 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
   return (
     <section className="weekrow" id={id}>
       <button className={`weekhead ${current ? 'current' : ''}`} aria-expanded={open} aria-controls={`${id}-body`} onClick={toggle}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 700 }}>
+        <div className="min-w-0">
+          <div className="fw-bold">
             {current && `${t('today.weekLabel2')} · `}{t('plan.w')}{w.index} · {PHASE_LABEL[w.phase] ?? w.phase}{w.is_recovery ? ` · ${t('common.recoveryWeek')}` : ''}
-            <span className="muted" style={{ fontWeight: 500 }}> · {fmtDate(w.start, { day: 'numeric', month: 'short' })}–{fmtDate(w.end, { day: 'numeric', month: 'short' })}</span>
+            <span className="muted fw-medium"> · {fmtDate(w.start, { day: 'numeric', month: 'short' })}–{fmtDate(w.end, { day: 'numeric', month: 'short' })}</span>
           </div>
-          <div className="row small muted" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
-            <div className="progress grow" style={{ maxWidth: 220 }}><span style={{ width: `${pct}%` }} /></div>
+          <Inline className="small muted mt-2 flex-nowrap">
+            <Meter className="grow medium-field" percent={pct} />
             <span className="num">{+inputKm(w.done_km).toFixed(1)}/{fmtDistance(w.planned_km * 1000, 1)}</span>
-            <span className="num" style={{ whiteSpace: 'nowrap' }}>· {t('plan.easy', { pct: w.low_intensity_pct })}</span>
-          </div>
+            <span className="num text-nowrap">· {t('plan.easy', { pct: w.low_intensity_pct })}</span>
+          </Inline>
         </div>
-        <Icon name="chevronDown" size={20} className="muted" />
+        <Icon name="chevronDown" className="muted" />
       </button>
       {open && (
         <div id={`${id}-body`} className="week-calendar">
           <div className="days7">
             {days.map((d, i) => (
               <div className={`daycol ${dropCls(d)}`} key={d} data-drop-date={d >= today ? d : undefined}>
-                <div className="dayhead" style={d === today ? { color: 'var(--accent-text)' } : undefined}>{fmtDate(d, { weekday: 'short', day: 'numeric' })}</div>
+                <div className="dayhead" aria-current={d === today ? 'date' : undefined}>{fmtDate(d, { weekday: 'short', day: 'numeric' })}</div>
                 {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
                 {byDay[i].length === 0 && d >= today && <button className="addrun" onClick={() => onAdd(w, d)} aria-label={t('plan.addRun', { date: fmtDate(d) })}>+ {t('plan.run')}</button>}
               </div>
@@ -364,14 +365,14 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
           <div className="weeklist">
             {days.map((d, i) => (
               <div key={d} className={`dayslot ${dropCls(d)}`} data-drop-date={d >= today ? d : undefined}>
-                <div className="small muted" style={{ fontWeight: 600, marginBottom: 6 }}>{fmtDate(d, { weekday: 'long', day: 'numeric' })}</div>
-                <div className="stack" style={{ gap: 6 }}>
+                <div className="small muted fw-semibold mb-2">{fmtDate(d, { weekday: 'long', day: 'numeric' })}</div>
+                <Stack className="gap-2">
                   {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
-                  {byDay[i].length === 0 && (dnd.drag && d >= today ? <div className="dropzone">{t('plan.restDropHere')}</div> : <div className="row spread muted small">{t('common.restLabel')}{d >= today && <button className="btn btn-sm" onClick={() => onAdd(w, d)}>+ {t('plan.run')}</button>}</div>)}
-                </div>
+                  {byDay[i].length === 0 && (dnd.drag && d >= today ? <div className="dropzone">{t('plan.restDropHere')}</div> : <Inline className="spread muted small">{t('common.restLabel')}{d >= today && <Button size="sm" onClick={() => onAdd(w, d)}>+ {t('plan.run')}</Button>}</Inline>)}
+                </Stack>
               </div>
             ))}
-            {w.end >= today && <button className="btn btn-block" onClick={() => onAdd(w)}><Icon name="plus" />{t('plan.addRunLabel')}</button>}
+            {w.end >= today && <Button className="w-100" onClick={() => onAdd(w)}><Icon name="plus" />{t('plan.addRunLabel')}</Button>}
           </div>
         </div>
       )}
@@ -391,28 +392,28 @@ function AddRunSheet({ week, date, onClose, onDone }: { week: PlanWeek; date?: s
       <p className="small text-2">{t('plan.optionalRunEasyPace')}</p>
       {free.length === 0 ? <Banner tone="info">{t('plan.noFreeDaysLeft')}</Banner> : (
         <div className="form-grid">
-          <label className="field">{t('plan.day')}
+          <Field>{t('plan.day')}
             <select value={d} onChange={(e) => setD(e.target.value)}>
               {free.map((x) => <option key={x} value={x}>{fmtDate(x, { weekday: 'long', day: 'numeric', month: 'short' })}</option>)}
             </select>
-          </label>
-          <label className="field">{t('plan.distanceOptional', { unit: distanceUnit() })}
+          </Field>
+          <Field>{t('plan.distanceOptional', { unit: distanceUnit() })}
             <input type="number" min={inputKm(2)} max={inputKm(25)} step="any" inputMode="decimal" value={km} onChange={(e) => setKm(e.target.value)} placeholder={t('plan.automaticDistance')} />
-          </label>
+          </Field>
         </div>
       )}
       {+km > 0 && <p className="num small">{t('today.weekLabel2')}: {fmtDistance(week.planned_km * 1000)} → {fmtDistance((week.planned_km + canonicalKm(+km)) * 1000)}</p>}
-      {err && <div style={{ marginTop: 12 }}><Banner tone="bad">{err}</Banner></div>}
-      <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
-        <button className="btn btn-ghost" onClick={onClose}>{t('common.cancel')}</button>
-        <button className="btn btn-primary" disabled={busy || !d} onClick={async () => {
+      {err && <div className="mt-3"><Banner tone="bad">{err}</Banner></div>}
+      <Inline className="mt-3 justify-content-end">
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" disabled={busy || !d} onClick={async () => {
           setBusy(true)
           try {
             const r = await api.post<{ title: string; week_km: number; warnings: string[] }>('/api/workouts/extra', { date: d, km: km ? canonicalKm(+km) : undefined })
             onDone([t('plan.addedWeek', { title: r.title, distance: fmtDistance(r.week_km * 1000, 2) }), ...r.warnings].join(' · '), r.warnings.length > 0)
           } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
-        }}><Icon name="plus" />{t('plan.add')}</button>
-      </div>
+        }}><Icon name="plus" />{t('plan.add')}</Button>
+      </Inline>
     </Sheet>
   )
 }
@@ -449,7 +450,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
     return () => window.clearTimeout(id)
   }, [toast])
 
-  if (plan === undefined) return <div className="stack"><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /><Skeleton h={64} /></div>
+  if (plan === undefined) return <Stack><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /><Skeleton h={64} /></Stack>
   if (!plan || creating) return <PlanForm replacing={!!plan} initial={planPrefs(plan, today)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
 
   const firstUpcoming = plan.weeks.find((w) => w.end >= today)
@@ -473,34 +474,34 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
   const paces = Object.entries(plan.paces_start).filter(([k]) => k !== 'vdot') as [string, PaceRange][]
 
   return (
-    <div className="stack">
-      <div className="card">
-        <div className="row spread">
-          <div style={{ minWidth: 0 }}>
+    <Stack>
+      <Card>
+        <Inline className="spread">
+          <div className="min-w-0">
             <h2>{plan.name}</h2>
-            <div className="row small muted" style={{ marginTop: 6 }}>
-              <span className="chip">{Object.fromEntries(GOALS)[plan.goal] ?? plan.goal}</span>
+            <Inline className="small muted mt-2">
+              <Chip>{Object.fromEntries(GOALS)[plan.goal] ?? plan.goal}</Chip>
               <span>{fmtDate(plan.start_date, { day: 'numeric', month: 'short' })} → {plan.race_date ? fmtDate(plan.race_date, { day: 'numeric', month: 'short' }) : fmtDate(plan.weeks[plan.weeks.length - 1].end, { day: 'numeric', month: 'short' })}</span>
               {plan.predictions_start?.[plan.goal] && plan.predictions_end?.[plan.goal]
                 ? <span className="num" title={`VDOT ${plan.vdot_start}${plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}`}>{t('plan.estimatedTime')} {plan.predictions_start[plan.goal].time} → <b>{plan.predictions_end[plan.goal].time}</b></span>
                 : <span className="num">{t('plan.startingVdot')} {plan.vdot_start}{plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}</span>}
-            </div>
+            </Inline>
           </div>
-          <div className="row">
-            {firstUpcoming && <button className="btn btn-primary" disabled={busy} onClick={() => pushWeek(firstUpcoming)}><Icon name="watch" />{firstUpcoming.index >= 1 ? t('plan.sendWeekWatch', { n: firstUpcoming.index }) : t('plan.sendWeekWatchLabel')}</button>}
-            <button className="btn" onClick={() => setCreating(true)}>{t('plan.newPlan')}</button>
-          </div>
-        </div>
-        {msg && <div style={{ marginTop: 12 }}><Banner tone={msg.tone}>{localizeDates(msg.text)}</Banner></div>}
-        {plan.warnings.map((w) => <div key={w} style={{ marginTop: 10 }}><Banner>{localizeDates(w)}</Banner></div>)}
-        <div style={{ marginTop: 18 }}><PhaseTimeline plan={plan} races={races.data ?? []} /></div>
-        <div style={{ marginTop: 14 }}><VolumeChart plan={plan} onPick={scrollTo} /></div>
-        <details style={{ marginTop: 8 }}>
+          <Inline>
+            {firstUpcoming && <Button variant="primary" disabled={busy} onClick={() => pushWeek(firstUpcoming)}><Icon name="watch" />{firstUpcoming.index >= 1 ? t('plan.sendWeekWatch', { n: firstUpcoming.index }) : t('plan.sendWeekWatchLabel')}</Button>}
+            <Button onClick={() => setCreating(true)}>{t('plan.newPlan')}</Button>
+          </Inline>
+        </Inline>
+        {msg && <div className="mt-3"><Banner tone={msg.tone}>{localizeDates(msg.text)}</Banner></div>}
+        {plan.warnings.map((w) => <div className="mt-2" key={w}><Banner>{localizeDates(w)}</Banner></div>)}
+        <div className="mt-3"><PhaseTimeline plan={plan} races={races.data ?? []} /></div>
+        <div className="mt-3"><VolumeChart plan={plan} onPick={scrollTo} /></div>
+        <details className="mt-2">
           <summary className="small">{t('plan.trainingPacesPredictions')}</summary>
-          <div className="table-wrap"><table style={{ marginTop: 8 }}>
+          <div className="table-wrap"><table className="mt-2">
             <tbody>
               {paces.map(([k, p]) => (
-                <tr key={k}><td><span className="row"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</span></td><td className="n">{fmtPaceRange(p.slow, p.fast)}</td></tr>
+                <tr key={k}><td><Inline as="span"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</Inline></td><td className="n">{fmtPaceRange(p.slow, p.fast)}</td></tr>
               ))}
               {Object.entries(plan.predictions_start).map(([k, p]) => (
                 <tr key={k}><td>{t('plan.prediction')} {DIST_LABEL[k] ?? k}</td><td className="n">{p.time} → {plan.predictions_end[k]?.time}</td></tr>
@@ -508,9 +509,9 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
             </tbody>
           </table></div>
         </details>
-      </div>
+      </Card>
       <div>
-        {firstUpcoming && <button className="btn btn-ghost" onClick={() => scrollTo(firstUpcoming.index)}>{t('plan.jump')} ↓</button>}
+        {firstUpcoming && <Button variant="ghost" onClick={() => scrollTo(firstUpcoming.index)}>{t('plan.jump')} ↓</Button>}
         {plan.weeks.map((w) => (
           <WeekRow key={w.index} w={w} current={w.start <= today && today <= w.end} open={openW.has(w.index)} onPick={setPick} onAdd={(week, date) => setAdd({ week, date })} dnd={dnd}
             toggle={() => { const n = new Set(openW); if (n.has(w.index)) n.delete(w.index); else n.add(w.index); setOpenW(n) }} />
@@ -521,6 +522,6 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
       {pick && <WorkoutDetail w={pick} onClose={() => setPick(null)} onChange={reload} />}
       {add && <AddRunSheet week={add.week} date={add.date} onClose={() => setAdd(null)}
         onDone={(text, warn) => { setAdd(null); setMsg({ tone: warn ? 'info' : 'ok', text }); reload() }} />}
-    </div>
+    </Stack>
   )
 }

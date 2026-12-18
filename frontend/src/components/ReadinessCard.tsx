@@ -1,3 +1,4 @@
+import { Button, ButtonLink, Card, CardHeader, Inline, Meter, Stack } from '../design'
 import { fmtDistance } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, localizeDates, useApi, type Decision, type Readiness, type Workout } from '../api'
@@ -27,7 +28,7 @@ const tone = (n: number) => (n >= 65 ? 'var(--good)' : n >= 45 ? 'var(--warn)' :
 function Scale({ label, opts, value, onPick }: { label: string; opts: string[]; value?: number; onPick: (v: number) => void }) {
   return (
     <div role="radiogroup" aria-label={label}>
-      <div className="micro" style={{ marginBottom: 4 }}>{label}</div>
+      <div className="micro mb-1">{label}</div>
       <div className="scale">
         {opts.map((o, i) => (
           <button key={o} type="button" role="radio" aria-checked={value === i + 1} className={`scale-btn${value === i + 1 ? ' on' : ''}`} onClick={() => onPick(i + 1)}>
@@ -58,8 +59,8 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
       onChanged()
     } catch (e) { setMsg(t('common.errorDetail', { message: (e as Error).message })) } finally { setBusy(false) }
   }
-  if (loading && !view) return <div className="card"><Skeleton h={56} w={56} style={{ borderRadius: '50%' }} /><Skeleton h={14} style={{ marginTop: 12 }} /><Skeleton h={14} w="60%" style={{ marginTop: 8 }} /></div>
-  if (!view) return <Banner tone="bad">{error} <button className="btn" onClick={reload}>{t('common.retry')}</button></Banner>
+  if (loading && !view) return <Card><Skeleton className="rounded-circle" h={56} w={56} /><Skeleton className="mt-3" h={14} /><Skeleton className="mt-2" h={14} w="60%" /></Card>
+  if (!view) return <Banner tone="bad">{error} <Button onClick={reload}>{t('common.retry')}</Button></Banner>
   const r = view.readiness
   const st = r.status
   const draft = ci ?? view.checkin ?? {}
@@ -74,28 +75,28 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
   const inputs: Record<string, string> = { hrv: t('readiness.input.hrv'), sleep: t('readiness.input.sleep'), rhr: t('readiness.input.rhr'), load: t('readiness.input.load'), feel: t('readiness.input.feel') }
   const sources: Record<string, string> = { ble: t('readiness.source.ble'), garmin: t('readiness.source.garmin'), zepp: t('readiness.source.zepp'), self: t('readiness.source.self'), activities: t('readiness.source.activities') }
   return (
-    <div className="card readiness">
-      <div className="card-head"><h2>{t('readiness.heading')}</h2></div>
-      <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
+    <Card className="readiness">
+      <CardHeader><h2>{t('readiness.heading')}</h2></CardHeader>
+      <Inline className="gap-3 flex-nowrap">
         <div className={`ring ready-${st}`} style={{ background: `conic-gradient(currentColor ${r.score ?? 0}%, var(--surface-3) 0)` }} aria-label={r.score != null ? t('readiness.scoreOut100', { n: r.score }) : undefined}>
-          {r.score != null ? <b className="num" style={{ fontSize: 18 }}>{r.score}</b> : <Icon name={RICON[st]} size={24} />}
+          {r.score != null ? <b className="num lead-text">{r.score}</b> : <Icon name={RICON[st]} size="lg" />}
         </div>
         <div className="grow">
-          <div style={{ fontWeight: 700, fontSize: 17 }} className={`ready-${st}`}>{readinessLabel(st)}</div>
+          <div className={`fw-bold lead-text ready-${st}`}>{readinessLabel(st)}</div>
           <div className="small text-2">{r.illness ? RADVICE.red : r.confidence === 'limited' ? t('readiness.limitedGuidance') : RADVICE[st]}</div>
           {r.confidence && r.as_of && <div className="small muted">{confidenceLabels[r.confidence]} · {fmtDate(r.as_of)}</div>}
         </div>
-      </div>
-      <button type="button" className="btn btn-ghost btn-sm readiness-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? t('readiness.showLess') : t('readiness.showMore')} <Icon name="chevronDown" size={16} />
-      </button>
+      </Inline>
+      <Button type="button" variant="ghost" size="sm" className="readiness-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? t('readiness.showLess') : t('readiness.showMore')} <Icon name="chevronDown" size="sm" />
+      </Button>
 
       {expanded && !!r.components?.length && (
         <div className="rparts">
           {[...r.components].sort((a, b) => a.score - b.score).map((c) => (
             <div key={c.key} className="rpart">
               <span className="small">{c.label}</span>
-              <div className="progress" aria-hidden><span style={{ width: `${c.score}%`, background: tone(c.score) }} /></div>
+              <Meter percent={c.score} color={tone(c.score)} />
               <span className="small muted num">{c.value}</span>
               {c.date && <span className="small muted">{fmtDate(c.date)}{c.source && sources[c.source] ? ` · ${sources[c.source]}` : ''}{c.baseline_days ? ` · ${t('readiness.baselineDays', { n: c.baseline_days })}` : ''}</span>}
             </div>
@@ -103,55 +104,55 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
         </div>
       )}
       {expanded && !!r.missing_inputs?.length && <p className="small muted">{t('readiness.missingInputs', { inputs: r.missing_inputs.map((key) => inputs[key]).filter(Boolean).join(', ') })}</p>}
-      {!!r.reasons.length && <ul className="small text-2" style={{ margin: '12px 0', paddingLeft: 18 }}>{r.reasons.slice(0, expanded ? undefined : 2).map((x) => <li key={x}>{x}</li>)}</ul>}
+      {!!r.reasons.length && <ul className="small text-2 my-2 ps-3">{r.reasons.slice(0, expanded ? undefined : 2).map((x) => <li key={x}>{x}</li>)}</ul>}
 
       {view.proposal && (
         <div className="proposal">
           <div className="small"><b>{t('readiness.proposalToday')}</b> “{view.proposal.from}” → <b>“{view.proposal.to}”</b> ({fmtDistance(view.proposal.to_km * 1000)})</div>
           {view.explanation
-            ? <div className="small text-2 proposal-explanation"><Icon name="sparkles" size={14} /><Markdown text={view.explanation} /></div>
-            : <button className="btn btn-ghost btn-sm" style={{ paddingLeft: 0 }} disabled={busy} onClick={() => run(() => api.get<View>('/api/readiness?explain=true'))}><Icon name="sparkles" size={16} />{t('readiness.why')}</button>}
-          <div className="row" style={{ marginTop: 8 }}>
-            <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.post<View>('/api/readiness/proposal', { accept: true }))}><Icon name="check" size={16} />{t('readiness.easeOff')}</button>
-            <button className="btn btn-sm" disabled={busy} onClick={() => run(() => api.post<View>('/api/readiness/proposal', { accept: false }))}>{t('readiness.keepPlan')}</button>
-          </div>
+            ? <div className="small text-2 proposal-explanation"><Icon name="sparkles" size="sm" /><Markdown text={view.explanation} /></div>
+            : <Button variant="ghost" size="sm" className="ps-0" disabled={busy} onClick={() => run(() => api.get<View>('/api/readiness?explain=true'))}><Icon name="sparkles" size="sm" />{t('readiness.why')}</Button>}
+          <Inline className="mt-2">
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => run(() => api.post<View>('/api/readiness/proposal', { accept: true }))}><Icon name="check" size="sm" />{t('readiness.easeOff')}</Button>
+            <Button size="sm" disabled={busy} onClick={() => run(() => api.post<View>('/api/readiness/proposal', { accept: false }))}>{t('readiness.keepPlan')}</Button>
+          </Inline>
         </div>
       )}
       {!view.proposal && view.workout?.status === 'modified' && view.workout.note && (
-        <div style={{ marginTop: 10 }}><Banner tone="info">{t('navigation.today')}: “{view.workout.title}”. {localizeDates(view.workout.note)}</Banner></div>
+        <div className="mt-2"><Banner tone="info">{t('navigation.today')}: “{view.workout.title}”. {localizeDates(view.workout.note)}</Banner></div>
       )}
 
       {(!view.checkin || expanded) && <hr />}
-      {expanded && <a className="btn btn-ghost btn-sm" href={`${tabHash('settings')}/devices`}>{t('readiness.measureHrv')}</a>}
+      {expanded && <ButtonLink variant="ghost" size="sm" href={`${tabHash('settings')}/devices`}>{t('readiness.measureHrv')}</ButtonLink>}
       {expanded && view.checkin && !ci && (
-        <div className="row small" style={{ justifyContent: 'space-between' }}>
+        <Inline className="small spread">
           <span className="muted">{t('readiness.todaysCheck')} {draft.sick ? t('readiness.sick') : `${FEEL[(draft.feel ?? 3) - 1].toLowerCase()}, ${t('readiness.legs')} ${LEGS[(draft.legs ?? 3) - 1].toLowerCase()}`}</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => setCi({ ...view.checkin })}>{t('readiness.change')}</button>
-        </div>
+          <Button variant="ghost" size="sm" onClick={() => setCi({ ...view.checkin })}>{t('readiness.change')}</Button>
+        </Inline>
       )}
       {(!view.checkin || (expanded && ci)) && (
-        <div className="stack" style={{ gap: 10 }}>
+        <Stack className="gap-2">
           <div className="small text-2">{t('readiness.howTodayTwoTaps')}</div>
           <Scale label={t('readiness.overallFeeling')} opts={FEEL} value={draft.feel} onPick={(x) => setCi({ ...draft, feel: x })} />
           <Scale label={t('readiness.legsLabel')} opts={LEGS} value={draft.legs} onPick={(x) => setCi({ ...draft, legs: x })} />
-          <label className="row small" style={{ gap: 8 }}>
+          <Inline as="label" className="small">
             <input type="checkbox" checked={!!draft.sick} onChange={(e) => setCi({ ...draft, sick: e.target.checked })} />{t('readiness.imIllColdFever')}
-          </label>
-          <div className="row">
-            <button className="btn btn-sm btn-primary" disabled={busy || !(draft.feel || draft.legs || draft.sick)} onClick={sendCheckin}>{t('readiness.saveCheck')}</button>
-            {ci && view.checkin && <button className="btn btn-sm btn-ghost" onClick={() => setCi(null)}>{t('common.cancel')}</button>}
-          </div>
-        </div>
+          </Inline>
+          <Inline>
+            <Button variant="primary" size="sm" disabled={busy || !(draft.feel || draft.legs || draft.sick)} onClick={sendCheckin}>{t('readiness.saveCheck')}</Button>
+            {ci && view.checkin && <Button variant="ghost" size="sm" onClick={() => setCi(null)}>{t('common.cancel')}</Button>}
+          </Inline>
+        </Stack>
       )}
 
       {expanded && (last || r.hrv_7d) && (
-        <details className="details-plain" style={{ marginTop: 12 }}>
+        <details className="details-plain mt-3">
           <summary className="small">{t('readiness.details')}</summary>
-          {r.hrv_7d && <p className="small muted num" style={{ margin: '8px 0' }}>{t('readiness.hrvSevenDayAverage', { v: r.hrv_7d, lo: r.swc_low ?? '–', hi: r.swc_high ?? '–' })}</p>}
+          {r.hrv_7d && <p className="small muted num my-2">{t('readiness.hrvSevenDayAverage', { v: r.hrv_7d, lo: r.swc_low ?? '–', hi: r.swc_high ?? '–' })}</p>}
           {last && (
             <>
             <p className="small muted">{fmtDate(last.date)}</p>
-            <div className="mini-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+            <div className="mini-stats two-columns">
               <div><span className="micro">{t('readiness.garminReadiness')}</span><b>{last.training_readiness ?? '–'}</b></div>
               <div><span className="micro">Body Battery</span><b>{last.body_battery ?? '–'}</b></div>
             </div>
@@ -159,29 +160,29 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
           )}
         </details>
       )}
-      <div className="row" style={{ marginTop: 12 }}>
-        <button className="btn btn-sm btn-ghost" aria-expanded={more} onClick={() => setMore(!more)}>{t('readiness.notFeeling100')}<Icon name="chevronDown" size={16} /></button>
-      </div>
+      <Inline className="mt-3">
+        <Button variant="ghost" size="sm" aria-expanded={more} onClick={() => setMore(!more)}>{t('readiness.notFeeling100')}<Icon name="chevronDown" size="sm" /></Button>
+      </Inline>
       {more && (
-        <div style={{ marginTop: 6 }}>
+        <div className="mt-2">
           <p className="small muted">{t('readiness.qualityEasyThirtyVolume')}</p>
-          <div className="row">
+          <Inline>
             {[3, 5, 7].map((d) => (
-              <button key={d} className="btn btn-sm" disabled={busy} onClick={() => run(async () => {
+              <Button key={d} size="sm" disabled={busy} onClick={() => run(async () => {
                 const x = await api.post<unknown[]>('/api/not-feeling-100', { days: d, mode: 'reduce' })
                 return t('readiness.workoutsAdjustedOverNext', { n: x.length, window: t('readiness.overNextDays', { n: d }) })
-              })}>{t('readiness.reduceD', { d })}</button>
+              })}>{t('readiness.reduceD', { d })}</Button>
             ))}
-            <button className="btn btn-sm" disabled={busy} onClick={() => run(async () => {
+            <Button size="sm" disabled={busy} onClick={() => run(async () => {
               const x = await api.post<unknown[]>('/api/not-feeling-100', { days: 3, mode: 'rest' })
               return t('readiness.workoutsChangedRecoveryRuns', { n: x.length })
-            })}>{t('readiness.restThreeD')}</button>
-            <button className="btn btn-sm" aria-expanded={brk} onClick={() => setBrk(!brk)}>{t('readiness.iveHadBreak')}</button>
-          </div>
-          {brk && <div style={{ marginTop: 10 }}><BreakForm onDone={(m) => { setMsg(m); setBrk(false); reload(); onChanged() }} /></div>}
+            })}>{t('readiness.restThreeD')}</Button>
+            <Button size="sm" aria-expanded={brk} onClick={() => setBrk(!brk)}>{t('readiness.iveHadBreak')}</Button>
+          </Inline>
+          {brk && <div className="mt-2"><BreakForm onDone={(m) => { setMsg(m); setBrk(false); reload(); onChanged() }} /></div>}
         </div>
       )}
-      {msg && <div style={{ marginTop: 10, whiteSpace: 'pre-wrap' }}><Banner tone={msg.startsWith('Error') ? 'bad' : 'info'}>{msg}</Banner></div>}
-    </div>
+      {msg && <div className="mt-2 preserve-lines"><Banner tone={msg.startsWith('Error') ? 'bad' : 'info'}>{msg}</Banner></div>}
+    </Card>
   )
 }

@@ -1,3 +1,4 @@
+import { Button, Stack } from '../design'
 import { Sheet } from '../ui'
 import { t } from '../i18n'
 
@@ -14,14 +15,14 @@ export function PrivacyText() {
     [t('privacy.rights'), t('privacy.settingsAccountDownloadAll')],
   ]
   return (
-    <div className="stack" style={{ gap: 10 }}>
+    <Stack className="gap-2">
       {items.map(([h, p]) => (
         <div key={h}>
-          <div style={{ fontWeight: 600 }}>{h}</div>
-          <p className="small muted" style={{ margin: '2px 0 0' }}>{p}</p>
+          <div className="fw-semibold">{h}</div>
+          <p className="small muted mt-1 mb-0">{p}</p>
         </div>
       ))}
-    </div>
+    </Stack>
   )
 }
 
@@ -29,7 +30,7 @@ export default function PrivacySheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={t('common.privacy')} onClose={onClose}>
       <PrivacyText />
-      <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={onClose}>{t('privacy.got')}</button>
+      <Button variant="primary" className="w-100 mt-3" onClick={onClose}>{t('privacy.got')}</Button>
     </Sheet>
   )
 }

@@ -1,3 +1,4 @@
+import { Button, Card, Inline, Meter, Stack } from '../design'
 import { fmtDistanceValue, fmtSmallLength, unitSystem, distanceUnit, paceUnit, elevationUnit, distanceValue, distanceMeters, elevationValue, fmtDistance, fmtElevation } from '../units'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, XAxis, YAxis, type TooltipContentProps, type TooltipValueType } from 'recharts'
@@ -120,20 +121,20 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   }, [d])
 
   if (err) return <Banner tone="bad">{err}</Banner>
-  if (!d) return <div className="stack"><Skeleton h={220} /><Skeleton h={120} /></div>
+  if (!d) return <Stack><Skeleton h={220} /><Skeleton h={120} /></Stack>
   const summary = <>
     <Summary d={d} />
-    {(d.activity.self_evaluation || d.can_refresh_feedback) && <div className="row">
+    {(d.activity.self_evaluation || d.can_refresh_feedback) && <Inline>
       <ActivityFeedback evaluation={d.activity.self_evaluation} />
-      {d.can_refresh_feedback && <button className="btn btn-ghost btn-sm" disabled={refreshing} onClick={refreshFeedback}>
-        <Icon name="refresh" size={16} />{t('activity.feedback.refresh')}
-      </button>}
-    </div>}
+      {d.can_refresh_feedback && <Button variant="ghost" size="sm" disabled={refreshing} onClick={refreshFeedback}>
+        <Icon name="refresh" size="sm" />{t('activity.feedback.refresh')}
+      </Button>}
+    </Inline>}
     {refreshFailed && <Banner tone="bad">{t('activity.feedback.refreshFailed')}</Banner>}
   </>
-  if (!d.has_streams) return <div className="stack">{summary}<Banner tone="info">
+  if (!d.has_streams) return <Stack>{summary}<Banner tone="info">
     {d.streams_unavailable ? t('activity.detail.streamsUnavailable') : t('activity.detail.activityHasNoDetailed')}
-  </Banner></div>
+  </Banner></Stack>
 
   const n = Math.max(1, rows.length - 1)
   const point = rows[hover ?? selected ?? -1]
@@ -166,20 +167,20 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
   const xAxis = <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={c.muted} fontSize={11} tickLine={false} axisLine={false} unit={` ${distanceUnit()}`} tickFormatter={(v) => fmtDistanceValue(Number(v))} tickCount={6} />
 
   return (
-    <div className="stack">
+    <Stack>
       {summary}
       {d.coords.length < 2 && <p className="small muted">{t('activity.detail.noRoute')}</p>}
       {!d.streams.hr?.some(Boolean) && <p className="small muted">{t('activity.detail.noHeart')}</p>}
       {rows.length > 1 && <div className="activity-cursor">
         <input type="range" min={0} max={n} value={hover ?? selected ?? 0} aria-label={t('common.distance')} onChange={e => setSelected(+e.target.value)} />
-        <div className="row small num">{renderPoint(point ?? rows[0])}</div>
+        <Inline className="small num">{renderPoint(point ?? rows[0])}</Inline>
       </div>}
       {d.coords.length > 1 && (
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <Card className="p-0 overflow-hidden">
           <Suspense fallback={<Skeleton h={240} />}>
             <RouteMap coords={d.coords} height={240} highlight={coordIdx} marks={marks} />
           </Suspense>
-        </div>
+        </Card>
       )}
       {d.streams.ele && (
         <div {...selectChart('ele')}>
@@ -226,9 +227,9 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
             <tbody>
               {d.segments.map((x) => (
                 <tr key={x.segment}>
-                  <td className="num"><button className="btn btn-ghost" disabled={!rows.length} onClick={() => selectSplit(x)} aria-pressed={point?.km != null && Math.ceil(point.km) === x.segment}>{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m) : x.segment}</button></td>
+                  <td className="num"><Button variant="ghost" disabled={!rows.length} onClick={() => selectSplit(x)} aria-pressed={point?.km != null && Math.ceil(point.km) === x.segment}>{x.distance_m < distanceMeters(1) - 1 ? fmtDistance(x.distance_m) : x.segment}</Button></td>
                   <td className="n">{fmtPace(x.pace_s)}</td>
-                  <td style={{ width: '35%', minWidth: 28 }}><div className="progress"><span style={{ width: `${x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0}%` }} /></div></td>
+                  <td className="spark-column"><Meter percent={x.pace_s && best ? Math.max(8, 100 - (x.pace_s - best) * 1.5) : 0} /></td>
                   <td className="n">{x.hr ?? ''}</td>
                   <td className="n">{x.cad ?? '–'}</td>
                   <td className="n">{x.gain_m ? `+${fmtElevation(x.gain_m)}` : ''}</td>
@@ -239,7 +240,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
         </div>
       )}
       {(dy.stride_cm || dy.gct_ms || dy.vertical_osc_cm || dy.power_w) && (<div>
-        <div className="micro" style={{ marginBottom: 6 }}>{t('activity.detail.runningForm')}</div>
+        <div className="micro mb-2">{t('activity.detail.runningForm')}</div>
       <div className="mini-stats">
                 {dy.stride_cm && <div><span className="micro">{t('activity.detail.stride')}</span><b>{unitSystem() === 'imperial' ? (dy.stride_cm / 30.48).toFixed(2) : (dy.stride_cm / 100).toFixed(2)} <small>{elevationUnit()}</small></b></div>}
         {dy.gct_ms && <div><span className="micro">{t('activity.detail.groundContact')}</span><b>{Math.round(dy.gct_ms)} <small>ms</small></b></div>}
@@ -247,9 +248,9 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
         {dy.power_w && <div><span className="micro">{t('activity.detail.power')}</span><b>{Math.round(dy.power_w)} <small>W</small></b></div>}
       </div>
       </div>)}
-      <p className="small muted" style={{ margin: 0 }}>
-        <Icon name="activity" size={13} /> {fmtTime(d.activity.duration_s)} · {t('activity.detail.mapOpenstreetmap')}
+      <p className="small muted m-0">
+        <Icon name="activity" size="sm" /> {fmtTime(d.activity.duration_s)} · {t('activity.detail.mapOpenstreetmap')}
       </p>
-    </div>
+    </Stack>
   )
 }
