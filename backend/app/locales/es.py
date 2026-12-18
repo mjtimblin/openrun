@@ -353,7 +353,6 @@ ES = {
     "training.plan.raceFarAwayPlan": "Carrera lejana: el plan empieza el {date} ({n} semanas). Hasta entonces, plan 'base'.",
     "training.plan.racePlanNeedsLeast": "Un plan de carrera necesita al menos {n} semanas, incluida la semana de la carrera. Elige una semana de inicio anterior o borra la selección para que OpenRun la elija.",
     "training.plan.raceTooFarAway": "La carrera está demasiado lejos para la semana de inicio seleccionada. Elige la semana del {date} o una posterior, o borra la semana de inicio para que OpenRun la elija.",
-    "training.plan.runFirstThenStrength": "Primero corre y después haz fuerza (Doma & Deakin 2013: interfiere menos con la carrera).",
     "training.plan.runningDaySWeek": {
         "one": "Con {n} día de carrera a la semana el plan es conservador: para una {goal} se recomiendan al menos 3 días.",
         "other": "Con {n} días de carrera a la semana el plan es conservador: para una {goal} se recomiendan al menos 3 días.",
@@ -364,7 +363,6 @@ ES = {
         "other": "Plan corto ({n} semanas). Recomendado al menos {lo} semanas para {goal}.",
     },
     "training.plan.testTimeTrial": "Test de {goal} (contrarreloj)",
-    "training.plan.tomorrowKeySessionLighter": "Mañana toca sesión clave: hoy fuerza más ligera, sin saltos ni pierna pesada (la fatiga residual dura 24-72 h).",
     "training.replan.ifHadFeverChest": "Si hubo fiebre o síntomas en el pecho, espera 24-48 h sin síntomas antes de volver a correr.",
     "training.replan.noPainWhileRunning": "Sin dolor al correr ni al día siguiente; si vuelve, para y consulta con un fisio.",
     "training.replan.pacesAdjustedCurrentFitness": "Ritmos ajustados a tu forma actual (≈ −{pct} % de VDOT tras {n} días).",

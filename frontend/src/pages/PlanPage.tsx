@@ -2,6 +2,8 @@ import { Button, Card, CardHeader, Chip, Field, Inline, Meter, Stack } from '../
 import { fmtPaceRange } from '../units'
 import { distanceUnit, inputKm, canonicalKm, fmtDistance } from '../units'
 import { useCallback, useEffect, useState } from 'react'
+import {endpoint,type Library,type Session} from '../strength'
+import {tabHash} from '../routes'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '../components/ChartTooltip'
 import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, localizeDates, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
@@ -53,7 +55,7 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
   const [f, setF] = useState(() => ({
     goal: 'half', race_date: '', weeks: '', run_days: DEFAULT_RUN_DAYS, long_run_day: 6, current_weekly_km: '25' as number | string,
     longest_recent_run_km: '12' as number | string, level: 'intermediate', recent_race_distance: '10k', recent_race_time: '', goal_time: '',
-    max_weekly_km: '' as number | string, hills: true, include_strength: false, strength_days: [] as number[], ...initial,
+    max_weekly_km: '' as number | string, hills: true, ...initial,
   }))
   const [distanceEdits, setDistanceEdits] = useState<Record<string, string>>({})
   const shownDistance = (key: 'current_weekly_km' | 'longest_recent_run_km' | 'max_weekly_km') => distanceEdits[key] ?? (f[key] === '' ? '' : String(+inputKm(+f[key]).toFixed(2)))
@@ -74,8 +76,6 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
   }
   const runDays = f.run_days as number[]
   const longDay = runDays.includes(f.long_run_day as number) ? f.long_run_day as number : runDays[runDays.length - 1]
-  const strengthDays = f.strength_days as number[]
-  const beforeKey = f.include_strength && strengthDays.some((d) => (d + 1) % 7 === longDay)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -91,7 +91,6 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
     for (const k of ['race_date', 'recent_race_time', 'goal_time']) if (!body[k]) delete body[k]
     if (!f.recent_race_time) delete body.recent_race_distance
     if (f.goal === 'base') delete body.goal_time
-    if (!f.include_strength || !strengthDays.length) delete body.strength_days
     try {
       if (replacing && !preview) {
         setPreview(await api.post<PlanPreview>('/api/plan?preview=true', body))
@@ -196,22 +195,6 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
         <Field>{t('plan.recentRaceTime')}
           <input placeholder="45:30" inputMode="numeric" autoComplete="off" value={f.recent_race_time} onChange={(e) => set('recent_race_time', clock(e.target.value))} />
         </Field>
-        <div className="field full-span">
-          <Inline as="label">
-            <input type="checkbox" checked={!!f.include_strength} onChange={(e) => set('include_strength', e.target.checked)} />
-            <span>{t('plan.addStrengthTraining')}</span>
-          </Inline>
-          {f.include_strength && (
-            <>
-              <DayPicker value={strengthDays} onChange={(v) => set('strength_days', v)} max={3} label={t('plan.strengthDays')} />
-              <span className="small muted">
-                {strengthDays.length ? t('plan.strengthDaysPerWeek', { days: t('common.durationDays', { n: strengthDays.length }) }) : t('plan.noDaysPickedGoes')}
-                {' '}{t('plan.bestHardRunningDay')}
-              </span>
-              {beforeKey && <span className="small warn">{t('plan.oneStrengthDayDay')}</span>}
-            </>
-          )}
-        </div>
       </div>
       {err && <p className="err mt-3" role="alert">{localizeDates(err)}</p>}
       <div className="form-actions mt-3">
@@ -329,12 +312,14 @@ function WChip({ w, onPick, dnd }: { w: Workout; onPick: (w: Workout) => void; d
   )
 }
 
-function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
+function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd, strength }: {
+  strength: Session[]
   w: PlanWeek; open: boolean; current: boolean; toggle: () => void; onPick: (w: Workout) => void; onAdd: (week: PlanWeek, date?: string) => void; dnd: DnD
 }) {
   const today = useTrainingDay()
   const days = Array.from({ length: 7 }, (_, i) => addDays(w.start, i))
   const byDay = days.map((d) => w.workouts.filter((x) => x.date === d))
+  const lifting=(day:string)=>strength.filter(s=>s.date===day).map(s=><a className="chip" key={s.id} href={`${tabHash('strength')}/${s.id}`}>{s.name}</a>)
   const pct = w.planned_km ? Math.min(100, (w.done_km / w.planned_km) * 100) : 0
   const id = `week-${w.index}`
   const dropCls = (d: string) => (dnd.drag ? (dnd.drag.over === d ? 'drop-over' : d >= today ? 'drop-ok' : '') : '')
@@ -361,6 +346,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
               <div className={`daycol ${dropCls(d)}`} key={d} data-drop-date={d >= today ? d : undefined}>
                 <div className="dayhead" aria-current={d === today ? 'date' : undefined}>{fmtDate(d, { weekday: 'short', day: 'numeric' })}</div>
                 {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
+                {lifting(d)}
                 {byDay[i].length === 0 && d >= today && <button className="addrun" onClick={() => onAdd(w, d)} aria-label={t('plan.addRun', { date: fmtDate(d) })}>+ {t('plan.run')}</button>}
               </div>
             ))}
@@ -371,6 +357,7 @@ function WeekRow({ w, open, current, toggle, onPick, onAdd, dnd }: {
                 <div className="small muted fw-semibold mb-2">{fmtDate(d, { weekday: 'long', day: 'numeric' })}</div>
                 <Stack className="gap-2">
                   {byDay[i].map((x) => <WChip key={x.id} w={x} onPick={onPick} dnd={dnd} />)}
+                  {lifting(d)}
                   {byDay[i].length === 0 && (dnd.drag && d >= today ? <div className="dropzone">{t('plan.restDropHere')}</div> : <Inline className="spread muted small">{t('common.restLabel')}{d >= today && <Button size="sm" onClick={() => onAdd(w, d)}>+ {t('plan.run')}</Button>}</Inline>)}
                 </Stack>
               </div>
@@ -453,8 +440,10 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
     return () => window.clearTimeout(id)
   }, [toast])
 
-  if (plan === undefined) return <Stack><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /><Skeleton h={64} /></Stack>
-  if (!plan || creating) return <PlanForm replacing={!!plan} initial={planPrefs(plan, today)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} />
+  const {data:library}=useApi<Library>(endpoint)
+  const strength=Object.values(library?.sessions??{}).filter(x=>!['paused','replaced'].includes(x.status))
+  if (plan === undefined) return <Stack><Skeleton h={120} /><Skeleton h={160} /><Skeleton h={64} /></Stack>
+  if (!plan || creating) return <Stack>{strength.filter(s=>s.date>=today).map(s=><a key={s.id} href={`${tabHash('strength')}/${s.id}`}>{fmtDate(s.date)} · {s.name}</a>)}<PlanForm replacing={!!plan} initial={planPrefs(plan, today)} onCreated={() => { setCreating(false); reload() }} onCancel={plan ? () => setCreating(false) : undefined} /></Stack>
 
   const firstUpcoming = plan.weeks.find((w) => w.end >= today)
   const pushWeek = async (week: PlanWeek) => {
@@ -516,7 +505,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
       <div>
         {firstUpcoming && <Button variant="ghost" onClick={() => scrollTo(firstUpcoming.index)}>{t('plan.jump')} ↓</Button>}
         {plan.weeks.map((w) => (
-          <WeekRow key={w.index} w={w} current={w.start <= today && today <= w.end} open={openW.has(w.index)} onPick={setPick} onAdd={(week, date) => setAdd({ week, date })} dnd={dnd}
+          <WeekRow strength={strength} key={w.index} w={w} current={w.start <= today && today <= w.end} open={openW.has(w.index)} onPick={setPick} onAdd={(week, date) => setAdd({ week, date })} dnd={dnd}
             toggle={() => { const n = new Set(openW); if (n.has(w.index)) n.delete(w.index); else n.add(w.index); setOpenW(n) }} />
         ))}
       </div>

@@ -1,5 +1,6 @@
 import { Button, ButtonLink, Card, Chip, Inline, Stack } from '../design'
 import { paceUnit, fmtDistance, fmtElevation } from '../units'
+import {StrengthSummary} from '../components/StrengthLog'
 import { useState } from 'react'
 import { addDays, api, fmtDate, fmtPace, fmtTime, garminActivityUrl, useApi, VERDICT, type SelfEvaluation } from '../api'
 import ActivityAnalysisSheet from '../components/ActivityAnalysis'
@@ -89,6 +90,7 @@ export default function ActivitiesPage({ onChanged }: { onChanged: () => void })
   const secs = list.reduce((s, a) => s + (a.duration_s || 0), 0)
   return (
     <Stack>
+      {f!=='running'&&<StrengthSummary/>}
       <Inline className="spread">
         <Inline>
           <Segmented label={t('common.type')} value={f} onChange={setF} options={[['running', t('activities.running')], ['strength_training', t('common.strength')], ['all', t('activities.all')]]} />

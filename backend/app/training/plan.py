@@ -610,29 +610,6 @@ def resolve_vdot(req: PlanRequest) -> float:
     return {"beginner": 32.0, "intermediate": 42.0, "advanced": 52.0}[req.level]
 
 
-def _strength(req: PlanRequest, week_runs: dict[int, W.Workout], phase: str, is_rec: bool, dates: list[dt.date]) -> list[W.Workout]:
-    focus = "base" if phase == "base" else "build" if phase == "build" else "maintenance"
-    key_days = {d for d, w in week_runs.items() if w and (w.intensity in ("moderate", "high") or w.type == "long")}
-    if req.strength_days:
-        days = sorted(set(d % 7 for d in req.strength_days))[:3]
-    else:  # default: on the quality days (hard days hard, easy days easy)
-        days = [d for d, w in week_runs.items() if w and w.intensity in ("moderate", "high") and w.type != "long"][:2]
-    if phase == "peak" or is_rec:
-        days = days[:max(1, len(days) - 1)]
-    out = []
-    for d in days:
-        before_key = (d + 1) % 7 in key_days
-        s = W.strength_session("maintenance" if before_key else focus)
-        if d in week_runs and week_runs[d]:
-            s.description += " " + _("training.plan.runFirstThenStrength")
-        if before_key:
-            s.description += " " + _("training.plan.tomorrowKeySessionLighter")
-        s.date = dates[d].isoformat()
-        s.phase = phase
-        out.append(s)
-    return out
-
-
 def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
     policy = DistancePolicy(req.prescription_policy)
     if req.run_days:
@@ -892,9 +869,6 @@ def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
             w.phase = phase
             week.workouts.append(w)
 
-        if req.include_strength and phase != "taper" and not is_race_week:
-            week.workouts += _strength(req, assigned, phase, is_rec, dates)
-            week.workouts.sort(key=lambda w: (w.date, w.sport != "running"))
         weeks.append(week)
 
     final_vdot = weeks[-1].vdot
@@ -913,7 +887,6 @@ def generate_plan(req: PlanRequest, *, explicit_start: bool = False) -> dict:
         "days_per_week": n_days,
         "run_days": run_days,
         "long_run_day": L,
-        "strength_days": sorted(set(d % 7 for d in req.strength_days)) if req.include_strength and req.strength_days else None,
         "max_weekly_km": req.max_weekly_km,
         "hills": req.hills,
         "vdot_start": round(vdot0, 1),

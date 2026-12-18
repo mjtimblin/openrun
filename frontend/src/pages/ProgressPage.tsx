@@ -357,6 +357,7 @@ function paceHistoryReason(change: Insights['log'][number]) {
   return change.reason // Historical records may contain a custom description.
 }
 
+import {ProgressStrength} from '../components/StrengthProgress'
 export default function ProgressPage({ goal }: { goal?: string }) {
   const [sec, setSec] = useState<Section>(() => {
     const section = progressSection()
@@ -375,6 +376,7 @@ export default function ProgressPage({ goal }: { goal?: string }) {
       {sec === 'pred' && <PredictionsView goal={goal} />}
       {sec === 'load' && <LoadView />}
       {sec === 'health' && <HealthView />}
+      <ProgressStrength/>
     </Stack>
   )
 }

@@ -8,6 +8,7 @@ import ActivitiesPage from './pages/ActivitiesPage'
 import PlanPage from './pages/PlanPage'
 import ProgressPage from './pages/ProgressPage'
 import NutritionPage from './pages/NutritionPage'
+import StrengthPage from './pages/StrengthPage'
 import RacesPage from './pages/RacesPage'
 import SettingsPage from './pages/SettingsPage'
 import TodayPage from './pages/TodayPage'
@@ -22,11 +23,12 @@ import { inviteCode, localizeHash, resetCode, tabFromHash, tabHash, tabSlug, typ
 const PRIMARY: [Tab, string, IconName][] = [
   ['today', t('navigation.today'), 'home'],
   ['plan', t('navigation.plan'), 'calendar'],
+  ['strength', t('common.strength'), 'dumbbell'],
   ['activities', t('navigation.activities'), 'activity'],
   ['progress', t('navigation.progress'), 'trophy'],
   ['nutrition', t('nutrition.title'), 'utensils'],
 ]
-const TITLES: Record<Tab, string> = { today: t('navigation.today'), plan: t('navigation.plan'), activities: t('navigation.activities'), races: t('navigation.races'), progress: t('navigation.progress'), nutrition: t('nutrition.title'), coach: t('navigation.aiCoach'), settings: t('navigation.settings') }
+const TITLES: Record<Tab, string> = { strength: t('common.strength'), today: t('navigation.today'), plan: t('navigation.plan'), activities: t('navigation.activities'), races: t('navigation.races'), progress: t('navigation.progress'), nutrition: t('nutrition.title'), coach: t('navigation.aiCoach'), settings: t('navigation.settings') }
 
 const readHash = (): Tab => tabFromHash() ?? 'today'
 
@@ -357,6 +359,7 @@ export default function App() {
               {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
               {tab === 'progress' && <ProgressPage goal={plan?.goal} />}
               {tab === 'nutrition' && <NutritionPage />}
+              {tab === 'strength' && <StrengthPage />}
               {tab === 'settings' && <SettingsPage onChange={synced} onGarminAuthChange={() => { reload(); loadStatus() }} onUnits={(value) => { setUnitSystem(value); setUnits(value); synced() }} me={me} onMe={setMe} />}
             </TrainingDataVersion.Provider>
           </Fragment>

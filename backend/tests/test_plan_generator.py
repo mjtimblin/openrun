@@ -101,15 +101,12 @@ def test_seed_changes_formats_but_is_stable():
     assert any(titles(s) != titles(1) for s in (2, 3, 4))
 
 
-def test_strength_is_optional_and_on_chosen_days():
+def test_legacy_strength_preferences_do_not_create_commitments():
     off = generate_plan(PlanRequest(goal="10k", start_date=START, days_per_week=4))
     assert not any(x["sport"] == "strength" for w in off["weeks"] for x in w["workouts"])
     on = generate_plan(PlanRequest(goal="10k", start_date=START, days_per_week=4, include_strength=True, strength_days=[0, 2]))
     sessions = [x for w in on["weeks"] for x in w["workouts"] if x["sport"] == "strength"]
-    assert sessions and {_weekday(x) for x in sessions} <= {0, 2}
-    # Wednesday strength comes before Thursday's quality session: lighter, and it says why (Doma 2017)
-    assert any("Tomorrow is a key session" in x["description"] for x in sessions if _weekday(x) == 2)
-    assert on["strength_days"] == [0, 2]
+    assert not sessions and 'strength_days' not in on
 
 
 def test_norwegian_4x4_shows_up():

@@ -353,7 +353,6 @@ EN = {
     "training.plan.raceFarAwayPlan": "Race far away: the plan starts on {date} ({n} weeks). Until then, base running.",
     "training.plan.racePlanNeedsLeast": "A race plan needs at least {n} weeks, including race week. Choose an earlier start week or clear Start week to let OpenRun choose.",
     "training.plan.raceTooFarAway": "This race is too far away for your selected start week. Choose the week of {date} or later, or clear Start week to let OpenRun choose.",
-    "training.plan.runFirstThenStrength": "Run first, then strength (Doma & Deakin 2013: less interference with the run).",
     "training.plan.runningDaySWeek": {
         "one": "With {n} running day a week the plan stays conservative: for a {goal} at least 3 days are recommended.",
         "other": "With {n} running days a week the plan stays conservative: for a {goal} at least 3 days are recommended.",
@@ -364,7 +363,6 @@ EN = {
         "other": "Short plan ({n} weeks). At least {lo} weeks are recommended for {goal}.",
     },
     "training.plan.testTimeTrial": "{goal} test (time trial)",
-    "training.plan.tomorrowKeySessionLighter": "Tomorrow is a key session: lighter strength today, no jumps or heavy legs (residual fatigue lasts 24-72 h).",
     "training.replan.ifHadFeverChest": "If you had a fever or chest symptoms, wait 24-48 h without symptoms before running again.",
     "training.replan.noPainWhileRunning": "No pain while running or the next day; if it comes back, stop and see a physio.",
     "training.replan.pacesAdjustedCurrentFitness": "Paces adjusted to your current fitness (≈ −{pct}% VDOT after {n} days).",

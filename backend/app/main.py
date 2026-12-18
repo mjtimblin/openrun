@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.routing import Match, Route
 from starlette.types import Receive, Scope, Send
 
-from . import auth, demo, i18n, mcp_http, nutrition, offsite, scheduler, tenancy
+from . import auth, demo, i18n, mcp_http, nutrition, offsite, scheduler, strength, tenancy
 from . import services as S
 from .ai import coach
 from .db import get_session, init_db
@@ -68,6 +68,7 @@ app.add_middleware(WebCORSMiddleware, allow_origins=["http://localhost:5173", "h
                    allow_methods=["*"], allow_headers=["*"])
 DB = Depends(get_session)
 app.include_router(nutrition.router)
+app.include_router(strength.router)
 
 
 # ---------------------------------------------------------------- access control (see app/auth.py)
@@ -853,17 +854,15 @@ class PlanIn(BaseModel):
     long_run_day: int = Field(6, ge=0, le=6)
     max_weekly_km: float | None = Field(None, gt=0, le=300)
     hills: bool = True
-    strength_days: list[int] | None = Field(None, max_length=3)
     current_weekly_km: float = 20
     longest_recent_run_km: float = 10
     level: str = "intermediate"
     recent_race_distance: str | None = None
     recent_race_time: str | None = None
     goal_time: str | None = None
-    include_strength: bool = False
     name: str | None = None
 
-    @field_validator("run_days", "strength_days")
+    @field_validator("run_days")
     @classmethod
     def _weekdays(cls, v: list[int] | None) -> list[int] | None:
         if v is not None and any(d < 0 or d > 6 for d in v):

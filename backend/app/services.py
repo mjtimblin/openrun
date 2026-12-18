@@ -142,6 +142,8 @@ def create_plan(s: Session, params: dict, *, preview: bool = False) -> dict:
             old.active = False
             s.add(old)
             for pw in s.exec(select(PlannedWorkout).where(PlannedWorkout.plan_id == old.id, PlannedWorkout.status == "planned")).all():
+                if pw.data.get('sport') == 'strength':
+                    continue  # Retain the legacy source even before Strength is first opened.
                 _detach_garmin_uploads(s, pw.id)
                 s.delete(pw)
         s.add(plan)
@@ -165,6 +167,8 @@ def plan_overview(s: Session) -> dict | None:
     meta = {w["index"]: w for w in plan.summary.get("weeks", [])}
     weeks: dict[int, list] = defaultdict(list)
     for pw in pws:
+        if pw.status == 'migrated' or (pw.data.get('sport') == 'strength' and pw.date >= training_today(s).isoformat() and pw.status in ('planned','modified')):
+            continue
         # Older race entries could create a workout beyond the generated plan.
         if pw.data.get("race_id") and pw.week not in meta:
             continue
@@ -277,7 +281,7 @@ def restore_workout_change(s: Session, workout_id: int, activity_id: int | None,
 
 def list_workouts(s: Session, start: str, end: str) -> list[dict]:
     q = select(PlannedWorkout).where(PlannedWorkout.date >= start, PlannedWorkout.date <= end).order_by(PlannedWorkout.date)
-    return [workout_dict(pw, get_settings(s)["unit_system"]) for pw in s.exec(q).all()]
+    return [workout_dict(pw, get_settings(s)["unit_system"]) for pw in s.exec(q).all() if pw.status != 'migrated']
 
 
 def _fill_paces(steps: list[dict], vdot: float) -> list[dict]:
@@ -762,6 +766,7 @@ def push_to_garmin(s: Session, workout_ids: list[int], *, changed_only: bool = F
 
 
 def push_upcoming(s: Session, days: int = 7) -> list[dict]:
+    _strength_sync(s,days=days)
     today = training_today(s)
     ws = list_workouts(s, today.isoformat(), (today + dt.timedelta(days=days)).isoformat())
     return push_to_garmin(s, [w["id"] for w in ws if w["sport"] == "running" and w["status"] != "done"])
@@ -1003,6 +1008,7 @@ def _import_garmin_activities(s: Session, start: dt.date, end: dt.date, *, intra
             lap_runs = lap_runs.where(col(Activity.date).between(cutoff.isoformat(), end.isoformat()))
             laps = _collect_garmin_laps(s.exec(lap_runs).all())
             assign_imported_runs(s, dates, {aid: AN.normalize_laps(raw) for aid, raw in laps.items() if raw is not None})
+            _strength_sync(s,activities=[a for a in acts if a['date']>=start.isoformat()])
         if answers_covered or answers_observed or answers_errors:
             _sync_outcome(s, "feedback", not answers_errors, dates=answers_covered, observations=answers_observed,
                           reason=("partial" if answers_covered else sorted(answers_errors)[0]) if answers_errors else None,
@@ -2735,8 +2741,21 @@ def _hash(data: dict) -> str:
     return hashlib.sha1(json.dumps(keep, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def _strength_sync(s,days=7,activities=None):
+    from . import strength
+    try:
+        if activities is None:
+            strength.deliver(s,days)
+        elif strength.watch.VERIFIED:
+            strength.collect(s,activities)
+    except Exception:
+        s.rollback()
+        log.exception('Strength sync failed')
+
+
 def push_changed(s: Session, days: int = 7) -> list[dict]:
     """Push only workouts that are new or changed since their last push (no daily churn on the watch)."""
+    _strength_sync(s,days=days)
     today = training_today(s)
     hashes = meta_get(s, "push_hashes")
     ids = []

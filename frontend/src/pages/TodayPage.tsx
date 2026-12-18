@@ -209,6 +209,7 @@ function LatestActivity({ onChange }: { onChange: () => void }) {
   </Card>
 }
 
+import {StrengthSummary} from '../components/StrengthLog'
 export default function TodayPage({ plan, reload, go, connected }: { plan: Plan | null | undefined; reload: () => void; go: (t: Tab) => void; connected: boolean }) {
   const today = useTrainingDay()
   const races = useApi<Race[]>('/api/races')
@@ -241,6 +242,7 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
 
   return (
     <Stack>
+      <StrengthSummary today={selDay}/>
       <Inline className="spread">
         <div>
           <div className="text-2 fw-semibold">{cap(fmtDate(selDay, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>

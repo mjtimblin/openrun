@@ -82,6 +82,12 @@ def test_all_tools_with_training_data(database, monkeypatch, units, language):
                 return result
 
             revision = {"contract_revision": context.revision}
+            strength = tool('get_strength')
+            exercise = {'id': 'squat', 'name': 'Squat', 'loads': {'shared': {'weight': 85}}}
+            edit = dict(action='exercise', payload=exercise, revision=strength['revision'], **revision)
+            preview = tool('change_strength', **edit)
+            assert tool('change_strength', **edit, approval=preview['approval'])['ok']
+            assert tool('get_strength')['exercises']['squat']['loads']['shared']['weight'] == pytest.approx(85)
             milk = nutrition.FoodIn(name='Milk', fdc_id=123, serving='100 g', nutrients={'calories': 50, 'protein': 3},
                                     measures=[nutrition.Measure(label='1 cup', grams=244)])
             monkeypatch.setattr(nutrition, 'search', lambda q: [milk] if q == 'milk' else [])

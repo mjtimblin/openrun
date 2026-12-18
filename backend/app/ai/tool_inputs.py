@@ -22,7 +22,7 @@ ZONES = {zone: zone for zone in ("recovery", "easy", "long", "marathon", "half",
 ZONES.update(short_road="five_k", mid_road="ten_k")
 ZONE_IDS = {value: key for key, value in ZONES.items()}
 
-MEASURED_WRITES = {"update_athlete_profile", "create_workout", "add_race", "generate_plan", "add_extra_run"}
+MEASURED_WRITES = {"update_athlete_profile", "create_workout", "add_race", "generate_plan", "add_extra_run", "change_strength"}
 WRITES = MEASURED_WRITES | NUTRITION_WRITES | {"adapt_today_to_readiness", "not_feeling_100", "delete_workout", "move_workout",
                            "delete_race", "report_break", "reschedule_missed", "push_to_garmin"}
 ToolValidator = validators.extend(Draft202012Validator, type_checker=Draft202012Validator.TYPE_CHECKER.redefine(

@@ -10,6 +10,6 @@ export function planPrefs(plan: Plan | null | undefined, today: string): Record<
   if (!plan.run_days) return base
   return {
     ...base, run_days: plan.run_days, long_run_day: plan.long_run_day ?? 6, max_weekly_km: plan.max_weekly_km ?? '',
-    include_strength: !!plan.strength_days?.length, strength_days: plan.strength_days ?? [], hills: plan.hills ?? true,
+    hills: plan.hills ?? true,
   }
 }

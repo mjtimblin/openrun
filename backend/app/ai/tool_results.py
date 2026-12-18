@@ -282,6 +282,7 @@ def acknowledge(u, row):
 
 
 PROJECTIONS = {
+    'get_strength':lambda u,r:r, 'change_strength':lambda u,r:r,
     **dict.fromkeys(nutrition_tools.NAMES, nutrition_tools.project),
     "get_athlete_profile": profile, "update_athlete_profile": profile,
     "get_plan_overview": lambda u, r: {"plan": plan(u, r)}, "generate_plan": lambda u, r: {"plan": plan(u, r)},
