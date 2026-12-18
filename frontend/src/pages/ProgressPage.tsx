@@ -8,9 +8,7 @@ import { api, daysBetween, DIST_LABEL, fmtDate, fmtMonth, garminActivityUrl, use
 import { useTrainingDay } from '../trainingDay'
 import { Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
 import { t } from '../i18n'
-import { tabHash } from '../routes'
-
-type Section = 'records' | 'pred' | 'load' | 'health'
+import { progressHash, progressSection, tabHash, type ProgressSection as Section } from '../routes'
 type PR = { time_s: number; time: string; pace: string; pace_s_km: number; date: string; approx: boolean; name?: string; external_id?: string; source?: string }
 type Records = { records: Record<'all' | '1y' | '6m' | '1m', Record<string, PR>>; history_since: string | null; n_activities: number }
 type Times = Record<string, { seconds: number; time: string; pace: string; pace_s_km: number }>
@@ -361,12 +359,17 @@ function paceHistoryReason(change: Insights['log'][number]) {
 
 export default function ProgressPage({ goal }: { goal?: string }) {
   const [sec, setSec] = useState<Section>(() => {
+    const section = progressSection()
+    if (section) return section
     try { const v = localStorage.getItem('progress-sec') as Section; return ['records', 'pred', 'load', 'health'].includes(v) ? v : 'records' } catch { return 'records' }
   })
   useEffect(() => { try { localStorage.setItem('progress-sec', sec) } catch { /* private mode */ } }, [sec])
   return (
     <Stack>
-      <Segmented label={t('progress.section')} value={sec} onChange={setSec}
+      <Segmented<Section> label={t('progress.section')} value={sec} onChange={section => {
+        setSec(section)
+        history.replaceState(null, '', progressHash(section))
+      }}
         options={[['records', t('progress.records')], ['pred', t('progress.predictions')], ['load', t('progress.load')], ['health', t('progress.health')]]} />
       {sec === 'records' && <RecordsView />}
       {sec === 'pred' && <PredictionsView goal={goal} />}

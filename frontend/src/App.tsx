@@ -15,19 +15,16 @@ import Onboarding, { type OnbState } from './components/Onboarding'
 import PrivacySheet from './components/Privacy'
 import Tour from './components/Tour'
 import { REPO_URL } from './project'
-import { Banner, Icon, type IconName } from './ui'
+import { Banner, Icon, Segmented, type IconName } from './ui'
 import { getLang, LANGS, setLang, t, type Lang } from './i18n'
 import { inviteCode, localizeHash, resetCode, tabFromHash, tabHash, tabSlug, type Tab } from './routes'
 
-const TABS: [Tab, string, IconName][] = [
+const PRIMARY: [Tab, string, IconName][] = [
   ['today', t('navigation.today'), 'home'],
   ['plan', t('navigation.plan'), 'calendar'],
   ['activities', t('navigation.activities'), 'activity'],
-  ['races', t('navigation.races'), 'flag'],
   ['progress', t('navigation.progress'), 'trophy'],
   ['nutrition', t('nutrition.title'), 'utensils'],
-  ['coach', t('navigation.coach'), 'message'],
-  ['settings', t('navigation.settings'), 'settings'],
 ]
 const TITLES: Record<Tab, string> = { today: t('navigation.today'), plan: t('navigation.plan'), activities: t('navigation.activities'), races: t('navigation.races'), progress: t('navigation.progress'), nutrition: t('nutrition.title'), coach: t('navigation.aiCoach'), settings: t('navigation.settings') }
 
@@ -305,6 +302,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on)
   }, [])
   const go = (tab: Tab) => { window.location.hash = tabSlug(tab) }
+  const primary = tab === 'races' ? 'plan' : tab
   const synced = () => { reload(); loadStatus(); setTick((x) => x + 1) }
   // Auth actions refresh the indicator without bumping tick: remounting Settings
   // here would discard the pending MFA form and recovery errors.
@@ -318,18 +316,27 @@ export default function App() {
     <div className="shell">
       <nav className="sidebar" aria-label={t('app.main')}>
         <div className="brand"><img className="rounded-mark" src="/icon.svg" width={34} height={34} alt="" /><span>OpenRun</span></div>
-        {TABS.map(([k, l, ic]) => (
-          <a key={k} href={tabHash(k)} className="navitem text-decoration-none" aria-current={tab === k ? 'page' : undefined}>
-            <Icon name={ic} />{l}
-          </a>
+        {PRIMARY.map(([k, l, ic]) => (
+          <Fragment key={k}>
+            <a href={tabHash(k)} className="navitem text-decoration-none" aria-current={tab === k ? 'page' : undefined}>
+              <Icon name={ic} />{l}
+            </a>
+            {k === 'plan' && primary === 'plan' && <a href={tabHash('races')} className="navitem nav-child text-decoration-none" aria-current={tab === 'races' ? 'page' : undefined}>
+              <Icon name="flag" size="sm" />{t('navigation.races')}
+            </a>}
+          </Fragment>
         ))}
-        <div className="sidebar-foot small muted">
-          {me ? <a className="inherit-color" href={tabHash('settings')}>{me.name || me.username}</a> : 'OpenRun'} · <a className="inherit-color" href={REPO_URL} target="_blank" rel="noreferrer">{t('app.openSource')}</a>
+        <div className="sidebar-foot">
+          <a href={tabHash('coach')} className="navitem text-decoration-none" aria-current={tab === 'coach' ? 'page' : undefined}><Icon name="message" />{t('navigation.coach')}</a>
+          <a href={tabHash('settings')} className="navitem text-decoration-none" aria-current={tab === 'settings' ? 'page' : undefined}>
+            <Icon name="user" /><span className="text-truncate">{me && <strong className="sidebar-name text-truncate">{me.name || me.username}</strong>}{t('navigation.settings')}</span>
+          </a>
+          <a className="sidebar-source small muted" href={REPO_URL} target="_blank" rel="noreferrer">{t('app.openSource')}</a>
         </div>
       </nav>
       <div className={tab === 'coach' ? 'content content-coach' : 'content'}>
         <header className="topbar">
-          <h1>{TITLES[tab]}</h1>
+          <h1>{TITLES[primary]}</h1>
           <Inline>
             {me?.is_demo && <details className="demo-info"><summary>Demo</summary><Card className="small">{t('app.demoAccountSampleData')}</Card></details>}
             {!me?.is_demo && <SyncChip st={gst} onSynced={synced} />}
@@ -344,6 +351,7 @@ export default function App() {
               {tab === 'today' && (onb?.needed && plan === null
                 ? <Onboarding name={me?.name || ''} onFinish={() => { setOnb({ ...onb, needed: false, done: true }); reload() }} />
                 : <TodayPage plan={plan} reload={reload} go={go} connected={!!gst?.connected && !me?.is_demo} />)}
+              {primary === 'plan' && <div className="mb-3"><Segmented label={t('navigation.plan')} value={primary === tab ? 'plan' : 'races'} onChange={go} options={[['plan', t('navigation.schedule')], ['races', t('navigation.races')]]} /></div>}
               {tab === 'plan' && <PlanPage plan={plan} reload={reload} />}
               {tab === 'activities' && <ActivitiesPage onChanged={reload} />}
               {tab === 'races' && <RacesPage plan={plan ?? null} reload={reload} />}
@@ -358,8 +366,8 @@ export default function App() {
       </div>
       {tour && <Tour onClose={closeTour} />}
       <nav className="bottombar" aria-label={t('app.main')}>
-        {TABS.filter(([k]) => k !== 'settings' && k !== 'coach').map(([k, l, ic]) => (
-          <button key={k} className="tabbtn" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>
+        {PRIMARY.map(([k, l, ic]) => (
+          <button key={k} className="tabbtn" aria-current={primary === k ? 'page' : undefined} onClick={() => go(k)}>
             <Icon name={ic} size="lg" />{l}
           </button>
         ))}

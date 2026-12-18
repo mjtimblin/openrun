@@ -8,7 +8,7 @@ import { Banner, Icon, Sheet, Skeleton } from '../ui'
 import StepProfile from './StepProfile'
 import { KIND } from './stepProfileModel'
 import WorkoutChangeHistory from './WorkoutChangeHistory'
-import { ShareImage } from './ActivityAnalysis'
+import ActivityAnalysisSheet, { ShareImage } from './ActivityAnalysis'
 import { WorkoutMatch } from './ActivityMatch'
 import { t } from '../i18n'
 
@@ -98,6 +98,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
   const [confirmDel, setConfirmDel] = useState(false)
   const [swapping, setSwapping] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [analysis, setAnalysis] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   const [hl, setHl] = useState<string | null>(null)
   const lvl = workoutLevel(w)
@@ -131,6 +132,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
     })
   }
 
+  if (analysis && w.activity_id != null) return <ActivityAnalysisSheet activityId={w.activity_id} title={w.title} linked running={w.sport !== 'strength'} initial="plan" onClose={() => setAnalysis(false)} onChange={() => { onChange(); onClose() }} />
   return (
     <Sheet title={w.title} onClose={onClose} labelledBy="wd-title" headerAction={w.activity_id != null && (
       <Button variant="ghost" iconOnly aria-label={t('activity.share')} title={t('activity.share')}
@@ -152,6 +154,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
         {w.extra && <Chip className="chip-outline">{t('common.optional')}</Chip>}
         {w.garmin_workout_id && <Chip className="chip-good"><Icon name="watch" size="sm" />{t('common.garminLabel')}</Chip>}
       </Inline>
+      {w.activity_id != null && <Button className="mb-3" onClick={() => setAnalysis(true)}><Icon name="activity" />{t('common.actualVsPlan')}</Button>}
       {swapping ? (
         <>
           <SwapList w={w} busy={busy} onPick={swap} />

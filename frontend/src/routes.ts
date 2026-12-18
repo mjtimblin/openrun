@@ -34,6 +34,19 @@ export const tabSlug = (tab: Tab) => pick(TAB_SLUGS[tab])
 export const tabHash = (tab: Tab) => `#${tabSlug(tab)}`
 export const tabFromHash = (hash = window.location.hash): Tab | null => ALIASES.get(parts(hash)[0]) ?? null
 
+export type ProgressSection = 'records' | 'pred' | 'load' | 'health'
+export const progressHash = (section: ProgressSection) => `${tabHash('progress')}/${section}`
+export function progressSection(hash = window.location.hash): ProgressSection | null {
+  const section = parts(hash)[1]
+  return tabFromHash(hash) === 'progress' && (section === 'records' || section === 'pred' || section === 'load' || section === 'health') ? section : null
+}
+
+export const raceDetailHash = (id: number) => `${tabHash('races')}/${id}`
+export function raceDetailId(hash = window.location.hash): number | null {
+  const raw = parts(hash)[1]
+  return tabFromHash(hash) === 'races' && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : null
+}
+
 export const raceStrategyHash = (id: number) => `#${pick(TAB_SLUGS.races)}/${pick(STRATEGY)}/${id}`
 export const raceStrategyId = (hash = window.location.hash): number | null => {
   const p = parts(hash)
@@ -64,8 +77,12 @@ export function localizeHash(): void {
   const tab = ALIASES.get(parts(raw)[0])
   if (!tab) return
   let path = tabSlug(tab)
+  const section = progressSection()
+  if (section) return replace(progressHash(section))
   if (tab === 'settings' && /^[a-z-]+$/.test(parts(raw)[1] ?? '')) path += `/${parts(raw)[1]}`
   if (tab === 'races') {
+    const detail = raceDetailId()
+    if (detail) return replace(raceDetailHash(detail))
     const id = raceStrategyId()
     if (id) path += `/${pick(STRATEGY)}/${id}`
   }

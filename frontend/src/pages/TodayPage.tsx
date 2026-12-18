@@ -13,7 +13,8 @@ import { type Act, ActFacts } from './ActivitiesPage'
 import { ReplanCard, type ReplanCheck } from '../components/Replan'
 import { locale, t } from '../i18n'
 import { useTrainingDay } from '../trainingDay'
-import { raceStrategyHash, tabHash, type Tab } from '../routes'
+import { progressHash, raceStrategyHash, tabHash, type Tab } from '../routes'
+import { total, type Diary } from '../nutrition'
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -184,6 +185,19 @@ function RaceSoonCard({ r }: { r: Race }) {
   )
 }
 
+function NutritionSummary() {
+  const today = useTrainingDay()
+  const { data } = useApi<Diary>(`/api/nutrition?day=${today}`)
+  if (!data || data.day !== today || !data.entries.length) return null
+  const foods = new Map(data.foods.map(f => [f.id, f]))
+  const calories = Math.round(total(data.entries, foods, 'calories'))
+  const incomplete = data.entries.some(e => foods.get(e.food_id)?.nutrients.calories == null)
+  return <Card as="a" className="text-decoration-none inherit-color" href={tabHash('nutrition')}>
+    <Inline className="spread"><h2>{t('nutrition.title')}</h2><Icon name="chevronRight" size="sm" /></Inline>
+    <div className="small muted num">{t('nutrition.consumed')} · {incomplete && '≥ '}{calories.toLocaleString(locale())} kcal</div>
+  </Card>
+}
+
 function LatestActivity({ onChange }: { onChange: () => void }) {
   const { data, reload } = useApi<Act[]>('/api/activities?days=30')
   const [open, setOpen] = useState(false)
@@ -277,7 +291,7 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
                   <h2>{weekNow ? t('today.weekLabel2') : t('today.weekOnePlan')}</h2>
                   <a href={tabHash('plan')}>{t('today.viewPlan')} <Icon name="chevronRight" size="sm" /></a>
                 </CardHeader>
-                {focusWeek && <><div className="small muted num">{+inputKm(focusWeek.done_km).toFixed(1)} / {fmtDistance(focusWeek.planned_km * 1000, 1)}</div><Meter percent={focusWeek.done_km / (focusWeek.planned_km || 1) * 100} /></>}
+                {focusWeek && <><Inline className="spread small"><span className="muted num">{+inputKm(focusWeek.done_km).toFixed(1)} / {fmtDistance(focusWeek.planned_km * 1000, 1)}</span><a href={progressHash('load')}>{t('progress.load')} <Icon name="chevronRight" size="sm" /></a></Inline><Meter percent={focusWeek.done_km / (focusWeek.planned_km || 1) * 100} /></>}
                 <WeekStrip monday={monday} byDate={byDate} sel={selDay} onSel={d => { setSel(d); window.scrollTo(0, 0) }} />
               </Card>
             </Stack>
@@ -285,12 +299,13 @@ export default function TodayPage({ plan, reload, go, connected }: { plan: Plan 
               <ReadinessCard request={readiness} onChanged={reload} />
               {nextRace && !raceSoon && <RaceSoonCard r={nextRace} />}
               <LatestActivity onChange={refreshWorkout} />
+              <NutritionSummary />
               <ReplanCard data={replan.data} onChanged={refreshWorkout} />
             </Stack>
           </div>
         </>
       )}
-      {!plan && <><LatestActivity onChange={refreshWorkout} /><ReplanCard data={replan.data} onChanged={refreshWorkout} hasPlan={false} /></>}
+      {!plan && <><LatestActivity onChange={refreshWorkout} /><NutritionSummary /><ReplanCard data={replan.data} onChanged={refreshWorkout} hasPlan={false} /></>}
       <WeeklyReviewCard request={weekly} />
       {pick && <WorkoutDetail w={pick} onClose={() => setPick(null)} onChange={refreshWorkout} />}
     </Stack>

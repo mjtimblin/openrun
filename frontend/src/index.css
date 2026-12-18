@@ -91,7 +91,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .navitem:hover { background: var(--surface-2); color: var(--text); }
 .navitem[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
-.sidebar-foot { margin-top: auto; padding: var(--s4) var(--s2); border-top: 1px solid var(--border); }
+.nav-child { padding-left: var(--s10); min-height: 42px; font-size: 14px; }
+.sidebar-foot { margin-top: auto; padding-top: var(--s3); border-top: 1px solid var(--border); }
+.sidebar-name { display: block; color: var(--text); }
+.sidebar-source { display: block; margin: var(--s3) var(--s4) 0; }
 .content {
   margin-left: var(--sidebar);
   --main-width: calc(1152px + 2 * var(--page-gutter));
@@ -162,7 +165,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .content { --page-gutter: 24px; }
   .sidebar { padding: 24px 4px; }
   .brand { justify-content: center; padding: 0 0 24px; }
-  .brand span, .sidebar-foot { display: none; }
+  .brand span, .sidebar-name, .sidebar-source { display: none; }
   .navitem { flex-direction: column; justify-content: center; gap: 4px; padding: 6px 0; min-height: 68px; font-size: 12px; line-height: 16px; text-align: center; }
 }
 @media (max-width: 720px) {
@@ -416,7 +419,9 @@ td.n, th.n { text-align: right; font-feature-settings: "tnum"; }
 .phasebar { display: flex; height: 28px; border-radius: var(--r-md); overflow: hidden; gap: 2px; position: relative; }
 .phasebar > div { display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; }
 .phase-marker { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--accent); }
-.phase-flag { position: absolute; top: -22px; transform: translateX(-50%); }
+.phase-flags { position: relative; height: 32px; }
+.phase-flag { position: absolute; width: 32px; height: 32px; display: grid; place-items: center; transform: translateX(-50%); text-decoration: none; }
+.phase-flag:hover .prio { outline: 2px solid var(--accent); }
 
 /* ---------- readiness ---------- */
 .ring { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 4px solid currentColor; }

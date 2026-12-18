@@ -6,6 +6,7 @@ import { Banner, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import ActivityDetail, { ActivityFeedback } from './ActivityDetail'
 import ActivityMatch from './ActivityMatch'
 import { t } from '../i18n'
+import { tabHash } from '../routes'
 
 const LAP_TYPE: Record<string, string> = { WARMUP: t('common.warmUp'), ACTIVE: t('common.work'), REST: t('activity.analysis.recov'), RECOVERY: t('activity.analysis.recov'), COOLDOWN: t('common.coolDown'), INTERVAL: t('common.work') }
 
@@ -66,7 +67,7 @@ export default function ActivityAnalysisSheet({ activityId, title, onClose, init
   if (running) options.push(['match', t('match.title')])
   if (linkOverride ?? linked) options.push(['share', t('activity.share')])
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} headerAction={<ButtonLink href={tabHash('coach')} variant="ghost" iconOnly title={t('today.talkCoach')} aria-label={t('today.talkCoach')}><Icon name="message" /></ButtonLink>}>
       <div className="analysis-switch">{options.length > 1 && <Segmented label={t('activity.analysis.view')} value={view} onChange={setView} options={options} />}</div>
       {view === 'share' && <ShareImage activityId={activityId} />}
       {view === 'route' && <ActivityDetail activityId={activityId} />}

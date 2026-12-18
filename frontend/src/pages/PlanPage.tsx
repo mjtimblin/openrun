@@ -6,6 +6,7 @@ import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from '../components/ChartTooltip'
 import { addDays, api, ApiError, DAY_NAMES, daysBetween, DIST_LABEL, fmtDate, localizeDates, PHASE_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type PaceRange, type Plan, type PlanWeek, type Race, type Workout } from '../api'
 import WorkoutDetail from '../components/WorkoutDetail'
+import { raceDetailHash } from '../routes'
 import { DragGhost } from '../components/dnd'
 import { useWorkoutDrag } from '../components/useWorkoutDrag'
 import { planPrefs } from '../planPrefs'
@@ -238,7 +239,14 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
   const today = useTrainingDay()
   const inRange = (d: string) => d >= start && daysBetween(start, d) < total
   return (
-    <div className={races.some((r) => inRange(r.date)) ? 'pt-4' : undefined}>
+    <div>
+      {races.some(r => inRange(r.date)) && <div className="phase-flags">
+        {races.filter(r => inRange(r.date)).map(r => (
+          <a key={r.id} href={raceDetailHash(r.id)} className="phase-flag" style={{ left: `${pct(r.date)}%` }} title={`${r.name} (${r.priority})`} aria-label={`${r.name} (${r.priority})`}>
+            <span className={`prio-sm prio prio-${r.priority}`}>{r.priority}</span>
+          </a>
+        ))}
+      </div>}
       <div className="phasebar" role="img" aria-label={segs.map((s) => `${PHASE_LABEL[s.phase] ?? s.phase} ${t('plan.weeks', { n: s.count })}`).join(', ')}>
         {segs.map((s, i) => (
           <div key={i} style={{ flex: s.count, background: `color-mix(in srgb, ${PHASE_COLOR[s.phase] ?? 'var(--z0)'} 30%, var(--surface))` }}>
@@ -246,11 +254,6 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
           </div>
         ))}
         {inRange(today) && <div className="phase-marker" style={{ left: `${pct(today)}%` }} title={t('navigation.today')} />}
-        {races.filter((r) => inRange(r.date)).map((r) => (
-          <span key={r.id} className="phase-flag" style={{ left: `${pct(r.date)}%` }} title={`${r.name} (${r.priority})`}>
-            <span className={`prio-sm prio prio-${r.priority}`}>{r.priority}</span>
-          </span>
-        ))}
       </div>
       <Inline className="spread small muted mt-2">
         <span>{fmtDate(start, { day: 'numeric', month: 'short' })}</span>

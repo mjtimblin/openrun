@@ -5,7 +5,7 @@ import { api, fmtDate, localizeDates, useApi, type Decision, type Readiness, typ
 import { Banner, Icon, Markdown, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
-import { tabHash } from '../routes'
+import { progressHash, tabHash } from '../routes'
 import { RADVICE, readinessLabel } from '../readiness'
 
 // Daily readiness: 0-100 score from HRV, sleep, resting HR, load and a 2-question check-in. When it
@@ -76,7 +76,7 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
   const sources: Record<string, string> = { ble: t('readiness.source.ble'), garmin: t('readiness.source.garmin'), zepp: t('readiness.source.zepp'), self: t('readiness.source.self'), activities: t('readiness.source.activities') }
   return (
     <Card className="readiness">
-      <CardHeader><h2>{t('readiness.heading')}</h2></CardHeader>
+      <CardHeader><h2>{t('readiness.heading')}</h2><a href={progressHash('health')}>{t('progress.health')} <Icon name="chevronRight" size="sm" /></a></CardHeader>
       <Inline className="gap-3 flex-nowrap">
         <div className={`ring ready-${st}`} style={{ background: `conic-gradient(currentColor ${r.score ?? 0}%, var(--surface-3) 0)` }} aria-label={r.score != null ? t('readiness.scoreOut100', { n: r.score }) : undefined}>
           {r.score != null ? <b className="num lead-text">{r.score}</b> : <Icon name={RICON[st]} size="lg" />}

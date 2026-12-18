@@ -8,7 +8,7 @@ import { PlanForm } from './PlanPage'
 import { planPrefs } from '../planPrefs'
 import RaceStrategy from '../components/RaceStrategy'
 import { t } from '../i18n'
-import { raceStrategyHash, raceStrategyId, tabSlug } from '../routes'
+import { progressHash, raceDetailId, raceStrategyHash, raceStrategyId, tabHash, tabSlug } from '../routes'
 
 type CalItem = { external_id: string; name: string; date: string | null; status: string; url: string; running: boolean }
 type CalEvent = { external_id: string; url: string; date: string | null; time: string | null; location: string | null; price: string | null; route: string | null; distances_km: number[] }
@@ -197,6 +197,7 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
       {!past && (
         <>
           <Button variant="primary" className="w-100 mb-3" onClick={() => onStrategy(r)}><Icon name="zap" />{t('races.raceStrategyPacePer')}</Button>
+          <div className="mb-3"><a href={progressHash('pred')}>{t('progress.predictions')} <Icon name="chevronRight" size="sm" /></a></div>
           <div className="field mb-2">{t('races.priority')}</div>
           <Segmented label={t('races.priority')} value={r.priority} disabled={busy} onChange={(v) => { if (v !== r.priority) update({ priority: v }) }} options={[['A', t('races.goal')], ['B', t('races.bTuneUp')], ['C', t('races.cTraining')]]} />
           <p className="small muted mt-2">{prioHelp()[r.priority]}</p>
@@ -227,13 +228,17 @@ export default function RacesPage({ plan, reload }: { plan: Plan | null; reload:
   const today = useTrainingDay()
   const { data, loading, reload: reloadRaces, setData } = useApi<Race[]>('/api/races')
   const [adding, setAdding] = useState(false)
-  const [openId, setOpen] = useState<number | null>(null)
+  const [openId, setOpenId] = useState<number | null>(raceDetailId)
+  const setOpen = (id: number | null) => {
+    if (id === null && raceDetailId()) history.replaceState(null, '', tabHash('races'))
+    setOpenId(id)
+  }
   const open = data?.find((race) => race.id === openId)
   const [planFor, setPlanFor] = useState<Race | null>(null)
   const [last, setLast] = useState<AddResult | null>(null)
   const [strategyId, setStrategyId] = useState<number | null>(raceStrategyId)
   useEffect(() => {
-    const onHash = () => setStrategyId(raceStrategyId())
+    const onHash = () => { setStrategyId(raceStrategyId()); setOpenId(raceDetailId()) }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
