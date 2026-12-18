@@ -171,10 +171,6 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       {summary}
       {d.coords.length < 2 && <p className="small muted">{t('activity.detail.noRoute')}</p>}
       {!d.streams.hr?.some(Boolean) && <p className="small muted">{t('activity.detail.noHeart')}</p>}
-      {rows.length > 1 && <div className="activity-cursor">
-        <input type="range" min={0} max={n} value={hover ?? selected ?? 0} aria-label={t('common.distance')} onChange={e => setSelected(+e.target.value)} />
-        <Inline className="small num">{renderPoint(point ?? rows[0])}</Inline>
-      </div>}
       {d.coords.length > 1 && (
         <Card className="p-0 overflow-hidden">
           <Suspense fallback={<Skeleton h={240} />}>

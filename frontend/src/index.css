@@ -674,8 +674,6 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .preview-weeks span { background: var(--surface-2); border-radius: 8px; padding: 8px; font-size: 14px; }
 .analysis-switch:not(:empty) { margin-bottom: 12px; }
 @media (min-width: 721px) { .sheet:has(.analysis-switch) { width: min(960px, 100%); } }
-.activity-cursor { position: sticky; top: 0; background: var(--surface); padding: 8px 0; z-index: 2; }
-.activity-cursor input { width: 100%; accent-color: var(--accent); }
 .sheet caption { text-align: left; padding: 8px 0; }
 .sheet td button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-text); }
 .mini-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
