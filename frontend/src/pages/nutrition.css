@@ -31,7 +31,7 @@
 @container (max-width: 540px) {
   .food-toolbar { flex-wrap: wrap; }
   .food-date { width: 100%; }
-  .food-date input::-webkit-date-and-time-value { text-align: center; }
+  .food-date input::-webkit-date-and-time-value { display: inline-flex; align-items: center; height: 100%; text-align: center; }
 }
 @container (max-width: 380px) {
   .food-overview { gap: 6px; }
