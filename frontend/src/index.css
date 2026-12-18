@@ -54,7 +54,9 @@
 html, body { margin: 0; }
 body {
   background: var(--bg); color: var(--text); font: 400 15px/22px var(--font);
-  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+  /* Preserve whole words during layout, with an emergency break for long text. */
+  overflow-wrap: break-word;
 }
 h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
 h1 { font-size: 28px; line-height: 34px; font-weight: 700; }
@@ -229,7 +231,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--control-height); padding: 8px 16px;
   border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-  max-width: 100%; font-weight: 600; line-height: 20px; text-align: center; overflow-wrap: anywhere;
+  max-width: 100%; font-weight: 600; line-height: 20px; text-align: center; overflow-wrap: break-word;
   cursor: pointer; transition: background .12s, border-color .12s;
 }
 .btn:hover:not(:disabled, .disabled) { border-color: var(--border-strong); background: var(--surface-3); text-decoration: none; }
@@ -286,7 +288,7 @@ input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; accent-col
 /* ---------- segmented ---------- */
 .seg { display: inline-flex; flex-shrink: 0; flex-wrap: wrap; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--r-md); max-width: 100%; }
 .seg button {
-  flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere;
+  flex: 1 1 auto; min-width: 0; overflow-wrap: break-word;
   min-height: calc(var(--control-height) - 6px); padding: 4px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2);
   font-weight: 600; font-size: 14px; line-height: 18px; cursor: pointer;
 }
@@ -306,7 +308,9 @@ input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; accent-col
 .mini-stats b { display: block; font: 700 20px/26px var(--font-num); font-feature-settings: "tnum"; }
 @media (max-width: 600px) {
   .grid.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-  .mini-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+  .mini-stats { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; }
+  .mini-stats > div { min-width: min-content; padding-inline: var(--s2); }
+  .mini-stats b { font-size: 18px; }
 }
 
 /* ---------- lists & tables ---------- */
@@ -323,11 +327,13 @@ button.list-row:hover { background: var(--surface-2); }
 .list-row.card { background: var(--surface); border: 1px solid var(--border); padding-inline: var(--s4); }
 .list-row.card:hover { background: var(--surface-2); border-color: var(--border-strong); }
 .list-row .right { margin-left: auto; text-align: right; flex: none; }
-table { width: 100%; border-collapse: collapse; }
+table { width: 100%; border-collapse: collapse; overflow-wrap: break-word; }
 th, td { text-align: left; padding: 0 var(--s3); height: 44px; border-bottom: 1px solid var(--border); font-size: 14px; }
 th { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 td.n, th.n { text-align: right; font-feature-settings: "tnum"; }
-.table-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--s2)); }
+.table-wrap { min-width: 0; overflow-x: auto; margin: 0 calc(-1 * var(--s2)); }
+.table-wrap :is(td.n, td.num) { white-space: nowrap; }
+.table-wrap td.num .btn { min-width: var(--control-height); padding-inline: var(--s1); }
 .users-table > table { min-width: 560px; }
 .markdown { min-width: 0; overflow-wrap: anywhere; }
 .markdown :is(ul, ol) { margin: 0 0 var(--s2); padding-inline-start: 20px; }
@@ -510,7 +516,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .seg button { padding-inline: var(--s2); }
   .seg-multi button { flex: 1 1 0; padding-inline: 0; }
   .hide-sm { display: none; }
-  th, td { padding: 0 6px; }
+  th, td { padding-inline: var(--s1); }
 }
 @media (max-width: 600px) {
   .sheet > .card-header { flex-wrap: nowrap; align-items: flex-start; }
@@ -533,7 +539,6 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 
 /* ---- race strategy */
 .strategy-summary { margin-top: var(--s4); }
-.strategy-summary b { overflow-wrap: anywhere; }
 .strategy-card { display: flex; flex-direction: column; gap: var(--s4); }
 .strategy-card > .form-actions { margin-top: auto; }
 .strategy-course-copy { overflow-wrap: anywhere; }
@@ -615,7 +620,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 @media (pointer: coarse), (max-width: 1100px) {
   .seg button, .btn-sm, details > summary, .addrun { min-height: 44px; height: auto; }
 }
-.chip-wrap { white-space: normal; height: auto; min-height: 28px; line-height: 1.35; padding-top: 4px; padding-bottom: 4px; }
+.chip-wrap { max-width: 100%; white-space: normal; height: auto; min-height: 28px; line-height: 1.35; padding-block: var(--s1); }
 .settings-section > h2 { margin-bottom: var(--s2); }
 .settings-options > .field { margin-bottom: var(--s1); }
 .settings-options > p { margin-top: var(--s2); margin-bottom: 0; }

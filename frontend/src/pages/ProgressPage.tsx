@@ -271,7 +271,7 @@ type PaceRestore = Decision & { workouts?: { id: number; date: string; title: st
 type Insights = { pending: PaceProposal | null; log: PaceRecord[]; sessions: PaceEvidence[]; auto: boolean; decision: Decision; undo_revision: number | null }
 
 function PaceRuns({ runs }: { runs: PaceEvidence[] }) {
-  return <Inline>{runs.map((run) => <Chip key={run.id} className={`${VERDICT[run.verdict]?.[1] ?? ''}`}>
+  return <Inline>{runs.map((run) => <Chip key={run.id} className={`chip-wrap ${VERDICT[run.verdict]?.[1] ?? ''}`}>
     {run.name ? `${run.name} · ` : ''}{fmtDate(run.date)} · {VERDICT[run.verdict]?.[0] ?? run.verdict}
   </Chip>)}</Inline>
 }
