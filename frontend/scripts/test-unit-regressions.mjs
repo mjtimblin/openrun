@@ -87,11 +87,11 @@ function appHarness(api) {
     useCallback: (fn) => fn, useEffect: (fn) => effects.push(fn),
     readHash: () => 'plan', inviteFromHash: () => null, resetFromHash: () => null,
     tabSlug: (tab) => tab, tabHash: (tab) => `#${tab}`, localizeHash() {},
-    getLang: () => 'en', setLang() {}, TABS: [], TITLES: {}, REPO_URL: '',
+    getLang: () => 'en', setLang() {}, PRIMARY: [], TITLES: {}, REPO_URL: '',
     window: { addEventListener() {}, removeEventListener() {}, setInterval() {}, clearInterval() {}, location: { hash: '' } },
     document: { addEventListener: (name, fn) => documentListeners.set(name, fn),
       removeEventListener: (name) => documentListeners.delete(name), visibilityState: 'visible' },
-    Banner: ({ children }) => React.createElement('div', null, children), Icon: noop, SyncChip: noop,
+    Banner: ({ children }) => React.createElement('div', null, children), Icon: noop, Segmented: noop, SyncChip: noop,
     Onboarding: noop, TodayPage: noop, PlanPage: () => React.useContext(TrainingDay), ActivitiesPage: noop, RacesPage: noop,
     ProgressPage: noop, CoachPage: noop, SettingsPage: noop, Tour: noop, AuthScreen: noop,
   })
