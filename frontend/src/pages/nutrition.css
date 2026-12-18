@@ -9,6 +9,7 @@
 .food-toolbar > :last-child { margin-inline-start: auto; }
 .food-date { display: flex; align-items: center; gap: 6px; width: 268px; }
 .food-date input { padding-inline: 8px; }
+.food-date input::-webkit-date-and-time-value { text-align: center; }
 .food-layout { display: grid; gap: var(--s4); grid-template-columns: minmax(340px, 2fr) minmax(0, 3fr); align-items: start; font-variant-numeric: tabular-nums; }
 .food-layout[aria-busy=true] { opacity: .55; }
 .food-entry b { flex: none; font-size: 14px; }
@@ -31,7 +32,7 @@
 @container (max-width: 540px) {
   .food-toolbar { flex-wrap: wrap; }
   .food-date { width: 100%; }
-  .food-date input::-webkit-date-and-time-value { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; text-align: center; }
+  .food-date input::-webkit-date-and-time-value { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
 }
 @container (max-width: 380px) {
   .food-overview { gap: 6px; }
