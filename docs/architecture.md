@@ -61,7 +61,7 @@ The model chooses what to do; the server computes paces from the athlete's VDOT 
 
 ## Frontend (`frontend/src/`)
 
-React + TypeScript + Vite, no UI framework. `pages/` are the six tabs (Today, Plan, Races, Progress, Coach, Settings); `components/` the shared pieces; `api.ts` the typed API client; `i18n.ts` + `locales/` the translations (`t()`); `index.css` the design tokens (light and dark). Charts use Recharts, maps Leaflet. The service worker (`public/sw.js`) only handles push notifications.
+React + TypeScript + Vite with React Bootstrap. `pages/` contains the tabs; `components/` the shared pieces; `api.ts` the typed API client; `i18n.ts` + `locales/` the translations (`t()`); `index.css` the design tokens (light and dark). Charts use Recharts, maps use [MapLibre GL JS](integrations.md#maps). The service worker (`public/sw.js`) only handles push notifications.
 
 ## Tests
 

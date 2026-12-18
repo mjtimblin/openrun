@@ -76,7 +76,6 @@ export const es = {
   'activity.detail.elevationProfile': "Perfil de altitud",
   'activity.detail.groundContact': "Contacto suelo",
   'activity.detail.heartRate': "Frecuencia cardiaca",
-  'activity.detail.mapOpenstreetmap': "mapa © OpenStreetMap",
   'activity.detail.max': "máx",
   'activity.detail.power': "Potencia",
   'activity.detail.runningForm': "Técnica de carrera",

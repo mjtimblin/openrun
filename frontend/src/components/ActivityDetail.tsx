@@ -244,9 +244,6 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
         {dy.power_w && <div><span className="micro">{t('activity.detail.power')}</span><b>{Math.round(dy.power_w)} <small>W</small></b></div>}
       </div>
       </div>)}
-      <p className="small muted m-0">
-        <Icon name="activity" size="sm" /> {fmtTime(d.activity.duration_s)} · {t('activity.detail.mapOpenstreetmap')}
-      </p>
     </Stack>
   )
 }

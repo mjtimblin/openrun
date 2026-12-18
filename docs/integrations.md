@@ -77,7 +77,9 @@ Zepp has no public API; the strap broadcasts the standard Bluetooth heart-rate p
 
 ## Maps
 
-[OpenStreetMap](https://www.openstreetmap.org) tiles through [Leaflet](https://leafletjs.com).
+[MapLibre GL JS](https://maplibre.org/) renders [OpenStreetMap](https://www.openstreetmap.org) data from [OpenFreeMap](https://openfreemap.org/) without an API key. Activity and race maps follow the app theme. OpenRun serves the [Positron and Dark styles and their shared sprites](../frontend/public/maps/) locally. The browser still fetches tile metadata, map tiles and font glyphs from OpenFreeMap on demand. The route is drawn locally.
+
+To change providers, set `VITE_MAP_STYLE_LIGHT` and `VITE_MAP_STYLE_DARK` to MapLibre style JSON URLs before building the frontend. For a single style, set both to the same URL. Include attribution in the style's sources or TileJSON. See [vector map options](vector-maps.md) for hosting details.
 
 ## Race calendar
 

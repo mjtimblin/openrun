@@ -134,4 +134,4 @@ OpenRun is free and built in spare time. If it helps your training, you can [buy
 
 [GNU Affero General Public License v3.0](LICENSE). You can use, modify and self-host OpenRun freely; if you run a modified version as a service for others, you must share your changes under the same license.
 
-Built on [python-garminconnect](https://github.com/cyberjunky/python-garminconnect), [FastAPI](https://fastapi.tiangolo.com), [React](https://react.dev), [Open-Meteo](https://open-meteo.com), [OpenStreetMap](https://www.openstreetmap.org) and [Leaflet](https://leafletjs.com).
+Built on [python-garminconnect](https://github.com/cyberjunky/python-garminconnect), [FastAPI](https://fastapi.tiangolo.com), [React](https://react.dev), [Open-Meteo](https://open-meteo.com), [OpenStreetMap](https://www.openstreetmap.org), [OpenFreeMap](https://openfreemap.org/) and [MapLibre GL JS](https://maplibre.org/).

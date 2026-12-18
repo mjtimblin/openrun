@@ -557,12 +557,13 @@ body.dragging, body.dragging * { cursor: grabbing !important; -webkit-user-selec
 .split-cum { white-space: nowrap; }
 .tips { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; line-height: 1.45; }
 .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.routemap { width: 100%; z-index: 0; }
-:root[data-theme="dark"] .routemap .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .routemap .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); } }
-.map-km span, .map-pin span { display: inline-block; transform: translate(-50%, -50%); background: var(--surface); color: var(--text); border: 2px solid var(--accent);
-  border-radius: 999px; font: 700 11px/1 system-ui, sans-serif; padding: 3px 6px; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
-.map-pin span { background: var(--accent); color: var(--accent-ink); }
+.routemap { width: 100%; z-index: 0; background: var(--surface-2); }
+.routemap .maplibregl-ctrl.maplibregl-ctrl-attrib { background: var(--surface); color: var(--text-2); font: 11px/18px var(--font); }
+.routemap .maplibregl-ctrl-attrib a { color: var(--text-2); }
+.map-km, .map-pin { background: var(--surface); color: var(--text); border: 2px solid var(--accent);
+  border-radius: var(--r-pill); font: 700 11px/1 var(--font); padding: 3px 6px; white-space: nowrap; box-shadow: var(--shadow-2); }
+.map-pin { background: var(--accent); color: var(--accent-ink); }
+.map-highlight { width: 16px; height: 16px; border: 2px solid white; border-radius: 50%; background: #111; pointer-events: none; }
 
 /* ---- strength & mobility */
 .exercises { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 10px; }

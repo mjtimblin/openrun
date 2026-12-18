@@ -74,7 +74,6 @@ export const en = {
   'activity.detail.elevationProfile': "Elevation profile",
   'activity.detail.groundContact': "Ground contact",
   'activity.detail.heartRate': "Heart rate",
-  'activity.detail.mapOpenstreetmap': "map © OpenStreetMap",
   'activity.detail.max': "max",
   'activity.detail.power': "Power",
   'activity.detail.runningForm': "Running form",
