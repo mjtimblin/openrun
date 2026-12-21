@@ -49,11 +49,13 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
               {l('Exercise', 'Ejercicio')}
               <select value={g.exercise} onChange={(e) => change({ exercise: e.target.value })}>
                 <option value="">—</option>
-                {Object.values(d.exercises).map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
+                {Object.values(d.exercises)
+                  .filter((x) => !d.archived[x.id] || x.id === g.exercise)
+                  .map((x) => (
+                    <option key={x.id} value={x.id} disabled={!!d.archived[x.id]}>
+                      {x.name} {d.archived[x.id] && l('Archived', 'Archivado')}
+                    </option>
+                  ))}
               </select>
             </label>
             {(['weight', 'reps', 'seconds'] as const).map((k, j) => (

@@ -182,11 +182,13 @@ export function StrengthWatch({
             <option value="">
               {l('Unresolved / use linked set', 'Sin resolver / usar serie vinculada')}
             </option>
-            {Object.values(d.exercises).map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
+            {Object.values(d.exercises)
+              .filter((x) => !d.archived[x.id])
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
           </select>
           {destination && (
             <select value={step} onChange={(e) => assign(e.target.value)}>

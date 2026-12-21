@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { StrengthProgress, Thresholds } from '../components/StrengthProgress'
 import { StrengthWatch } from '../components/StrengthWatch'
-import StrengthSchedule, { Agenda } from '../components/StrengthSchedule'
+import StrengthSchedule, { Agenda, Archive } from '../components/StrengthSchedule'
 import { Logger, Starts, History } from '../components/StrengthLog'
 import { useApi } from '../api'
 import {
@@ -27,7 +27,8 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
   const gym = structuredClone(gymDraft)
   const [machine, pick] = useState('home')
   const gyms = Object.values(d.gyms),
-    exercises = Object.values(d.exercises),
+    exercises = Object.values(d.exercises).filter((x) => !x.generic && !d.archived[x.id]),
+    archived = Object.values(d.exercises).filter((x) => !x.generic && d.archived[x.id]),
     unit = d.units.weight
   const matches = (s: string) => s.toLowerCase().includes(q.toLowerCase())
   if (gym) {
@@ -367,6 +368,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
         <button className="btn" onClick={() => edit(undefined)}>
           {l('Cancel', 'Cancelar')}
         </button>
+        {d.exercises[ex.id] && <Archive d={d} save={save} id={ex.id} onArchived={() => edit(undefined)} />}
       </section>
     )
   }
@@ -402,12 +404,27 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           + {l('New exercise', 'Nuevo ejercicio')}
         </button>
         {exercises
-          .filter((x) => !x.generic && matches(x.name))
+          .filter((x) => matches(x.name))
           .map((x) => (
             <button key={x.id} className="list-row" onClick={() => edit(x)}>
               {x.name} · {loading[x.loading]} · {fmt(x.loads[x.specific ? 'home' : 'shared']?.weight)} {unit}
             </button>
           ))}
+        {archived.length > 0 && (
+          <details>
+            <summary>
+              {l('Archived exercises', 'Ejercicios archivados')} · {archived.length}
+            </summary>
+            {archived
+              .filter((x) => matches(x.name))
+              .map((x) => (
+                <div className="list-row" key={x.id}>
+                  {x.name}
+                  <Archive d={d} save={save} id={x.id} />
+                </div>
+              ))}
+          </details>
+        )}
         <details open={!!q}>
           <summary>Garmin Connect · {Object.keys(d.catalog).length}</summary>
           {Object.entries(d.catalog)
@@ -462,7 +479,7 @@ export default function StrengthPage() {
       {live ? (
         <>
           <Logger key={live.id} d={d} s={live} refresh={setData} />
-          <details open={!Object.keys(d.exercises).length}>
+          <details open={!Object.values(d.exercises).some((x) => !x.generic && !d.archived[x.id])}>
             <summary>{l('Add an exercise or equipment', 'Añadir un ejercicio o material')}</summary>
             <LibraryEditor d={d} save={save} />
           </details>

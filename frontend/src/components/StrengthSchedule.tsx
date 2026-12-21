@@ -265,52 +265,7 @@ export default function StrengthSchedule({ d, save }: Props) {
   const gyms = Object.values(d.gyms),
     templates = Object.values(d.templates),
     active = (x: { id: string }) => !d.archived[x.id]
-  const archive = (id: string) => {
-    if (d.archived[id])
-      return (
-        <button className="btn" onClick={() => save('restore', { id })}>
-          {l('Restore', 'Restaurar')}
-        </button>
-      )
-    const refs = [
-      ...templates.filter((t) => t.groups.some((g) => g.slots.some((s) => s.exercise === id))),
-      ...Object.values(d.plans).filter((p) => p.schedules.some((r) => r.template === id)),
-    ]
-    const choices = (d.exercises[id] ? Object.values(d.exercises) : d.templates[id] ? templates : []).filter(
-      (x) => x.id !== id && active(x),
-    )
-    return (
-      <details>
-        <summary>{l('Archive', 'Archivar')}</summary>
-        <p>
-          {l('Linked: ', 'Vinculados: ')}
-          {refs.map((x) => x.name).join(', ') || '—'}
-        </p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            save('archive', { id, replacement: new FormData(e.currentTarget).get('replacement') })
-          }}
-        >
-          {choices.length > 0 && (
-            <select name="replacement" aria-label={l('Replacement', 'Reemplazo')}>
-              <option value="">
-                {d.templates[id]
-                  ? l('Cancel future uses', 'Cancelar usos futuros')
-                  : l('Keep references marked archived', 'Mantener referencias archivadas')}
-              </option>
-              {choices.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {l('Replace with', 'Sustituir por')} {x.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <button className="btn">{l('Confirm archive', 'Confirmar archivo')}</button>
-        </form>
-      </details>
-    )
-  }
+  const archive = (id: string) => <Archive d={d} save={save} id={id} />
   if (t) {
     const update = () => edit(t)
     return (
@@ -378,6 +333,11 @@ export default function StrengthSchedule({ d, save }: Props) {
                           update()
                         }}
                       >
+                        {ex && d.archived[ex.id] && (
+                          <option value={ex.id} disabled>
+                            {ex.name} · {l('Archived', 'Archivado')}
+                          </option>
+                        )}
                         <Options items={names(Object.values(d.exercises).filter(active))} />
                       </select>
                     </label>
@@ -748,15 +708,69 @@ export default function StrengthSchedule({ d, save }: Props) {
           + {l('Plan', 'Plan')}
         </button>
       </section>
-      <details>
-        <summary>{l('Archive exercises', 'Archivar ejercicios')}</summary>
-        {Object.values(d.exercises).map((x) => (
-          <div key={x.id}>
-            {x.name}
-            {archive(x.id)}
-          </div>
-        ))}
-      </details>
     </>
+  )
+}
+
+export function Archive({ d, save, id, onArchived }: Props & { id: string; onArchived?: () => void }) {
+  if (d.archived[id])
+    return (
+      <button className="btn" onClick={() => save('restore', { id })}>
+        {l('Restore', 'Restaurar')}
+      </button>
+    )
+  const exercise = d.exercises[id]
+  const templates = Object.values(d.templates)
+  const refs = [
+    ...templates.filter((t) => t.groups.some((g) => g.slots.some((s) => s.exercise === id))),
+    ...Object.values(d.plans).filter((p) => p.schedules.some((r) => r.template === id)),
+  ]
+  const choices = (
+    exercise ? Object.values(d.exercises).filter((x) => !x.generic) : d.templates[id] ? templates : []
+  ).filter((x) => x.id !== id && !d.archived[x.id])
+  return (
+    <details>
+      <summary>{exercise ? l('Delete exercise', 'Eliminar ejercicio') : l('Archive', 'Archivar')}</summary>
+      {exercise && (
+        <p>
+          {l(
+            `Archive ${exercise.name}? Your workout history stays intact. You can restore it later.`,
+            `¿Archivar ${exercise.name}? Se conserva tu historial de entrenamientos. Puedes restaurarlo después.`,
+          )}
+        </p>
+      )}
+      <p>
+        {l('Linked: ', 'Vinculados: ')}
+        {refs.map((x) => x.name).join(', ') || '—'}
+      </p>
+      <form
+        className="vstack"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          const replacement = new FormData(e.currentTarget).get('replacement')
+          if (await save('archive', { id, replacement })) onArchived?.()
+        }}
+      >
+        {choices.length > 0 && (!exercise || refs.length > 0) && (
+          <select name="replacement" aria-label={l('Replacement', 'Reemplazo')}>
+            <option value="">
+              {d.templates[id]
+                ? l('Cancel future uses', 'Cancelar usos futuros')
+                : l('Keep references marked archived', 'Mantener referencias archivadas')}
+            </option>
+            {choices.map((x) => (
+              <option key={x.id} value={x.id}>
+                {l('Replace with', 'Sustituir por')} {x.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button className="btn">
+          {exercise
+            ? l('Confirm deletion', 'Confirmar eliminación')
+            : l('Confirm archive', 'Confirmar archivo')}
+        </button>
+      </form>
+    </details>
   )
 }
