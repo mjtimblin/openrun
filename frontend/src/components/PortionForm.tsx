@@ -1,3 +1,4 @@
+import { HelpField } from '../ui'
 import { Field, Stack } from '../design'
 import { useState, type ReactNode } from 'react'
 import { locale, t } from '../i18n'
@@ -24,9 +25,9 @@ export default function PortionForm({ food, initial, submit, save, remove, child
   return <form className="food-step" onSubmit={e => { e.preventDefault(); save({ food_id: food.id, quantity: amount, measure }) }}>
     <Stack className="food-content">
       <div className="food-portion">
-        <Field>{t('nutrition.quantity')}
+        <HelpField label={t('nutrition.quantity')} help={t('help.quantity')}>
           <input type="number" inputMode="decimal" required min={.001 / scale} max={10000 / scale} step="any" value={quantity} onChange={e => setQuantity(e.target.value)} />
-        </Field>
+        </HelpField>
         {units.length ? <Field>{t('nutrition.unit')}
           <select value={measure ?? ''} onChange={e => {
             const index = e.target.value === '' ? null : Number(e.target.value)

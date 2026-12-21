@@ -1,10 +1,12 @@
+import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
+import { HelpField } from '../ui'
 import { api, useApi } from '../api'
 import { tabHash } from '../routes'
 import {
+  effortHelp,
   endpoint,
   fmt,
-  l,
   loading,
   send,
   targetHelp,
@@ -26,7 +28,7 @@ const finished = (d: Library) =>
     .sort((a, b) => b.performed.localeCompare(a.performed) || b.ended - a.ended)
 const result = (a: Actual) =>
   a.skip
-    ? l('Skipped', 'Omitida')
+    ? t('strength.skipped')
     : `${a.seconds != null ? a.seconds + 's' : (a.reps ?? '—')}${a.right_reps != null ? ' / ' + a.right_reps : ''} × ${a.band || fmt(a.weight)}${a.right != null ? ' / ' + fmt(a.right) : ''}`
 const number = (v: string) => (v === '' ? null : Number(v))
 
@@ -67,19 +69,19 @@ function Fields({ a, set, unit }: { a: Actual; set: (a: Actual) => void; unit: s
     <>
       <div className="form-row">
         {(['weight', 'right', 'reps', 'right_reps', 'seconds', 'rir', 'rpe', 'rest'] as const).map((k, i) => (
-          <label key={k}>
-            {
+          <HelpField key={k} help={effortHelp(k)}
+            label={
               [
-                l('Weight', 'Peso') + ' · ' + unit,
-                l('Right ', 'Derecha ') + unit,
-                l('Reps', 'Repeticiones'),
-                l('Right reps', 'Reps derecha'),
-                l('Duration (s)', 'Duración (s)'),
-                l('Reps in reserve (RIR)', 'Repeticiones en reserva (RIR)'),
-                l('Effort (RPE 1–10)', 'Esfuerzo (RPE 1–10)'),
-                l('Rest (s)', 'Descanso (s)'),
+                t('strength.weight') + ' · ' + unit,
+                t('strength.right') + ' ' + unit,
+                t('strength.reps'),
+                t('strength.rightReps'),
+                t('strength.durationSeconds'),
+                t('strength.repsInReserveRir'),
+                t('strength.effortRpe'),
+                t('strength.restSeconds'),
               ][i]
-            }
+            }>
             <input
               type="number"
               inputMode="decimal"
@@ -89,24 +91,24 @@ function Fields({ a, set, unit }: { a: Actual; set: (a: Actual) => void; unit: s
               value={a[k] ?? ''}
               onChange={(e) => set({ ...a, [k]: number(e.target.value) })}
             />
-          </label>
+          </HelpField>
         ))}
       </div>
       <label>
-        {l('Notes', 'Notas')}
+        {t('strength.notes')}
         <input
-          placeholder={l('How did this set feel?', '¿Cómo te sentiste en esta serie?')}
+          placeholder={t('strength.howDidThisSetFeel')}
           value={a.notes ?? ''}
           onChange={(e) => set({ ...a, notes: e.target.value })}
         />
       </label>
       <label>
         <input type="checkbox" checked={!!a.failed} onChange={() => set({ ...a, failed: !a.failed })} />{' '}
-        {l('Failure', 'Fallo')}
+        {t('strength.failure')}
       </label>
       <label>
         <input type="checkbox" checked={!!a.limited} onChange={() => set({ ...a, limited: !a.limited })} />{' '}
-        {l('Stopped at effort target', 'Paré al alcanzar el esfuerzo previsto')}
+        {t('strength.stoppedAtEffortTarget')}
       </label>
     </>
   )
@@ -173,7 +175,7 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
       try {
         const latest = await api.get<Library>(endpoint)
         if (latest.owner !== d.owner || latest.contract_revision !== d.contract_revision)
-          throw Error(l('Account or units changed', 'Han cambiado la cuenta o las unidades'))
+          throw Error(t('strength.accountOrUnitsChanged'))
         const next = await send(latest, 'record', { id: s.id, events: pending }, false)
         if (next) {
           const remaining = (JSON.parse(localStorage.getItem(key) ?? '[]') as Event[]).filter(
@@ -232,7 +234,7 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
       ) ||
         (a.rpe != null && (a.rpe < 1 || a.rpe > 10)))
     ) {
-      warn(l('Check set values. RPE must be 1–10.', 'Revisa la serie. El RPE debe ser 1–10.'))
+      warn(t('strength.invalidSetValues'))
       return
     }
     const events = [
@@ -305,12 +307,12 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
         {s.name} · {Math.floor((now - s.started) / 60000)} min
       </h2>
       <div role="status">
-        {pending.length ? l('Pending', 'Pendiente') : l('Saved', 'Guardado')} · {Object.keys(actual).length}/
+        {pending.length ? t('strength.pending') : t('common.saved')} · {Object.keys(actual).length}/
         {s.work.length + pending.filter((e) => e.add).length} {warning}
       </div>
       <label>
         <input type="checkbox" checked={wake} onChange={() => keep(!wake)} />
-        {l('Keep screen on', 'Mantener pantalla encendida')}
+        {t('strength.keepScreenOn')}
       </label>
       {!!rest && (
         <div>
@@ -340,20 +342,20 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
           </p>
           {x && (
             <strong>
-              {x.warmup ? l('Warm-up', 'Calentamiento') : x.name} · {x.target} × {fmt(x.weight)}{' '}
+              {x.warmup ? t('strength.warmUp') : x.name} · {x.target} × {fmt(x.weight)}{' '}
               {d.units.weight} {x.rir != null && `${x.rir} RIR`}{' '}
               {'optional' in x &&
                 !!x.optional &&
-                l('Similar work done; optional', 'Trabajo similar realizado; opcional')}
+                t('strength.similarWorkDoneOptional')}
             </strong>
           )}
           {last && (
             <p>
-              {l('Previous', 'Anterior')}: {result(last)} {d.units.weight}
+              {t('strength.previous')}: {result(last)} {d.units.weight}
             </p>
           )}
           <label>
-            {l('Exercise for this set', 'Ejercicio de esta serie')}
+            {t('strength.exerciseForThisSet')}
             <select value={ex.id} onChange={(e) => choose(e.target.value, !!extra)}>
               {choices
                 .sort((a, b) => score(b) - score(a))
@@ -367,14 +369,14 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
           {extra && (
             <label>
               <input type="checkbox" checked={warm} onChange={() => mark(!warm)} />
-              {l('Warm-up', 'Calentamiento')}
+              {t('strength.warmUp')}
             </label>
           )}
           <Fields a={a} set={edit} unit={d.units.weight} />
           {m?.plates?.length && left != null && x?.exercise === a.exercise ? (
             <details>
               <summary>
-                {l('Plates', 'Discos')} · {fmt(m.base)} {d.units.weight}
+                {t('strength.plates')} · {fmt(m.base)} {d.units.weight}
               </summary>
               {plates(m, left, side ? (a.right ?? left) : left, previous[ex.id]).map(([k, [u, v]]) => (
                 <button
@@ -397,10 +399,10 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
           ) : null}
           <div className="hstack align-items-end">
             <button className="btn btn-primary" onClick={() => record()}>
-              {l('Confirm set', 'Confirmar serie')}
+              {t('strength.confirmSet')}
             </button>
             <button className="btn" onClick={() => (extra ? select() : record(true))}>
-              {l('Skip', 'Omitir')}
+              {t('strength.skip')}
             </button>
           </div>
         </>
@@ -408,19 +410,16 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
       {!ex && (
         <p className="form-hint">
           {choices.length
-            ? l('Choose an exercise below to log a set.', 'Elige un ejercicio para registrar una serie.')
-            : l(
-                'Add an exercise in the library below to log your first set.',
-                'Añade un ejercicio en la biblioteca de abajo para registrar tu primera serie.',
-              )}
+            ? t('strength.chooseExerciseHelp')
+            : t('strength.addExerciseHelp')}
         </p>
       )}
       <select
-        aria-label={l('Add set', 'Añadir serie')}
+        aria-label={t('strength.addSet')}
         value=""
         onChange={(e) => choose(e.target.value, true)}
       >
-        <option value="">+ {l('Add set', 'Añadir serie')}</option>
+        <option value="">+ {t('strength.addSet')}</option>
         {choices.map((e) => (
           <option key={e.id} value={e.id}>
             {e.name}
@@ -428,22 +427,22 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
         ))}
       </select>
       <details>
-        <summary>{l('Finish early', 'Terminar antes')}</summary>
+        <summary>{t('strength.finishEarly')}</summary>
         <label>
-          {l('Reason', 'Motivo')}
+          {t('strength.reason')}
           <input
-            placeholder={l('Ran out of time', 'Falta de tiempo')}
+            placeholder={t('strength.ranOutOfTime')}
             value={reason}
             onChange={(e) => why(e.target.value)}
           />
         </label>
         <label>
-          {l('Reschedule remaining', 'Reprogramar pendientes')}
+          {t('strength.rescheduleRemaining')}
           <input type="date" min={d.today} value={date} onChange={(e) => move(e.target.value)} />
         </label>
       </details>
       <button className="btn" disabled={!!pending.length} onClick={finish}>
-        {l('Finish', 'Finalizar')}
+        {t('strength.finish')}
       </button>
     </section>
   )
@@ -455,23 +454,20 @@ export function Starts({ d, save }: Props) {
     [template, pick] = useState('')
   return (
     <div className="card vstack strength-start">
-      <h2>{l('Start a workout', 'Iniciar sesión de fuerza')}</h2>
+      <h2>{t('strength.startAWorkout')}</h2>
       <p className="form-hint">
-        {l(
-          'Start empty to add sets as you go, or choose a saved template. Pick an earlier date to log a past workout.',
-          'Empieza en blanco para añadir series sobre la marcha o elige una plantilla guardada. Selecciona una fecha anterior para registrar otra sesión.',
-        )}
+        {t('strength.emptyWorkoutHelp')}
       </p>
       <div className="form-row">
         <label>
-          {l('Training date', 'Fecha de entrenamiento')}
+          {t('strength.trainingDate')}
           <input type="date" max={d.today} value={day} onChange={(e) => date(e.target.value)} />
         </label>
         {Object.keys(d.gyms).length > 0 && (
           <label>
-            {l('Gym', 'Gimnasio')}
+            {t('strength.gym')}
             <select value={gym} onChange={(e) => selectGym(e.target.value)}>
-              <option value="">{l('Default gym', 'Gimnasio predeterminado')}</option>
+              <option value="">{t('strength.defaultGym')}</option>
               {Object.values(d.gyms).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -481,9 +477,9 @@ export function Starts({ d, save }: Props) {
           </label>
         )}
         <label>
-          {l('Workout', 'Sesión')}
+          {t('strength.workout')}
           <select value={template} onChange={(e) => pick(e.target.value)}>
-            <option value="">{l('Empty workout', 'Sesión vacía')}</option>
+            <option value="">{t('strength.emptyWorkout')}</option>
             {Object.values(d.templates)
               .filter((t) => !d.archived[t.id])
               .map((t) => (
@@ -503,13 +499,13 @@ export function Starts({ d, save }: Props) {
             at: Date.now(),
             template,
             gym,
-            name: l('Strength', 'Fuerza'),
+            name: t('common.strength'),
             date: day,
             performed: day,
           })
         }
       >
-        {day < d.today ? l('Log workout', 'Registrar sesión') : l('Start workout', 'Empezar a entrenar')}
+        {day < d.today ? t('strength.logWorkout') : t('strength.startWorkout')}
       </button>
     </div>
   )
@@ -535,19 +531,19 @@ function Repeat({ d, save, s }: Props & { s: Session }) {
   }
   return (
     <details>
-      <summary>{l('Repeat session', 'Repetir sesión')}</summary>
+      <summary>{t('strength.repeatSession')}</summary>
       <label>
-        {l('Use for this workout', 'Usar en esta sesión')}
+        {t('strength.useForThisWorkout')}
         <select value={mode} disabled={!!preview} onChange={(e) => choose(e.target.value)}>
-          <option value="current">{l('Current weights', 'Pesos actuales')}</option>
-          <option value="original">{l('Original targets', 'Objetivos originales')}</option>
-          <option value="actual">{l('Actual sets', 'Series realizadas')}</option>
+          <option value="current">{t('strength.currentWeights')}</option>
+          <option value="original">{t('strength.originalTargets')}</option>
+          <option value="actual">{t('strength.actualSets')}</option>
         </select>
       </label>
       {error && <p role="alert">{error}</p>}
       {!preview ? (
         <button className="btn" onClick={prepare}>
-          {l('Preview', 'Vista previa')}
+          {t('strength.preview')}
         </button>
       ) : (
         <form
@@ -580,11 +576,11 @@ function Repeat({ d, save, s }: Props & { s: Session }) {
                   <label key={k}>
                     {
                       [
-                        l('Target', 'Objetivo'),
-                        l('Right target', 'Objetivo derecho'),
+                        t('strength.target'),
+                        t('strength.rightTarget'),
                         d.units.weight,
-                        l('Right', 'Derecha') + ' ' + d.units.weight,
-                        l('Rest (s)', 'Descanso (s)'),
+                        t('strength.right') + ' ' + d.units.weight,
+                        t('strength.restSeconds'),
                       ][i]
                     }
                     <input
@@ -600,9 +596,9 @@ function Repeat({ d, save, s }: Props & { s: Session }) {
               )}
             </fieldset>
           ))}
-          <button className="btn btn-primary">{l('Start', 'Empezar')}</button>
+          <button className="btn btn-primary">{t('strength.start')}</button>
           <button type="button" className="btn" onClick={() => show(undefined)}>
-            {l('Cancel', 'Cancelar')}
+            {t('common.cancel')}
           </button>
         </form>
       )}
@@ -614,13 +610,10 @@ export function History({ d, save }: { d: Library; save?: Save }) {
   const [correction, change] = useState<{ id: string; step: string; a: Actual }>()
   return (
     <section className="card vstack">
-      <h2>{l('Strength history', 'Historial de fuerza')}</h2>
+      <h2>{t('strength.strengthHistory')}</h2>
       {!finished(d).length && (
         <p className="form-hint">
-          {l(
-            'Finish a workout to review or repeat it here.',
-            'Termina una sesión para revisarla o repetirla aquí.',
-          )}
+          {t('strength.historyEmpty')}
         </p>
       )}
       {finished(d).map((s) => (
@@ -649,7 +642,7 @@ export function History({ d, save }: { d: Library; save?: Save }) {
                         const ex = d.exercises[x.exercise]
                         if (
                           confirm(
-                            `${x.name} · ${result(a)} ${d.units.weight} · ${x.machine.name || l('Shared', 'Compartido')}\n${l('Use this working weight?', '¿Usar este peso de trabajo?')}`,
+                            `${x.name} · ${result(a)} ${d.units.weight} · ${x.machine.name || t('strength.shared')}\n${t('strength.useThisWorkingWeight')}`,
                           )
                         )
                           save('exercise', {
@@ -658,7 +651,7 @@ export function History({ d, save }: { d: Library; save?: Save }) {
                           })
                       }}
                     >
-                      {l('Review weight', 'Revisar peso')}
+                      {t('strength.reviewWeight')}
                     </button>
                   )}
                 {save && (
@@ -696,7 +689,7 @@ export function History({ d, save }: { d: Library; save?: Save }) {
                           change(undefined)
                       }}
                     >
-                      {l('Correct', 'Corregir')}
+                      {t('strength.correct')}
                     </button>
                   </>
                 )}
@@ -710,15 +703,15 @@ export function History({ d, save }: { d: Library; save?: Save }) {
                 className="btn"
                 onClick={() => save('save_template', { id: s.id, template: uid(), name: s.name })}
               >
-                {l('Save template', 'Guardar plantilla')}
+                {t('strength.saveTemplate')}
               </button>
               {!s.template && (
                 <select
-                  aria-label={l('Link to scheduled session', 'Vincular a sesión programada')}
+                  aria-label={t('strength.linkToScheduledSession')}
                   value=""
                   onChange={(e) => save('link', { id: s.id, destination: e.target.value })}
                 >
-                  <option value="">{l('Link to', 'Vincular a')}</option>
+                  <option value="">{t('strength.linkTo')}</option>
                   {Object.values(d.sessions)
                     .filter((o) => o.status === 'planned')
                     .map((o) => (
@@ -744,8 +737,8 @@ export function StrengthSummary({ today }: { today?: string }) {
   )
   return today ? (
     <a className="btn" href={tabHash('strength') + (active ? '/' + active.id : '')}>
-      {active?.status === 'live' ? l('Resume', 'Reanudar') : l('Start', 'Iniciar')} ·{' '}
-      {active?.name ?? l('Strength', 'Fuerza')}
+      {active?.status === 'live' ? t('strength.resume') : t('strength.startAction')} ·{' '}
+      {active?.name ?? t('common.strength')}
     </a>
   ) : (
     <History d={data} />

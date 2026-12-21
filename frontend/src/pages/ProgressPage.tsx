@@ -6,7 +6,7 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceArea, ResponsiveContai
 import ChartTooltip from '../components/ChartTooltip'
 import { api, daysBetween, DIST_LABEL, fmtDate, fmtMonth, garminActivityUrl, useApi, VERDICT, type Decision } from '../api'
 import { useTrainingDay } from '../trainingDay'
-import { Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
+import { Help, Banner, Empty, Icon, Segmented, Skeleton, StatTile } from '../ui'
 import { t } from '../i18n'
 import { progressHash, progressSection, tabHash, type ProgressSection as Section } from '../routes'
 type PR = { time_s: number; time: string; pace: string; pace_s_km: number; date: string; approx: boolean; name?: string; external_id?: string; source?: string }
@@ -120,7 +120,7 @@ function PredictionsView({ goal }: { goal?: string }) {
       )}
       {msg && <Banner tone="ok">{msg}</Banner>}
       <Card>
-        <CardHeader><span className="micro">{t('progress.racePrediction')}</span>{data.consensus_vdot && <Chip className="num">{t('progress.consensusVdot')} {data.consensus_vdot}</Chip>}</CardHeader>
+        <CardHeader><span className="micro">{t('progress.racePrediction')}<Help label={t('progress.racePrediction')} text={t('help.prediction')} /></span>{data.consensus_vdot && <Chip className="num">{t('progress.consensusVdot')} {data.consensus_vdot}</Chip>}</CardHeader>
         <div className="only-mobile list">
           {distances.map((k) => (
             <div key={k} className="list-row flex-column align-items-stretch gap-1">
@@ -154,7 +154,7 @@ function PredictionsView({ goal }: { goal?: string }) {
       <PaceInsightsCard onApplied={reload} />
       {data.trend.length > 1 && (
         <Card>
-          <CardHeader><span className="micro">{t('progress.fitnessTrendVdotMonth')}</span></CardHeader>
+          <CardHeader><span className="micro">{t('progress.fitnessTrendVdotMonth')}<Help label={t('progress.fitnessTrendVdotMonth')} text={t('help.vdot')} /></span></CardHeader>
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={data.trend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid stroke={c.border} vertical={false} />
@@ -191,11 +191,11 @@ function LoadView() {
         </Banner>
       )}
       <div className="grid stats">
-        <StatTile label={t('common.fitness')} value={last ? Math.round(last.ctl) : '–'} sub={t('progress.trainingLastSixWeeks')} />
-        <StatTile label={t('progress.fatigue')} value={last ? Math.round(last.atl) : '–'} sub={t('progress.trainingLastSevenDays')} />
-        <StatTile label={t('progress.freshness')} value={last ? Math.round(last.tsb) : '–'} sub={t('progress.fitnessFatigueBetweenTen')} />
-        <StatTile label={t('common.loadVsUsual')} value={acwr ?? '–'} tone={acwr && acwr > 1.5 ? 'bad' : acwr && acwr > 1.3 ? 'warn' : ''} sub={t('progress.lastWeekLastFour')} />
-        <StatTile label={t('progress.levelHr')} value={est.data?.vdot ?? '–'} sub={est.data ? t('progress.vdotEstimatedRunsRough', { n: est.data.n_runs }) : t('progress.needsMaxRestingHr')} />
+        <StatTile label={t('common.fitness')} help={t('help.fitness')} value={last ? Math.round(last.ctl) : '–'} sub={t('progress.trainingLastSixWeeks')} />
+        <StatTile label={t('progress.fatigue')} help={t('help.fatigue')} value={last ? Math.round(last.atl) : '–'} sub={t('progress.trainingLastSevenDays')} />
+        <StatTile label={t('progress.freshness')} help={t('help.freshness')} value={last ? Math.round(last.tsb) : '–'} sub={t('progress.fitnessFatigueBetweenTen')} />
+        <StatTile label={t('common.loadVsUsual')} help={t('help.load')} value={acwr ?? '–'} tone={acwr && acwr > 1.5 ? 'bad' : acwr && acwr > 1.3 ? 'warn' : ''} sub={t('progress.lastWeekLastFour')} />
+        <StatTile label={t('progress.levelHr')} help={t('help.vdot')} value={est.data?.vdot ?? '–'} sub={est.data ? t('progress.vdotEstimatedRunsRough', { n: est.data.n_runs }) : t('progress.needsMaxRestingHr')} />
       </div>
       <Card>
         <CardHeader><span className="micro">{t('progress.fitnessFatigueFreshness')}</span></CardHeader>
@@ -227,7 +227,7 @@ function HealthView() {
   return (
     <Stack>
       <Card>
-        <CardHeader><span className="micro">{t('progress.overnightHrvRmssd')}</span></CardHeader>
+        <CardHeader><span className="micro">{t('progress.overnightHrvRmssd')}<Help label={t('progress.overnightHrvRmssd')} text={t('help.hrv')} /></span></CardHeader>
         <p className="small muted">{t('progress.bandNormalRange60')}</p>
         {!rows.some((r) => r.hrv_rmssd) ? <Empty icon="heart" title={t('progress.noHrvYet')}>{t('progress.garminZeppMeasurementChest')}</Empty> : (
           <ResponsiveContainer width="100%" height={220}>
@@ -243,7 +243,7 @@ function HealthView() {
         )}
       </Card>
       <Card>
-        <CardHeader><span className="micro">{t('progress.sleepRestingHr')}</span></CardHeader>
+        <CardHeader><span className="micro">{t('progress.sleepRestingHr')}<Help label={t('progress.sleepRestingHr')} text={t('help.restHr')} /></span></CardHeader>
         {!rows.some((r) => r.sleep_score || r.rest_hr) ? <Empty icon="moon" title={t('progress.noData')} /> : (
           <ResponsiveContainer width="100%" height={220}>
             <LineChart data={rows} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
@@ -296,7 +296,7 @@ function PaceInsightsCard({ onApplied }: { onApplied: () => void }) {
   }
   return (
     <Card>
-      <CardHeader><span className="micro">{t('progress.automaticPacesPostRun')}</span><Chip className={`${data.auto ? 'chip-good' : ''}`}>{data.auto ? t('progress.automatic') : t('common.manual')}</Chip></CardHeader>
+      <CardHeader><span className="micro">{t('progress.automaticPacesPostRun')}<Help label={t('progress.automaticPacesPostRun')} text={t('help.vdot')} /></span><Chip className={`${data.auto ? 'chip-good' : ''}`}>{data.auto ? t('progress.automatic') : t('common.manual')}</Chip></CardHeader>
       <p className="small text-2">{t('progress.eachQualitySessionCompared')}</p>
       {data.sessions.length > 0 ? (
         <PaceRuns runs={data.sessions} />

@@ -191,7 +191,7 @@ function coachHarness(fetch) {
       useEffect: noop, useRef: () => ({ current: null }),
     },
     '../api': { useApi: () => ({ data: { configured: true } }) },
-    '../ui': { Banner: ({ children }) => React.createElement('div', { role: 'alert' }, children), Icon: noop, Markdown },
+    '../ui': { Banner: ({ children }) => React.createElement('div', { role: 'alert' }, children), Help: noop, Icon: noop, Markdown },
     '../i18n': { getLang: () => 'en', t },
     '../routes': { tabHash: (tab) => `#${tab}` },
   }
@@ -393,7 +393,7 @@ test('the race form converts manual entries and calendar presets without changin
   let submitted
   const context = vm.createContext({ ...design,
     React, ...units, t, prioHelp: () => ({}), useTrainingDay: () => '2027-01-01',
-    Sheet: noop, Segmented: noop, DateBox: noop, Icon: noop,
+    Sheet: noop, Segmented: noop, DateBox: noop, Icon: noop, Help: noop, HelpField: noop,
     useState(initial) {
       const index = slot++
       if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial

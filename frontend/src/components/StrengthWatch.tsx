@@ -1,6 +1,7 @@
+import { t } from '../i18n'
 import { useState } from 'react'
 import { api } from '../api'
-import { endpoint, l, fmt, type Library, type Save } from '../strength'
+import { endpoint, fmt, type Library, type Save } from '../strength'
 
 export type WatchData = {
   verified: boolean
@@ -53,18 +54,15 @@ export function StrengthWatch({
   return (
     <div className="vstack">
       <section className="card vstack">
-        <h2>{l('Garmin workout preview', 'Vista previa de sesiones en Garmin')}</h2>
+        <h2>{t('strength.garminWorkoutPreview')}</h2>
         {!d.verified && (
           <p>
-            {l(
-              'Delivery disabled pending Forerunner 970 verification.',
-              'Envío desactivado hasta verificar el Forerunner 970.',
-            )}
+            {t('strength.deliveryDisabledPendingForerunner970')}
           </p>
         )}
         {d.verified && (
           <button className="btn" disabled={busy} onClick={() => request('/send')}>
-            {l('Send eligible sessions', 'Enviar sesiones compatibles')}
+            {t('strength.sendEligibleSessions')}
           </button>
         )}
         {d.watch.map((b) => {
@@ -76,21 +74,21 @@ export function StrengthWatch({
                 {
                   (
                     {
-                      sent: l('Sent', 'Enviado'),
-                      pending: l('Pending', 'Pendiente'),
-                      failed: l('Failed · retry', 'Error · reintentar'),
-                      review: l('Review', 'Revisar'),
-                      uploading: l('Check Garmin before retrying', 'Comprueba Garmin antes de reintentar'),
+                      sent: t('strength.sent'),
+                      pending: t('strength.pending'),
+                      failed: t('strength.failedRetry'),
+                      review: t('strength.review'),
+                      uploading: t('strength.checkGarminBeforeRetrying'),
                     } as Record<string, string>
                   )[b.state]
                 }
               </summary>
               {b.previous && (
-                <p>{l('An older revision is still on Garmin.', 'Garmin conserva una versión anterior.')}</p>
+                <p>{t('strength.garminOutdated')}</p>
               )}
               {d.verified && b.pending.length > 0 && !b.blocks.length && (
                 <button className="btn" onClick={() => save('watch', { ids: b.ids, approve: true })}>
-                  {l('Accept these differences', 'Aceptar estas diferencias')}
+                  {t('strength.acceptTheseDifferences')}
                 </button>
               )}
               {b.ids.flatMap((id) =>
@@ -102,24 +100,24 @@ export function StrengthWatch({
               )}
               <p>{[...b.blocks, ...Object.values(b.differences).flat()].join(' · ')}</p>
               <button className="btn" onClick={() => save('watch', { ids: b.ids, exclude: true })}>
-                {l('Exclude', 'Excluir')}
+                {t('strength.exclude')}
               </button>
               {b.ids.length > 1 ? (
                 <button className="btn" onClick={() => save('watch', { ids: [s.id] })}>
-                  {l('Separate', 'Separar')}
+                  {t('strength.separate')}
                 </button>
               ) : (
                 <select
-                  aria-label={l('Combine with', 'Combinar con')}
+                  aria-label={t('strength.combineWith')}
                   value=""
                   onChange={(e) =>
                     save('watch', {
                       ids: [s.id, e.target.value],
-                      remember: confirm(l('Remember pairing?', '¿Recordar combinación?')),
+                      remember: confirm(t('strength.rememberPairing')),
                     })
                   }
                 >
-                  <option value="">{l('Combine with', 'Combinar con')}</option>
+                  <option value="">{t('strength.combineWith')}</option>
                   {sessions
                     .filter((x) => x.id !== s.id && x.date === s.date && x.status === 'planned')
                     .map((x) => (
@@ -136,25 +134,22 @@ export function StrengthWatch({
           .filter((s) => 'excluded' in s && s.excluded)
           .map((s) => (
             <button key={s.id} className="btn" onClick={() => save('watch', { ids: [s.id] })}>
-              {l('Include', 'Incluir')} · {s.name} {s.date}
+              {t('strength.include')} · {s.name} {s.date}
             </button>
           ))}
       </section>
       <section className="card vstack">
-        <h2>{l('Import Garmin history', 'Importar historial de Garmin')}</h2>
+        <h2>{t('strength.importGarminHistory')}</h2>
         <p className="form-hint">
-          {l(
-            'Fetch workouts to review each set before adding it to your history.',
-            'Obtén sesiones y revisa cada serie antes de añadirla al historial.',
-          )}
+          {t('strength.importHelp')}
         </p>
         <div className="form-row">
           <label>
-            {l('From (blank: all history)', 'Desde (vacío: todo)')}
+            {t('strength.fromBlankAllHistory')}
             <input type="date" value={start} max={end} onChange={(e) => from(e.target.value)} />
           </label>
           <label>
-            {l('Through', 'Hasta')}
+            {t('strength.through')}
             <input type="date" value={end} max={d.today} onChange={(e) => to(e.target.value)} />
           </label>
         </div>
@@ -163,7 +158,7 @@ export function StrengthWatch({
           disabled={busy || (!!start && !end)}
           onClick={() => request('/history' + (start ? `?start=${start}&end=${end}` : ''))}
         >
-          {l('Fetch for review', 'Obtener para revisar')}
+          {t('strength.fetchForReview')}
         </button>
         {error}
         {Object.entries(d.inbox).map(([id, r]) => (
@@ -173,7 +168,7 @@ export function StrengthWatch({
             </summary>
             <div className="form-row">
               <label>
-                {l('Link to session', 'Vincular a sesión')}
+                {t('strength.linkToSession')}
                 <select
                   value={destination}
                   onChange={(e) => {
@@ -181,7 +176,7 @@ export function StrengthWatch({
                     assign('')
                   }}
                 >
-                  <option value="">{l('Separate activity', 'Actividad independiente')}</option>
+                  <option value="">{t('strength.separateActivity')}</option>
                   {sessions
                     .filter(
                       (s) =>
@@ -195,10 +190,10 @@ export function StrengthWatch({
                 </select>
               </label>
               <label>
-                {l('Exercise', 'Ejercicio')}
+                {t('strength.exercise')}
                 <select value={exercise} onChange={(e) => pick(e.target.value)}>
                   <option value="">
-                    {l('Unresolved / use linked set', 'Sin resolver / usar serie vinculada')}
+                    {t('strength.unresolvedUseLinkedSet')}
                   </option>
                   {Object.values(d.exercises)
                     .filter((x) => !d.archived[x.id])
@@ -211,9 +206,9 @@ export function StrengthWatch({
               </label>
               {destination && (
                 <label>
-                  {l('Set', 'Serie')}
+                  {t('strength.set')}
                   <select value={step} onChange={(e) => assign(e.target.value)}>
-                    <option value="">+ {l('Extra set', 'Serie extra')}</option>
+                    <option value="">+ {t('strength.extraSet')}</option>
                     {d.sessions[destination]?.steps.map((x, i) => (
                       <option key={x.id} value={x.id}>
                         {i + 1} · {x.name} · {fmt(d.sessions[destination].actual?.[x.id]?.weight)}{' '}
@@ -240,7 +235,7 @@ export function StrengthWatch({
                       })
                     }
                   >
-                    {i ? 'Garmin' : l('Prefer manual', 'Preferir manual')}
+                    {i ? 'Garmin' : t('strength.preferManual')}
                   </button>
                 ))}
               </p>
@@ -256,7 +251,7 @@ export function StrengthWatch({
                   })
                 }
               >
-                {l('Add remaining sets', 'Añadir series restantes')}
+                {t('strength.addRemainingSets')}
               </button>
             )}
           </details>

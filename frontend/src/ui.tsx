@@ -1,5 +1,6 @@
 import { Button, CardHeader } from './design'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import FloatingTip from './components/FloatingTip'
 import { t } from './i18n'
 import { createPortal } from 'react-dom'
 
@@ -33,6 +34,59 @@ export function Icon({ name, size = 'md', className, label }: { name: IconName; 
   const Glyph = icons[name]
   return <Glyph size={sizes[size]} strokeWidth={1.8} className={className} aria-hidden={!label}
     role={label ? 'img' : undefined} aria-label={label} />
+}
+
+export function Help({ text, label }: { text: string; label: string }) {
+  const id = useId()
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const cancel = () => window.clearTimeout(timer.current)
+  useEffect(() => {
+    if (!anchor) return
+    const dismiss = (event: PointerEvent) => {
+      if (!anchor.contains(event.target as Node) && !document.getElementById(id)?.contains(event.target as Node)) setAnchor(null)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setAnchor(null)
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      window.clearTimeout(timer.current)
+      document.removeEventListener('pointerdown', dismiss, true)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [anchor, id])
+  return <span onPointerEnter={cancel} onPointerLeave={e => {
+    if (e.pointerType === 'mouse' && anchor && !anchor.matches(':focus')) timer.current = window.setTimeout(() => setAnchor(null), 180)
+  }}>
+    <button type="button" className="help-trigger" aria-label={t('common.helpAbout', { term: label })} aria-describedby={anchor ? id : undefined}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') setAnchor(e.currentTarget) }}
+      onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setAnchor(e.currentTarget) }}
+      onBlur={() => setAnchor(null)}
+      onClick={e => { e.stopPropagation(); setAnchor(anchor ? null : e.currentTarget) }}>
+      <Icon name="help" size="sm" />
+    </button>
+    {anchor && <FloatingTip anchor={anchor} x={12} y={12} id={id}>{text}</FloatingTip>}
+  </span>
+}
+
+// Keep the help button outside the label so tapping it never activates the control.
+export function HelpField({ label, help, className = '', children }: {
+  label: string; help?: string; className?: string
+  children: ReactElement<{ id?: string; 'aria-describedby'?: string }>
+}) {
+  const uid = useId()
+  const id = children.props.id ?? uid
+  const hint = `${uid}-hint`
+  const description = [children.props['aria-describedby'], help && hint].filter(Boolean).join(' ')
+  return <div className={`field ${className}`}>
+    <span><label htmlFor={id}>{label}</label>{help && <Help text={help} label={label} />}</span>
+    {cloneElement(children, { id, 'aria-describedby': description || undefined })}
+    {help && <span hidden id={hint}>{help}</span>}
+  </div>
 }
 
 export function Sheet({ title, headerAction, onClose, children, labelledBy }: { title?: ReactNode; headerAction?: ReactNode; onClose: () => void; children: ReactNode; labelledBy?: string }) {
@@ -89,10 +143,10 @@ export function Segmented<T extends string>({ value, options, onChange, label, d
   )
 }
 
-export function StatTile({ label, value, unit, sub, tone }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; tone?: string }) {
+export function StatTile({ label, value, unit, sub, tone, help }: { label: string; value: ReactNode; unit?: string; sub?: ReactNode; tone?: string; help?: string }) {
   return (
     <div className="stat-tile">
-      <div className="micro">{label}</div>
+      <div className="micro">{label}{help && <Help label={label} text={help} />}</div>
       <div className={`stat-value ${tone ?? ''}`}>{value}{unit && <small>{unit}</small>}</div>
       {sub && <div className="stat-sub">{sub}</div>}
     </div>

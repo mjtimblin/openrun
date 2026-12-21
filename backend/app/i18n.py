@@ -120,7 +120,7 @@ def translate_saved_message(value: str, **kw) -> str:
 
 
 def language_name() -> str:
-    return {"es": "Spanish", "en": "English"}[lang()]
+    return _("coach.languageName")
 
 
 def all_langs(message_id: str, **kw) -> set[str]:
@@ -129,17 +129,17 @@ def all_langs(message_id: str, **kw) -> set[str]:
 
 
 # Hash routes are part of the UI, so they follow the language too (frontend/src/routes.ts).
-ROUTES: dict[str, dict[str, str]] = {
-    "today": {"en": "today", "es": "hoy"},
-    "plan": {"en": "plan", "es": "plan"},
-    "activities": {"en": "activities", "es": "actividades"},
-    "races": {"en": "races", "es": "carreras"},
-    "progress": {"en": "progress", "es": "progreso"},
-    "coach": {"en": "coach", "es": "coach"},
-    "settings": {"en": "settings", "es": "ajustes"},
+ROUTES = {
+    "today": N_("route.today"),
+    "plan": N_("route.plan"),
+    "activities": N_("route.activities"),
+    "races": N_("route.races"),
+    "progress": N_("route.progress"),
+    "coach": N_("route.coach"),
+    "settings": N_("route.settings"),
 }
 
 
 def route(name: str) -> str:
     """Front-end hash path for a tab, in the current language."""
-    return "/#" + ROUTES[name].get(lang(), ROUTES[name]["en"])
+    return "/#" + _(ROUTES[name])

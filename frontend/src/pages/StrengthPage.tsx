@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { HelpField } from '../ui'
+import { t } from '../i18n'
 import {
   CalendarDays,
   ChartNoAxesCombined,
@@ -16,7 +18,6 @@ import { useApi } from '../api'
 import {
   endpoint,
   fmt,
-  l,
   loading,
   names,
   send,
@@ -44,11 +45,11 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
     const update = () => configure(gym)
     return (
       <section className="card vstack">
-        <h2>{l('Gym', 'Gimnasio')}</h2>
+        <h2>{t('strength.gym')}</h2>
         <label>
-          {l('Name', 'Nombre')}
+          {t('common.name')}
           <input
-            placeholder={l('Home gym', 'Gimnasio de casa')}
+            placeholder={t('strength.homeGym')}
             value={gym.name}
             onChange={(e) => configure({ ...gym, name: e.target.value })}
           />
@@ -59,24 +60,21 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             checked={gym.default}
             onChange={() => configure({ ...gym, default: !gym.default })}
           />{' '}
-          {l('Default gym', 'Gimnasio predeterminado')}
+          {t('strength.defaultGym')}
         </label>
         <p className="form-hint">
-          {l(
-            'Equipment is optional. Use the same type as the exercise to match it automatically.',
-            'El equipo es opcional. Usa el mismo tipo que en el ejercicio para vincularlo automáticamente.',
-          )}
+          {t('strength.equipmentHelp')}
         </p>
         {gym.equipment.map((m, i) => (
           <fieldset key={m.id} className="vstack">
             <legend>
-              {l('Equipment', 'Equipo')} {i + 1}
+              {t('strength.equipment')} {i + 1}
             </legend>
             <div className="form-row">
               <label>
-                {l('Machine / implement', 'Máquina / material')}
+                {t('strength.machineImplement')}
                 <input
-                  placeholder={l('Olympic bar', 'Barra olímpica')}
+                  placeholder={t('strength.olympicBar')}
                   value={m.name}
                   onChange={(e) => {
                     m.name = e.target.value
@@ -85,10 +83,10 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                 />
               </label>
               <label>
-                {l('Equipment type', 'Tipo de equipo')}
+                {t('strength.equipmentType')}
                 <input
                   list="strength-equipment"
-                  placeholder={l('Barbell', 'Barra')}
+                  placeholder={t('strength.barbell')}
                   value={m.kind}
                   onChange={(e) => {
                     configure({
@@ -103,7 +101,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               {(['base', 'increment', 'maximum'] as const).map((k, i) => (
                 <label key={k}>
                   {
-                    [l('Bar / sled', 'Barra / trineo'), l('Increment', 'Incremento'), l('Maximum', 'Máximo')][
+                    [t('strength.barSled'), t('strength.increment'), t('strength.maximum')][
                       i
                     ]
                   }{' '}
@@ -124,7 +122,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             {m.plates.map((p, i) => (
               <div className="form-row" key={i}>
                 <label>
-                  {l('Plate weight', 'Peso del disco')} · {unit}
+                  {t('strength.plateWeight')} · {unit}
                   <input
                     type="number"
                     step="any"
@@ -136,7 +134,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                   />
                 </label>
                 <label>
-                  {l('Count', 'Cantidad')}
+                  {t('strength.count')}
                   <input
                     type="number"
                     min={1}
@@ -150,7 +148,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                 </label>
                 <button
                   className="btn"
-                  aria-label={l('Remove plate size', 'Eliminar tamaño de disco')}
+                  aria-label={t('strength.removePlateSize')}
                   onClick={() => {
                     m.plates.splice(i, 1)
                     update()
@@ -167,7 +165,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                 update()
               }}
             >
-              + {l('Plate size', 'Tamaño de disco')}
+              + {t('strength.plateSize')}
             </button>
             {!d.gyms[gym.id]?.equipment.some((item) => item.id === m.id) && (
               <button
@@ -176,7 +174,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                   configure({ ...gym, equipment: gym.equipment.filter((item) => item.id !== m.id) })
                 }
               >
-                {l('Remove equipment', 'Quitar equipo')}
+                {t('strength.removeEquipment')}
               </button>
             )}
           </fieldset>
@@ -190,7 +188,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             })
           }
         >
-          + {l('Equipment', 'Equipo')}
+          + {t('strength.equipment')}
         </button>
         <div className="hstack align-items-end">
           <button
@@ -200,10 +198,10 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               if (await save('gym', gym)) configure(undefined)
             }}
           >
-            {l('Save', 'Guardar')}
+            {t('common.save')}
           </button>
           <button className="btn" onClick={() => configure(undefined)}>
-            {l('Cancel', 'Cancelar')}
+            {t('common.cancel')}
           </button>
         </div>
       </section>
@@ -216,63 +214,58 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
     const weight = (v: Load) => patch({ loads: { ...ex.loads, [key]: { ...load, ...v } } })
     return (
       <section className="card vstack">
-        <h2>{ex.name || l('New exercise', 'Nuevo ejercicio')}</h2>
+        <h2>{ex.name || t('strength.newExercise')}</h2>
         <div className="form-row">
           <label>
-            {l('Exercise name', 'Nombre del ejercicio')}
+            {t('strength.exerciseName')}
             <input
-              placeholder={l('Back squat', 'Sentadilla trasera')}
+              placeholder={t('strength.backSquat')}
               value={ex.name}
               onChange={(e) => patch({ name: e.target.value })}
             />
           </label>
           <label>
-            {l('Instructions (optional)', 'Instrucciones (opcional)')}
+            {t('strength.instructionsOptional')}
             <input
-              placeholder={l('Pause at the bottom', 'Pausa al bajar')}
+              placeholder={t('strength.pauseAtTheBottom')}
               value={ex.instructions}
               onChange={(e) => patch({ instructions: e.target.value })}
             />
           </label>
         </div>
-        <h3>{l('Movement & equipment', 'Movimiento y equipo')}</h3>
+        <h3>{t('strength.movementEquipment')}</h3>
         <p className="form-hint">
-          {l(
-            'Choose a suggestion or enter your own. Match the equipment type to your gym for automatic selection.',
-            'Elige una sugerencia o escribe otro valor. Usa el mismo tipo de equipo que en tu gimnasio para la selección automática.',
-          )}
+          {t('strength.suggestionHelp')}
         </p>
         <div className="form-row">
-          <label>
-            {l('Movement pattern', 'Patrón de movimiento')}
+          <HelpField label={t('strength.movementPattern')} help={t('help.pattern')}>
             <input
               list="strength-pattern"
-              placeholder={l('Squat', 'Sentadilla')}
+              placeholder={t('strength.squat')}
               value={ex.pattern}
               onChange={(e) => patch({ pattern: e.target.value })}
             />
-          </label>
+          </HelpField>
           <label>
-            {l('Muscles (comma-separated)', 'Músculos (separados por comas)')}
+            {t('strength.musclesCommaSeparated')}
             <input
               list="strength-muscles"
-              placeholder={l('Quads, glutes', 'Cuádriceps, glúteos')}
+              placeholder={t('strength.quadsGlutes')}
               value={ex.muscles}
               onChange={(e) => patch({ muscles: e.target.value })}
             />
           </label>
-          <label>
-            {l('Equipment type', 'Tipo de equipo')}
+          <HelpField label={t('strength.equipmentType')} help={t('help.equipment')}>
             <input
               list="strength-equipment"
-              placeholder={l('Barbell', 'Barra')}
+              placeholder={t('strength.barbell')}
               value={ex.equipment}
               onChange={(e) => patch({ equipment: e.target.value })}
             />
-          </label>
+          </HelpField>
         </div>
         <details>
-          <summary>{l('Alternatives & Garmin mapping', 'Alternativas y vínculo con Garmin')}</summary>
+          <summary>{t('strength.alternativesGarminMapping')}</summary>
           <div className="form-row">
             <label>
               Garmin Connect
@@ -286,7 +279,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               </select>
             </label>
             <label>
-              {l('Alternatives', 'Alternativas')}
+              {t('strength.alternatives')}
               <select
                 multiple
                 value={ex.substitutes}
@@ -303,10 +296,9 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             </label>
           </div>
         </details>
-        <h3>{l('Weights & progression', 'Pesos y progresión')}</h3>
+        <h3>{t('strength.weightsProgression')}</h3>
         <div className="form-row">
-          <label>
-            {l('Progression', 'Progresión')}
+          <HelpField label={t('strength.progression')} help={t('help.progression')}>
             <select value={ex.strategy} onChange={(e) => patch({ strategy: e.target.value })}>
               {Object.entries(strategies).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -314,14 +306,13 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            {l('Movement', 'Movimiento')}
+          </HelpField>
+          <HelpField label={t('strength.movement')} help={t('help.movement')}>
             <select value={ex.movement} onChange={(e) => patch({ movement: e.target.value })}>
               {Object.entries({
-                combined: l('Combined', 'Combinado'),
-                simultaneous: l('Simultaneous', 'Simultáneo'),
-                alternating: l('Alternating', 'Alterno'),
+                combined: t('strength.combined'),
+                simultaneous: t('strength.simultaneous'),
+                alternating: t('strength.alternating'),
                 unilateral: 'Unilateral',
               }).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -329,9 +320,9 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                 </option>
               ))}
             </select>
-          </label>
+          </HelpField>
           <label>
-            {l('Load', 'Carga')}
+            {t('strength.load')}
             <select
               value={ex.loading}
               onChange={(e) =>
@@ -355,18 +346,18 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             <input type="checkbox" checked={ex[k]} onChange={() => patch({ [k]: !ex[k] })} />{' '}
             {
               [
-                l('Reps per side', 'Repeticiones por lado'),
-                l('Independent arms', 'Brazos independientes'),
-                l('Machine-specific weights', 'Pesos por máquina'),
+                t('strength.repsPerSide'),
+                t('strength.independentArms'),
+                t('strength.machineSpecificWeights'),
               ][i]
             }
           </label>
         ))}
         {ex.specific && (
           <label>
-            {l('Machine', 'Máquina')}
+            {t('strength.machine')}
             <select value={machine} onChange={(e) => pick(e.target.value)}>
-              <option value="home">{l('No gym', 'Sin gimnasio')}</option>
+              <option value="home">{t('strength.noGym')}</option>
               {gyms.map((g) => (
                 <optgroup key={g.id} label={g.name}>
                   {Object.entries(names(g.equipment)).map(([id, v]) => (
@@ -383,7 +374,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           <label>
             {loading.band}
             <input
-              placeholder={l('Red · light', 'Roja · ligera')}
+              placeholder={t('strength.redLight')}
               value={load.band ?? ''}
               onChange={(e) => weight({ band: e.target.value })}
             />
@@ -395,7 +386,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               (k) =>
                 (k === 'weight' || ex.independent) && (
                   <label key={k}>
-                    {loading[ex.loading]} · {unit} {k === 'right' && l('Right', 'Derecha')}
+                    {loading[ex.loading]} · {unit} {k === 'right' && t('strength.right')}
                     <input
                       type="number"
                       min="0"
@@ -410,13 +401,13 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           </div>
         )}
         <details>
-          <summary>{l('Warm-ups', 'Calentamiento')}</summary>
+          <summary>{t('strength.warmUps')}</summary>
           <label>
-            {l('Warm-up mode', 'Modo de calentamiento')}
+            {t('strength.warmUpMode')}
             <select value={ex.mode ?? 'adaptive'} onChange={(e) => patch({ mode: e.target.value })}>
-              <option value="adaptive">{l('Adaptive', 'Adaptativo')}</option>
+              <option value="adaptive">{t('strength.adaptive')}</option>
               <option value="manual">Manual</option>
-              <option value="full">{l('Full', 'Completo')}</option>
+              <option value="full">{t('strength.full')}</option>
             </select>
           </label>
           <label>
@@ -425,13 +416,13 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               checked={!!ex.heaviest}
               onChange={() => patch({ heaviest: !ex.heaviest })}
             />
-            {l('Heaviest set', 'Serie más pesada')}
+            {t('strength.heaviestSet')}
           </label>
           {ex.warmups?.map((w, i) => (
             <div key={i} className="form-row">
               {(['percent', 'reps', 'rest'] as const).map((k, j) => (
                 <label key={k}>
-                  {['%', l('Reps', 'Repeticiones'), l('Rest (s)', 'Descanso (s)')][j]}
+                  {['%', t('strength.reps'), t('strength.restSeconds')][j]}
                   <input
                     type="number"
                     min={k === 'rest' ? 0 : 1}
@@ -453,7 +444,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             className="btn"
             onClick={() => patch({ warmups: [...(ex.warmups ?? []), { percent: 50, reps: 5, rest: 30 }] })}
           >
-            + {l('Warm-up set', 'Serie de calentamiento')}
+            + {t('strength.warmUpSet')}
           </button>
         </details>
         <div className="hstack align-items-end">
@@ -464,10 +455,10 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               if (await save('exercise', ex)) edit(undefined)
             }}
           >
-            {l('Save', 'Guardar')}
+            {t('common.save')}
           </button>
           <button className="btn" onClick={() => edit(undefined)}>
-            {l('Cancel', 'Cancelar')}
+            {t('common.cancel')}
           </button>
         </div>
         {d.exercises[ex.id] && <Archive d={d} save={save} id={ex.id} onArchived={() => edit(undefined)} />}
@@ -495,23 +486,20 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
   return (
     <>
       <section className="card vstack">
-        <h2>{l('Exercises & weights', 'Ejercicios y pesos')}</h2>
+        <h2>{t('strength.exercisesWeights')}</h2>
         <p className="form-hint">
-          {l(
-            'Search Garmin Connect to start from an existing movement, or create your own.',
-            'Busca un movimiento en Garmin Connect o crea uno propio.',
-          )}
+          {t('strength.garminSearchHelp')}
         </p>
         <div className="hstack align-items-end">
           <input
-            aria-label={l('Search exercises', 'Buscar ejercicios')}
+            aria-label={t('strength.searchExercises')}
             type="search"
-            placeholder={l('Search exercises', 'Buscar ejercicios')}
+            placeholder={t('strength.searchExercises')}
             value={q}
             onChange={(e) => search(e.target.value)}
           />
           <button className="btn btn-primary" onClick={() => create()}>
-            + {l('New exercise', 'Nuevo ejercicio')}
+            + {t('strength.newExercise')}
           </button>
         </div>
         {exercises
@@ -527,7 +515,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
         {archived.length > 0 && (
           <details>
             <summary>
-              {l('Archived exercises', 'Ejercicios archivados')} · {archived.length}
+              {t('strength.archivedExercises')} · {archived.length}
             </summary>
             {archived
               .filter((x) => matches(x.name))
@@ -552,12 +540,9 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
         </details>
       </section>
       <section className="card vstack">
-        <h2>{l('Gyms', 'Gimnasios')}</h2>
+        <h2>{t('strength.gyms')}</h2>
         <p className="form-hint">
-          {l(
-            'Optional: save machines, weight increments and plates for each location.',
-            'Opcional: guarda máquinas, incrementos y discos de cada lugar.',
-          )}
+          {t('strength.gymSetupHelp')}
         </p>
         {gyms.map((g) => (
           <button key={g.id} className="btn" onClick={() => configure(structuredClone(g))}>
@@ -569,7 +554,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           className="btn"
           onClick={() => configure({ id: uid(), name: '', default: false, equipment: [] })}
         >
-          + {l('New gym', 'Nuevo gimnasio')}
+          + {t('strength.newGym')}
         </button>
       </section>
     </>
@@ -582,25 +567,25 @@ function Suggestions({ d }: { d: Library }) {
     equipment: [
       ...Object.values(d.gyms).flatMap((g) => g.equipment.map((m) => m.kind)),
       ...exercises.map((x) => x.equipment),
-      l('Barbell', 'Barra'),
-      l('Dumbbell', 'Mancuerna'),
-      l('Cable', 'Polea'),
-      l('Band', 'Banda'),
-      l('Machine', 'Máquina'),
+      t('strength.barbell'),
+      t('strength.dumbbell'),
+      t('strength.cable'),
+      t('strength.band'),
+      t('strength.machine'),
     ],
     pattern: [
       ...exercises.map((x) => x.pattern),
-      l('Squat', 'Sentadilla'),
-      l('Hinge', 'Bisagra'),
-      l('Push', 'Empuje'),
-      l('Pull', 'Tracción'),
-      l('Lunge', 'Zancada'),
+      t('strength.squat'),
+      t('strength.hinge'),
+      t('strength.push'),
+      t('strength.pull'),
+      t('strength.lunge'),
     ],
     muscles: [
       ...exercises.map((x) => x.muscles),
-      l('Quads, glutes', 'Cuádriceps, glúteos'),
-      l('Chest, triceps', 'Pecho, tríceps'),
-      l('Back, biceps', 'Espalda, bíceps'),
+      t('strength.quadsGlutes'),
+      t('strength.chestTriceps'),
+      t('strength.backBiceps'),
     ],
   }
   return Object.entries(lists).map(([key, values]) => (
@@ -613,22 +598,22 @@ function Suggestions({ d }: { d: Library }) {
 }
 
 const sections = [
-  { group: l('Train', 'Entrenar'), items: [{ title: l('Sessions', 'Sesiones'), icon: Dumbbell }] },
+  { group: t('strength.train'), items: [{ title: t('strength.sessions'), icon: Dumbbell }] },
   {
-    group: l('Prepare', 'Preparar'),
+    group: t('strength.prepare'),
     items: [
-      { title: l('Templates & plans', 'Plantillas y planes'), icon: CalendarDays },
-      { title: l('Exercises & gyms', 'Ejercicios y gimnasios'), icon: NotebookTabs },
+      { title: t('strength.templatesPlans'), icon: CalendarDays },
+      { title: t('strength.exercisesGyms'), icon: NotebookTabs },
     ],
   },
   {
-    group: l('Review', 'Revisar'),
+    group: t('strength.review'),
     items: [
-      { title: l('Progress', 'Progreso'), icon: ChartNoAxesCombined },
-      { title: l('History', 'Historial'), icon: HistoryIcon },
+      { title: t('strength.progress'), icon: ChartNoAxesCombined },
+      { title: t('strength.history'), icon: HistoryIcon },
     ],
   },
-  { group: l('Devices', 'Dispositivos'), items: [{ title: 'Garmin', icon: Watch }] },
+  { group: t('strength.devices'), items: [{ title: 'Garmin', icon: Watch }] },
 ]
 const views = sections.flatMap((s) => s.items)
 
@@ -659,13 +644,13 @@ export default function StrengthPage() {
         <>
           <Logger key={live.id} d={d} s={live} refresh={setData} />
           <details open={!Object.values(d.exercises).some((x) => !x.generic && !d.archived[x.id])}>
-            <summary>{l('Add an exercise or equipment', 'Añadir un ejercicio o material')}</summary>
+            <summary>{t('strength.addAnExerciseOrEquipment')}</summary>
             <LibraryEditor d={d} save={save} />
           </details>
         </>
       ) : (
         <div className="strength-layout">
-          <nav className="strength-nav" aria-label={l('Strength', 'Fuerza')}>
+          <nav className="strength-nav" aria-label={t('common.strength')}>
             {sections.map(({ group, items }) => (
               <div key={group}>
                 <strong>{group}</strong>
@@ -683,7 +668,7 @@ export default function StrengthPage() {
               </div>
             ))}
             <select
-              aria-label={l('Strength section', 'Sección de fuerza')}
+              aria-label={t('strength.strengthSection')}
               value={view}
               onChange={(e) => switchView(+e.target.value)}
             >
@@ -704,19 +689,16 @@ export default function StrengthPage() {
                 {!scheduled && <Starts d={d} save={save} />}
                 {!hasTemplates && !scheduled && (
                   <section className="card vstack">
-                    <h2>{l('Want a guided workout?', '¿Prefieres una sesión guiada?')}</h2>
+                    <h2>{t('strength.wantAGuidedWorkout')}</h2>
                     <p className="form-hint">
-                      {l(
-                        'Save a starter template, then choose it above to follow each set. You can add your own exercises and weights anytime.',
-                        'Guarda una plantilla inicial y selecciónala arriba para seguir cada serie. Puedes añadir ejercicios y pesos cuando quieras.',
-                      )}
+                      {t('strength.starterTemplateHelp')}
                     </p>
                     <div className="hstack align-items-end">
                       <button className="btn" onClick={() => switchView(1)}>
-                        {l('Browse starter templates', 'Ver plantillas iniciales')}
+                        {t('strength.browseStarterTemplates')}
                       </button>
                       <button className="btn btn-ghost" onClick={() => switchView(2)}>
-                        {l('Set up exercises', 'Configurar ejercicios')}
+                        {t('strength.setUpExercises')}
                       </button>
                     </div>
                   </section>
@@ -736,21 +718,21 @@ export default function StrengthPage() {
                     >
                       {s.date < d.today && (
                         <label>
-                          {l('Performed on', 'Realizado el')}
+                          {t('strength.performedOn')}
                           <input type="date" name="performed" required max={d.today} defaultValue={s.date} />
                         </label>
                       )}
                       <button className="btn btn-primary">
                         {s.date < d.today
-                          ? l('Log session', 'Registrar sesión')
-                          : l('Start session', 'Iniciar sesión')}
+                          ? t('strength.logSession')
+                          : t('strength.startSession')}
                       </button>
                     </form>
                   )}
                 </Agenda>
                 {scheduled && (
                   <details className="card">
-                    <summary>{l('Start a different workout', 'Iniciar otra sesión')}</summary>
+                    <summary>{t('strength.startADifferentWorkout')}</summary>
                     <Starts d={d} save={save} />
                   </details>
                 )}

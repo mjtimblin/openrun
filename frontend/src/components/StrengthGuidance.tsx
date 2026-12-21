@@ -1,5 +1,6 @@
+import { t } from '../i18n'
 import { useState } from 'react'
-import { fmt, l, type Goal, type Library, type Save } from '../strength'
+import { fmt, type Goal, type Library, type Save } from '../strength'
 
 type Priority = { start: string; end: string; focus: string }
 type Prompt = { id: string; token: string; when: string; percent: number; reason: string; focus: string }
@@ -11,18 +12,18 @@ export type Advice = {
 }
 
 const goals: Record<string, string> = {
-  running: l('Running performance', 'Rendimiento en carrera'),
-  fitness: l('General fitness', 'Forma física general'),
-  hypertrophy: l('Hypertrophy', 'Hipertrofia'),
-  maximal: l('Maximal strength', 'Fuerza máxima'),
-  endurance: l('Muscular endurance', 'Resistencia muscular'),
-  maintenance: l('Maintenance', 'Mantenimiento'),
-  custom: l('Custom', 'Personalizado'),
+  running: t('strength.runningPerformance'),
+  fitness: t('strength.generalFitness'),
+  hypertrophy: t('strength.hypertrophy'),
+  maximal: t('strength.maximalStrength'),
+  endurance: t('strength.muscularEndurance'),
+  maintenance: t('strength.maintenance'),
+  custom: t('strength.custom'),
 }
 const priorities: Record<string, string> = {
-  balanced: l('Balanced', 'Equilibrada'),
-  running: l('Running', 'Carrera'),
-  strength: l('Strength', 'Fuerza'),
+  balanced: t('strength.balanced'),
+  running: t('strength.running'),
+  strength: t('common.strength'),
 }
 export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: Goal[]) => void }) {
   return (
@@ -32,7 +33,7 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
         return (
           <fieldset key={i} className="form-row">
             <label>
-              {i ? l('Secondary goal', 'Objetivo secundario') : l('Primary goal', 'Objetivo principal')}
+              {i ? t('strength.secondaryGoal') : t('strength.primaryGoal')}
               <select value={g.kind} onChange={(e) => change({ kind: e.target.value })}>
                 {Object.entries(goals).map(([k, n]) => (
                   <option key={k} value={k}>
@@ -42,22 +43,22 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
               </select>
             </label>
             <label>
-              {l('Description', 'Descripción')}
+              {t('strength.description')}
               <input
-                placeholder={l('Improve squat depth', 'Mejorar la profundidad de la sentadilla')}
+                placeholder={t('strength.improveSquatDepth')}
                 value={g.description}
                 onChange={(e) => change({ description: e.target.value })}
               />
             </label>
             <label>
-              {l('Exercise', 'Ejercicio')}
+              {t('strength.exercise')}
               <select value={g.exercise} onChange={(e) => change({ exercise: e.target.value })}>
                 <option value="">—</option>
                 {Object.values(d.exercises)
                   .filter((x) => !d.archived[x.id] || x.id === g.exercise)
                   .map((x) => (
                     <option key={x.id} value={x.id} disabled={!!d.archived[x.id]}>
-                      {x.name} {d.archived[x.id] && l('Archived', 'Archivado')}
+                      {x.name} {d.archived[x.id] && t('strength.archived')}
                     </option>
                   ))}
               </select>
@@ -66,9 +67,9 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
               <label key={k}>
                 {
                   [
-                    l('Weight', 'Peso') + ' · ' + d.units.weight,
-                    l('Reps', 'Repeticiones'),
-                    l('Duration (s)', 'Duración (s)'),
+                    t('strength.weight') + ' · ' + d.units.weight,
+                    t('strength.reps'),
+                    t('strength.durationSeconds'),
                   ][j]
                 }
                 <input
@@ -81,7 +82,7 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
               </label>
             ))}
             <button
-              aria-label={l('Remove goal', 'Eliminar objetivo')}
+              aria-label={t('strength.removeGoal')}
               className="btn"
               onClick={() => set(items.filter((x) => x !== g))}
             >
@@ -95,7 +96,7 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
           className="btn"
           onClick={() => set([...items, { kind: 'fitness', description: '', exercise: '' }])}
         >
-          + {l('Goal', 'Objetivo')}
+          + {t('common.goal')}
         </button>
       )}
     </>
@@ -106,23 +107,14 @@ function Recommendation({ d, item, save }: { d: Library; item: Prompt; save: Sav
   const [mode, choose] = useState('sets'),
     [percent, adjust] = useState(Math.min(90, item.percent))
   const reasons: Record<string, string> = {
-    race: l('Goal race within 48 hours · skip strength', 'Carrera objetivo en 48 horas · omitir fuerza'),
-    legs: l(
-      'Race week · omit lower-body and explosive work',
-      'Semana de carrera · omitir piernas y trabajo explosivo',
-    ),
-    taper: l('Taper · reduce working sets', 'Puesta a punto · reducir series'),
-    tune: l('Preparation race · reduce sets', 'Carrera preparatoria · reducir series'),
-    return: l('Return gradually after the race', 'Vuelta gradual tras la carrera'),
-    run: l(
-      'Leg fatigue before a key run · move or reduce sets',
-      'Fatiga de piernas antes de una carrera clave · mover o reducir series',
-    ),
-    muscles: l(
-      'Recent work on the same muscles · allow recovery',
-      'Trabajo reciente de los mismos músculos · dejar tiempo para recuperar',
-    ),
-    recovery: l('Low readiness · reduce sets', 'Preparación baja · reducir series'),
+    race: t('strength.goalRaceWithin48Hours'),
+    legs: t('strength.raceWeekOmitLowerBody'),
+    taper: t('strength.taperReduceWorkingSets'),
+    tune: t('strength.preparationRaceReduceSets'),
+    return: t('strength.returnGraduallyAfterTheRace'),
+    run: t('strength.legFatigueBeforeAKey'),
+    muscles: t('strength.muscleRecovery'),
+    recovery: t('strength.lowReadinessReduceSets'),
   }
   const act = (choice: string) => save('respond', { token: item.token, choice, mode, percent })
   return (
@@ -136,33 +128,33 @@ function Recommendation({ d, item, save }: { d: Library; item: Prompt; save: Sav
       </div>
       {item.reason === 'recovery' && (
         <span>
-          {d.readiness.as_of} · {l('Confidence', 'Confianza')}: {d.readiness.confidence}
+          {d.readiness.as_of} · {t('strength.confidence')}: {d.readiness.confidence}
         </span>
       )}
       <div>
         {['accept', 'skip', 'keep'].map((k, i) => (
           <button key={k} className="btn" onClick={() => act(k)}>
-            {[l('Accept', 'Aceptar'), l('Skip', 'Omitir'), l('Keep original', 'Mantener original')][i]}
+            {[t('strength.accept'), t('strength.skip'), t('strength.keepOriginal')][i]}
           </button>
         ))}
       </div>
       <details>
-        <summary>{l('Customize', 'Personalizar')}</summary>
+        <summary>{t('strength.customize')}</summary>
         <div className="form-row">
           <label>
-            {l('Reduce', 'Reducir')}
+            {t('strength.reduce')}
             <select value={mode} onChange={(e) => choose(e.target.value)}>
-              <option value="sets">{l('Sets', 'Series')}</option>
-              <option value="reps">{l('Reps', 'Repeticiones')}</option>
-              <option value="weight">{l('Resistance', 'Resistencia')}</option>
+              <option value="sets">{t('strength.sets')}</option>
+              <option value="reps">{t('strength.reps')}</option>
+              <option value="weight">{t('strength.resistance')}</option>
             </select>
           </label>
           <label>
-            {l('Reduction (%)', 'Reducción (%)')}
+            {t('strength.reduction')}
             <input type="number" min="1" max="99" value={percent} onChange={(e) => adjust(+e.target.value)} />
           </label>
           <button className="btn" onClick={() => act('custom')}>
-            {l('Apply', 'Aplicar')}
+            {t('common.apply')}
           </button>
         </div>
       </details>
@@ -175,19 +167,16 @@ export function Guidance({ d, save }: { d: Library; save: Save }) {
   return (
     <section className="card vstack">
       <details>
-        <summary>{l('Training priorities', 'Prioridades de entrenamiento')}</summary>
+        <summary>{t('strength.trainingPriorities')}</summary>
         <p className="form-hint">
-          {l(
-            'Choose which training takes priority when running and strength overlap.',
-            'Elige qué entrenamiento tiene prioridad cuando coincidan carrera y fuerza.',
-          )}
+          {t('strength.chooseWhichTrainingTakesPriority')}
         </p>
         {ranges.map((r, i) => {
           const change = (v: Partial<Priority>) => edit(ranges.map((x) => (x === r ? { ...x, ...v } : x)))
           return (
             <div className="form-row" key={i}>
               <label>
-                {l('Priority', 'Prioridad')}
+                {t('strength.priority')}
                 <select value={r.focus} onChange={(e) => change({ focus: e.target.value })}>
                   {Object.entries(priorities).map(([k, n]) => (
                     <option key={k} value={k}>
@@ -198,7 +187,7 @@ export function Guidance({ d, save }: { d: Library; save: Save }) {
               </label>
               {(['start', 'end'] as const).map((k) => (
                 <label key={k}>
-                  {k === 'start' ? l('From', 'Desde') : l('Through', 'Hasta')}
+                  {k === 'start' ? t('strength.from') : t('strength.through')}
                   <input
                     type="date"
                     min={k === 'end' ? r.start : undefined}
@@ -208,7 +197,7 @@ export function Guidance({ d, save }: { d: Library; save: Save }) {
                 </label>
               ))}
               <button
-                aria-label={l('Remove date range', 'Eliminar intervalo')}
+                aria-label={t('strength.removeDateRange')}
                 className="btn"
                 onClick={() => edit(ranges.filter((x) => x !== r))}
               >
@@ -221,10 +210,10 @@ export function Guidance({ d, save }: { d: Library; save: Save }) {
           className="btn"
           onClick={() => edit([...ranges, { start: d.today, end: d.today, focus: 'balanced' }])}
         >
-          + {l('Date range', 'Intervalo de fechas')}
+          + {t('strength.dateRange')}
         </button>
         <button className="btn" onClick={() => save('priorities', { ranges })}>
-          {l('Save', 'Guardar')}
+          {t('common.save')}
         </button>
       </details>
       {Object.values(d.plans)

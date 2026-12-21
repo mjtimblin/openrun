@@ -3,7 +3,7 @@ import { distanceUnit, distanceMeters, distanceValue, fmtDistance, fmtDistanceVa
 import { useEffect, useState } from 'react'
 import { api, fmtDate, fmtKm, fmtTime, fmtTimeText, localizeDates, useApi, type Plan, type Race } from '../api'
 import { useTrainingDay } from '../trainingDay'
-import { Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
+import { Help, HelpField, Banner, Empty, Icon, Segmented, Sheet, Skeleton } from '../ui'
 import { PlanForm } from './PlanPage'
 import { planPrefs } from '../planPrefs'
 import RaceStrategy from '../components/RaceStrategy'
@@ -133,7 +133,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
                 </select>
               </Field>
             </div>
-            <Field>{t('races.goalOptional')}<input placeholder="45:00" value={form.goal_time} onChange={(e) => set('goal_time', e.target.value)} /></Field>
+            <HelpField label={t('races.goalOptional')} help={t('help.goal')}><input placeholder="45:00" value={form.goal_time} onChange={(e) => set('goal_time', e.target.value)} /></HelpField>
           </div>
           {ev && ev.distances_km.length > 1 && (
             <Inline className="mt-2">
@@ -146,7 +146,7 @@ function AddRaceSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (r: 
             </Inline>
           )}
           <div>
-            <div className="field mb-2">{t('races.priority')}</div>
+            <div className="field mb-2"><span>{t('races.priority')}<Help label={t('races.priority')} text={t('help.priority')} /></span></div>
             <Segmented label={t('races.priority')} value={form.priority} onChange={(v) => set('priority', v)} options={[['A', t('races.goal')], ['B', t('races.bTuneUp')], ['C', t('races.cTraining')]]} />
             <p className="small muted mt-2 mb-0">{prioHelp()[form.priority]}</p>
           </div>
@@ -198,7 +198,7 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
         <>
           <Button variant="primary" className="w-100 mb-3" onClick={() => onStrategy(r)}><Icon name="zap" />{t('races.raceStrategyPacePer')}</Button>
           <div className="mb-3"><a href={progressHash('pred')}>{t('progress.predictions')} <Icon name="chevronRight" size="sm" /></a></div>
-          <div className="field mb-2">{t('races.priority')}</div>
+          <div className="field mb-2"><span>{t('races.priority')}<Help label={t('races.priority')} text={t('help.priority')} /></span></div>
           <Segmented label={t('races.priority')} value={r.priority} disabled={busy} onChange={(v) => { if (v !== r.priority) update({ priority: v }) }} options={[['A', t('races.goal')], ['B', t('races.bTuneUp')], ['C', t('races.cTraining')]]} />
           <p className="small muted mt-2">{prioHelp()[r.priority]}</p>
           {r.priority === 'A' && <Button disabled={busy} onClick={() => onPlan(r)}><Icon name="calendar" />{t('races.createPlanRace')}</Button>}
@@ -206,7 +206,7 @@ function RaceDetail({ r, onClose, onChange, onPlan, onStrategy }: { r: Race; onC
       )}
       {past && (
         <form className="field-action" onSubmit={(e) => { e.preventDefault(); if (!busy && result.trim()) update({ result_time: result }) }}>
-          <Field>{t('races.time')}<input placeholder="h:mm:ss" value={result} required disabled={busy} onChange={(e) => setResult(e.target.value)} /></Field>
+          <HelpField label={t('races.time')} help={t('help.raceTime')}><input placeholder="h:mm:ss" value={result} required disabled={busy} onChange={(e) => setResult(e.target.value)} /></HelpField>
           <Button variant="primary" type="submit" disabled={busy || !result.trim()}>{t('races.saveResult')}</Button>
         </form>
       )}

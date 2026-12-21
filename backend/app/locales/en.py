@@ -1,6 +1,21 @@
 """English server messages, keyed by message ID."""
 
 EN = {
+    "route.today": "today",
+    "route.plan": "plan",
+    "route.activities": "activities",
+    "route.races": "races",
+    "route.progress": "progress",
+    "route.coach": "coach",
+    "route.settings": "settings",
+    "coach.languageName": "English",
+    "coach.confirmDistanceUnit": "Please confirm the distance in {unit} and use your profile units for other measurements.",
+    "strength.invalidData": "Invalid strength data",
+    "strength.groupSize": "Check group size",
+    "strength.removedSetEdited": "Removed set has a local edit. Clear it or save a copy.",
+    "strength.unitsChanged": "Units changed. Reload.",
+    "strength.dataChanged": "Data changed. Reload.",
+    "strength.previewExpired": "Preview expired",
     "share.distance": "Distance",
     "share.time": "Time",
     "share.pace": "Avg pace",

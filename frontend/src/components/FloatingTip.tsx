@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /** Position an overlay in viewport coordinates without widening the page or a scrolling sheet. */
-export default function FloatingTip({ anchor, x, y, relativeX, children }: {
+export default function FloatingTip({ anchor, x, y, relativeX, children, id }: {
+  id?: string
   anchor: Element; x: number; y: number; relativeX?: boolean; children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -26,8 +27,9 @@ export default function FloatingTip({ anchor, x, y, relativeX, children }: {
       tip.style.maxHeight = `${bottom - top}px`
       const { width, height } = tip.getBoundingClientRect()
       const px = rect.left + (relativeX ? rect.width * x : x), py = Math.max(top, Math.min(rect.top + y, bottom))
-      const preferredX = px + 10 + width <= right ? px + 10 : px - width - 10
-      const preferredY = py - height - 10 >= top ? py - height - 10 : py + 10
+      const preferredX = id ? px - width / 2 : px + 10 + width <= right ? px + 10 : px - width - 10
+      const above = (id ? rect.top - 4 : py - 10) - height
+      const preferredY = above >= top ? above : id ? rect.bottom + 4 : py + 10
       tip.style.left = `${Math.max(left, Math.min(preferredX, right - width))}px`
       tip.style.top = `${Math.max(top, Math.min(preferredY, bottom - height))}px`
       tip.style.visibility = 'visible'
@@ -43,7 +45,7 @@ export default function FloatingTip({ anchor, x, y, relativeX, children }: {
       viewport?.removeEventListener('resize', place)
       viewport?.removeEventListener('scroll', place)
     }
-  }, [anchor, x, y, relativeX, children])
+  }, [anchor, x, y, relativeX, children, id])
 
-  return createPortal(<div className="floating-tip-layer"><div className="floating-tip" ref={ref} role="tooltip">{children}</div></div>, document.body)
+  return createPortal(<div className="floating-tip-layer"><div className="floating-tip" id={id} ref={ref} role="tooltip">{children}</div></div>, document.body)
 }

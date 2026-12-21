@@ -1,6 +1,22 @@
 """Spanish server messages, keyed by message ID."""
 
 ES = {
+    "route.today": "hoy",
+    "route.plan": "plan",
+    "route.activities": "actividades",
+    "route.races": "carreras",
+    "route.progress": "progreso",
+    "route.coach": "coach",
+    "route.settings": "ajustes",
+    # The coach prompt requests the language by its English name.
+    "coach.languageName": "Spanish",
+    "coach.confirmDistanceUnit": "¿Puedes confirmar la distancia en {unit} y usar las unidades de tu perfil para las demás medidas?",
+    "strength.invalidData": "Datos de fuerza no válidos",
+    "strength.groupSize": "Revisa el tamaño del grupo",
+    "strength.removedSetEdited": "Hay cambios locales. Bórralos o guarda una copia.",
+    "strength.unitsChanged": "Las unidades cambiaron. Recarga.",
+    "strength.dataChanged": "Los datos cambiaron. Recarga.",
+    "strength.previewExpired": "Vista previa caducada",
     "share.distance": "Distancia",
     "share.time": "Tiempo",
     "share.pace": "Ritmo medio",

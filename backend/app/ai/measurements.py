@@ -180,12 +180,9 @@ class Measurements:
         )
 
     def clarification(self) -> str:
-        from ..i18n import lang
+        from ..i18n import _
 
-        unit = self.legend["distance"]
-        if lang() == "es":
-            return f"¿Puedes confirmar la distancia en {unit} y usar las unidades de tu perfil para las demás medidas?"
-        return f"Please confirm the distance in {unit} and use your profile units for other measurements."
+        return _("coach.confirmDistanceUnit", unit=self.legend["distance"])
 
     def context_text(self, text: str | None, *, generated: bool = False) -> str | None:
         if not isinstance(text, str) or not text:

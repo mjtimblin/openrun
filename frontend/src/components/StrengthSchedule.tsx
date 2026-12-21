@@ -1,9 +1,11 @@
+import { t } from '../i18n'
 import { useState } from 'react'
+import { HelpField } from '../ui'
 import { Goals, Guidance } from './StrengthGuidance'
 import { DAY_NAMES, fmtDate } from '../api'
 import {
+  effortHelp,
   fmt,
-  l,
   loading,
   names,
   strategies,
@@ -44,7 +46,7 @@ function Sort<T>({ title, list, i, update }: { title: string; list: T[]; i: numb
       </strong>
       <button
         type="button"
-        aria-label={l('Move up', 'Subir')}
+        aria-label={t('strength.moveUp')}
         className="btn btn-sm"
         disabled={!i}
         onClick={() => move(i - 1)}
@@ -53,7 +55,7 @@ function Sort<T>({ title, list, i, update }: { title: string; list: T[]; i: numb
       </button>
       <button
         type="button"
-        aria-label={l('Move down', 'Bajar')}
+        aria-label={t('strength.moveDown')}
         className="btn btn-sm"
         disabled={i === list.length - 1}
         onClick={() => move(i + 1)}
@@ -62,7 +64,7 @@ function Sort<T>({ title, list, i, update }: { title: string; list: T[]; i: numb
       </button>
       <button
         type="button"
-        aria-label={l('Remove', 'Eliminar') + ' ' + title + ' ' + (i + 1)}
+        aria-label={t('strength.remove') + ' ' + title + ' ' + (i + 1)}
         className="btn btn-sm"
         onClick={() => {
           list.splice(i, 1)
@@ -113,7 +115,7 @@ function ScheduleAction({
       }}
     >
       <label>
-        {date ? l('Session date', 'Fecha de la sesión') : l('Repeat every (days)', 'Repetir cada (días)')}
+        {date ? t('strength.sessionDate') : t('strength.repeatEveryDays')}
         {date ? (
           <input type="date" name="value" defaultValue={date} required />
         ) : (
@@ -122,7 +124,7 @@ function ScheduleAction({
       </label>
       <button className="btn btn-primary">{title}</button>
       <button type="button" className="btn" onClick={() => toggle(false)}>
-        {l('Cancel', 'Cancelar')}
+        {t('common.cancel')}
       </button>
     </form>
   )
@@ -141,26 +143,26 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
       {d.prompts.length > 0 && <Guidance d={d} save={save} />}
       {sessions.length > 0 && (
         <section className={'card vstack' + (selected?.date === d.today ? ' strength-start' : '')}>
-          <h2>{l('Scheduled sessions', 'Sesiones programadas')}</h2>
+          <h2>{t('strength.scheduledSessions')}</h2>
           {sessions.map((s) => (
             <details key={s.id} id={s.id} open={selected === s}>
               <summary>
-                {s.date === d.today && <span className="chip chip-accent me-2">{l('Today', 'Hoy')}</span>}
+                {s.date === d.today && <span className="chip chip-accent me-2">{t('strength.today')}</span>}
                 {fmtDate(s.date)} · {s.name}{' '}
                 {s.date < d.today &&
                   s.status === 'planned' &&
                   (d.covered.includes(s.date)
-                    ? l('Missed?', '¿Pendiente?')
-                    : l('Awaiting sync', 'Esperando sincronización'))}
+                    ? t('strength.missed')
+                    : t('strength.awaitingSync'))}
               </summary>
               <div className="vstack py-3">
                 {children?.(s)}
                 {s.status === 'planned' && (
                   <details>
-                    <summary>{l('Manage session', 'Gestionar sesión')}</summary>
+                    <summary>{t('strength.manageSession')}</summary>
                     {!s.plan && s.date >= d.today && (
                       <ScheduleAction
-                        title={l('Convert to plan', 'Convertir en plan')}
+                        title={t('strength.convertToPlan')}
                         apply={(value) =>
                           save('convert', { id: s.id, every: Number(value), plan: uid(), rule: uid() })
                         }
@@ -168,7 +170,7 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                     )}
                     {gyms.length > 0 && (
                       <label>
-                        {l('Gym', 'Gimnasio')}
+                        {t('strength.gym')}
                         <select
                           value={s.gym}
                           onChange={(e) => save('override', { id: s.id, gym: e.target.value })}
@@ -179,7 +181,7 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                     )}
                     <div className="d-flex gap-2 flex-wrap">
                       <ScheduleAction
-                        title={l('Move', 'Mover')}
+                        title={t('strength.move')}
                         date={s.date}
                         apply={(date) =>
                           save('move', {
@@ -189,13 +191,13 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                             future:
                               !!s.plan &&
                               confirm(
-                                l('Also move future sessions?', '¿Mover también las próximas sesiones?'),
+                                t('strength.alsoMoveFutureSessions'),
                               ),
                           })
                         }
                       />
                       <button className="btn" onClick={() => save('skip', { id: s.id })}>
-                        {l('Skip', 'Omitir')}
+                        {t('strength.skip')}
                       </button>
                     </div>
                   </details>
@@ -204,11 +206,11 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                   <div key={x.id} className="list-row">
                     <div>
                       <strong>
-                        {i + 1} · {x.name} {d.archived[x.exercise] && l('Archived', 'Archivado')}
+                        {i + 1} · {x.name} {d.archived[x.exercise] && t('strength.archived')}
                       </strong>
                       <div>
-                        {x.warmup && l('Warm-up · ', 'Calentamiento · ')}
-                        {x.optional && l('Optional · ', 'Opcional · ')}
+                        {x.warmup && `${t('strength.warmUp')} · `}
+                        {x.optional && t('strength.optional')}
                         {x.target} {x.right_target && `/ ${x.right_target}`} ×{' '}
                         {x.band || `${fmt(x.weight)}${x.right != null ? ` / ${fmt(x.right)}` : ''} ${unit}`} ·{' '}
                         {loading[x.details.loading]} · {x.rest}s
@@ -220,9 +222,9 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                       )}
                       {s.status === 'planned' && s.date >= d.today && (
                         <details>
-                          <summary>{l('Adjust locally', 'Ajustar aquí')}</summary>
+                          <summary>{t('strength.adjustLocally')}</summary>
                           <label>
-                            {l('Machine', 'Máquina')}
+                            {t('strength.machine')}
                             <select
                               value={x.machine.id}
                               onChange={(e) =>
@@ -261,12 +263,12 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                             }}
                           >
                             <label>
-                              {l('Target', 'Objetivo')}
+                              {t('strength.target')}
                               <input name="target" pattern={targetPattern} placeholder={x.target} />
                             </label>
                             {x.details.independent && (
                               <label>
-                                {l('Right target', 'Objetivo derecho')}
+                                {t('strength.rightTarget')}
                                 <input
                                   name="right_target"
                                   pattern={targetPattern}
@@ -275,11 +277,11 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                               </label>
                             )}
                             <label>
-                              {l('Rest (s)', 'Descanso (s)')}
+                              {t('strength.restSeconds')}
                               <input name="rest" type="number" min="0" placeholder={`${x.rest}`} />
                             </label>
                             <label>
-                              {l('Weight', 'Peso')} · {unit}
+                              {t('strength.weight')} · {unit}
                               <input
                                 type="number"
                                 min={0}
@@ -290,7 +292,7 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                             </label>
                             {x.details.independent && (
                               <label>
-                                {l('Right', 'Derecha')} · {unit}
+                                {t('strength.right')} · {unit}
                                 <input
                                   type="number"
                                   min={0}
@@ -300,7 +302,7 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                                 />
                               </label>
                             )}
-                            <button className="btn">{l('Apply', 'Aplicar')}</button>
+                            <button className="btn">{t('common.apply')}</button>
                           </form>
                           {x.alternatives.map((a) => (
                             <button
@@ -322,11 +324,11 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                               className="btn"
                               onClick={() => save('override', { id: s.id, step: x.id, omit: true })}
                             >
-                              {l('Remove warm-up', 'Quitar calentamiento')}
+                              {t('strength.removeWarmUp')}
                             </button>
                           )}
                           <button className="btn" onClick={() => save('override', { id: s.id, step: x.id })}>
-                            {l('Reset', 'Restablecer')}
+                            {t('strength.reset')}
                           </button>
                         </details>
                       )}
@@ -337,7 +339,7 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                   .filter(([, v]) => v.omit)
                   .map(([step]) => (
                     <button key={step} className="btn" onClick={() => save('override', { id: s.id, step })}>
-                      {l('Restore warm-up', 'Restaurar calentamiento')} · {step.split(':').pop()}
+                      {t('strength.restoreWarmUp')} · {step.split(':').pop()}
                     </button>
                   ))}
               </div>
@@ -353,59 +355,53 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
 export default function StrengthSchedule({ d, save, openLibrary }: Props & { openLibrary: () => void }) {
   const [templateDraft, edit] = useState<Template>(),
     [planDraft, plan] = useState<Plan>()
-  const t = structuredClone(templateDraft),
+  const draftTemplate = structuredClone(templateDraft),
     p = structuredClone(planDraft)
   const gyms = Object.values(d.gyms),
     templates = Object.values(d.templates),
     active = (x: { id: string }) => !d.archived[x.id]
   const archive = (id: string) => <Archive d={d} save={save} id={id} />
-  if (t) {
-    const update = () => edit(t)
+  if (draftTemplate) {
+    const update = () => edit(draftTemplate)
     return (
       <form
         className="card vstack"
         onSubmit={async (e) => {
           e.preventDefault()
           const copy = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'copy'
-          if (await save('template', copy ? { ...t, id: uid() } : t)) edit(undefined)
+          if (await save('template', copy ? { ...draftTemplate, id: uid() } : draftTemplate)) edit(undefined)
         }}
       >
-        <h2>{l('Workout template', 'Plantilla de entrenamiento')}</h2>
+        <h2>{t('strength.workoutTemplate')}</h2>
         <p className="form-hint">
-          {l(
-            'Group exercises that you want to repeat together. Each round repeats all the sets in a group.',
-            'Agrupa los ejercicios que quieras repetir juntos. Cada ronda repite todas las series de un grupo.',
-          )}
+          {t('strength.groupHelp')}
         </p>
         <label>
-          {l('Template', 'Plantilla')}
+          {t('strength.template')}
           <input
             required
             maxLength={200}
-            placeholder={l('Lower body A', 'Tren inferior A')}
-            value={t.name}
-            onChange={(e) => edit({ ...t, name: e.target.value })}
+            placeholder={t('strength.lowerBodyA')}
+            value={draftTemplate.name}
+            onChange={(e) => edit({ ...draftTemplate, name: e.target.value })}
           />
         </label>
         {!Object.values(d.exercises).some(active) && (
           <div className="hstack align-items-end">
             <p className="form-hint">
-              {l(
-                'Add your first exercise, then return here to finish this template.',
-                'Añade tu primer ejercicio y vuelve aquí para terminar la plantilla.',
-              )}
+              {t('strength.firstExerciseHelp')}
             </p>
             <button type="button" className="btn" onClick={openLibrary}>
-              {l('Open exercises', 'Ver ejercicios')}
+              {t('strength.openExercises')}
             </button>
           </div>
         )}
-        {t.groups.map((g, i) => (
+        {draftTemplate.groups.map((g, i) => (
           <fieldset key={g.id} className="vstack">
-            <Sort title={l('Group', 'Grupo')} list={t.groups} i={i} update={update} />
+            <Sort title={t('strength.group')} list={draftTemplate.groups} i={i} update={update} />
             <div className="form-row">
               <label>
-                {l('Format', 'Formato')}
+                {t('strength.format')}
                 <select
                   value={g.kind}
                   onChange={(e) => {
@@ -414,10 +410,10 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                   }}
                 >
                   {Object.entries({
-                    straight: l('Straight', 'Normal'),
-                    superset: l('Superset', 'Superserie'),
-                    circuit: l('Circuit', 'Circuito'),
-                    drop: l('Drop', 'Descendente'),
+                    straight: t('strength.straight'),
+                    superset: t('strength.superset'),
+                    circuit: t('strength.circuit'),
+                    drop: t('strength.drop'),
                   }).map(([k, v]) => (
                     <option value={k} key={k}>
                       {v}
@@ -429,9 +425,9 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                 <label key={k}>
                   {
                     [
-                      l('Rounds', 'Rondas'),
-                      l('Between (s)', 'Entre ejercicios (s)'),
-                      l('Round rest (s)', 'Entre rondas (s)'),
+                      t('strength.rounds'),
+                      t('strength.betweenSeconds'),
+                      t('strength.roundRestSeconds'),
                     ][j]
                   }
                   <input
@@ -452,10 +448,10 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                 key = ex?.specific ? s.machine || 'home' : 'shared'
               return (
                 <div key={s.id} className="vstack">
-                  <Sort title={l('Exercise', 'Ejercicio')} list={g.slots} i={j} update={update} />
+                  <Sort title={t('strength.exercise')} list={g.slots} i={j} update={update} />
                   <div className="form-row">
                     <label>
-                      {l('Exercise', 'Ejercicio')}
+                      {t('strength.exercise')}
                       <select
                         required
                         value={s.exercise}
@@ -467,14 +463,14 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                       >
                         {ex && d.archived[ex.id] && (
                           <option value={ex.id} disabled>
-                            {ex.name} · {l('Archived', 'Archivado')}
+                            {ex.name} · {t('strength.archived')}
                           </option>
                         )}
                         <Options items={names(Object.values(d.exercises).filter(active))} />
                       </select>
                     </label>
                     <label>
-                      {l('Machine', 'Máquina')}
+                      {t('strength.machine')}
                       <select
                         value={s.machine}
                         onChange={(e) => {
@@ -492,9 +488,9 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                       </select>
                     </label>
                     <label>
-                      {l('Instructions', 'Instrucciones')}
+                      {t('strength.instructions')}
                       <input
-                        placeholder={l('Lower slowly', 'Baja despacio')}
+                        placeholder={t('strength.lowerSlowly')}
                         value={s.instruction}
                         onChange={(e) => {
                           s.instruction = e.target.value
@@ -503,7 +499,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                       />
                     </label>
                     <label>
-                      {l('Progression', 'Progresión')}
+                      {t('strength.progression')}
                       <select
                         value={s.strategy}
                         onChange={(e) => {
@@ -532,16 +528,16 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                         update()
                       }}
                     >
-                      {l('Use exercise rules', 'Usar reglas del ejercicio')}
+                      {t('strength.useExerciseRules')}
                     </button>
                   )}
                   <p className="form-hint">{targetHelp}</p>
                   {s.sets.map((a, h) => (
                     <div key={a.id} className="vstack strength-set">
-                      <Sort title={l('Set', 'Serie')} list={s.sets} i={h} update={update} />
+                      <Sort title={t('strength.set')} list={s.sets} i={h} update={update} />
                       <div className="form-row">
                         <label>
-                          {l('Target', 'Objetivo')}
+                          {t('strength.target')}
                           <input
                             required
                             pattern={targetPattern}
@@ -556,7 +552,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                         </label>
                         {ex?.per_side && (
                           <label>
-                            {l('Right', 'Derecha')}
+                            {t('strength.right')}
                             <input
                               pattern={targetPattern}
                               title={targetHelp}
@@ -573,8 +569,8 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                           (k) =>
                             (k === 'weight' || ex?.independent) && (
                               <label key={k}>
-                                {loading[ex?.loading] || l('Weight', 'Peso')} · {d.units.weight}{' '}
-                                {k === 'right' && l('Right', 'Derecha')}
+                                {loading[ex?.loading] || t('strength.weight')} · {d.units.weight}{' '}
+                                {k === 'right' && t('strength.right')}
                                 <input
                                   type="number"
                                   min="0"
@@ -593,12 +589,12 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                             ),
                         )}
                         {(['rest', 'rir', 'rpe'] as const).map((k) => (
-                          <label key={k}>
-                            {k === 'rest'
-                              ? l('Rest (s)', 'Descanso (s)')
+                          <HelpField key={k} help={effortHelp(k)}
+                            label={k === 'rest'
+                              ? t('strength.restSeconds')
                               : k === 'rir'
-                                ? l('Reps in reserve (RIR)', 'Repeticiones en reserva (RIR)')
-                                : l('Effort (RPE 1–10)', 'Esfuerzo (RPE 1–10)')}
+                                ? t('strength.repsInReserveRir')
+                                : t('strength.effortRpe')}>
                             <input
                               type="number"
                               min={k === 'rpe' ? 1 : 0}
@@ -611,7 +607,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                                 update()
                               }}
                             />
-                          </label>
+                          </HelpField>
                         ))}
                       </div>
                       <label>
@@ -623,7 +619,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                             update()
                           }}
                         />{' '}
-                        {l('Warm-up', 'Calentamiento')}
+                        {t('strength.warmUp')}
                       </label>
                     </div>
                   ))}
@@ -635,7 +631,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                       update()
                     }}
                   >
-                    + {l('Set', 'Serie')}
+                    + {t('strength.set')}
                   </button>
                 </div>
               )
@@ -648,7 +644,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                 update()
               }}
             >
-              + {l('Exercise', 'Ejercicio')}
+              + {t('strength.exercise')}
             </button>
           </fieldset>
         ))}
@@ -656,7 +652,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
           type="button"
           className="btn"
           onClick={() => {
-            t.groups.push({
+            draftTemplate.groups.push({
               id: uid(),
               kind: 'straight',
               slots: [emptySlot()],
@@ -667,17 +663,17 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
             update()
           }}
         >
-          + {l('Group', 'Grupo')}
+          + {t('strength.group')}
         </button>
         <div className="hstack align-items-end">
-          <button className="btn btn-primary">{l('Save', 'Guardar')}</button>
-          {d.templates[t.id] && (
+          <button className="btn btn-primary">{t('common.save')}</button>
+          {d.templates[draftTemplate.id] && (
             <button className="btn" value="copy">
-              {l('Save copy', 'Guardar copia')}
+              {t('strength.saveCopy')}
             </button>
           )}
           <button type="button" className="btn" onClick={() => edit(undefined)}>
-            {l('Cancel', 'Cancelar')}
+            {t('common.cancel')}
           </button>
         </div>
       </form>
@@ -690,9 +686,9 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
     return (
       <section className="card vstack">
         <label>
-          {l('Plan name', 'Nombre del plan')}
+          {t('strength.planName')}
           <input
-            placeholder={l('Winter strength', 'Fuerza de invierno')}
+            placeholder={t('strength.winterStrength')}
             value={p.name}
             onChange={(e) => plan({ ...p, name: e.target.value })}
           />
@@ -700,10 +696,10 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
         <Goals d={d} items={p.goals ?? []} set={(goals) => plan({ ...p, goals })} />
         <label>
           <input type="checkbox" checked={p.paused} onChange={() => plan({ ...p, paused: !p.paused })} />
-          {l('Paused', 'Pausado')}
+          {t('strength.paused')}
         </label>
         <label>
-          {l('Restart', 'Reanudar')}
+          {t('strength.restart')}
           <input
             type="date"
             value={p.restart ?? ''}
@@ -712,22 +708,22 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
         </label>
         {p.schedules.map((r, i) => (
           <fieldset key={r.id} className="vstack">
-            <Sort title={l('Schedule', 'Calendario')} list={p.schedules} i={i} update={update} />
+            <Sort title={t('strength.schedule')} list={p.schedules} i={i} update={update} />
             <div className="form-row">
               <label>
-                {l('Template', 'Plantilla')}
+                {t('strength.template')}
                 <select value={r.template} onChange={(e) => changeRule(r.id, { template: e.target.value })}>
                   <Options items={names(templates.filter(active))} />
                 </select>
               </label>
               <label>
-                {l('Gym', 'Gimnasio')}
+                {t('strength.gym')}
                 <select value={r.gym} onChange={(e) => changeRule(r.id, { gym: e.target.value })}>
                   <Options items={names(gyms)} />
                 </select>
               </label>
               <label>
-                {l('Start', 'Inicio')}
+                {t('strength.startDate')}
                 <input
                   type="date"
                   value={r.anchor}
@@ -735,7 +731,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                 />
               </label>
               <label>
-                {l('End', 'Fin')}
+                {t('strength.end')}
                 <input
                   type="date"
                   min={r.anchor}
@@ -744,7 +740,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                 />
               </label>
               <label>
-                {r.days.length ? l('Every N weeks', 'Cada N semanas') : l('Every N days', 'Cada N días')}
+                {r.days.length ? t('strength.everyNWeeks') : t('strength.everyNDays')}
                 <input
                   type="number"
                   min={1}
@@ -755,10 +751,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
               </label>
             </div>
             <p className="form-hint">
-              {l(
-                'Select weekdays to repeat by week. Leave all days off to repeat every N days from the start date.',
-                'Elige días para repetir por semanas. Sin días seleccionados, se repite cada N días desde el inicio.',
-              )}
+              {t('strength.weekdayHelp')}
             </p>
             <div className="hstack align-items-end">
               {DAY_NAMES.map((v, j) => (
@@ -782,7 +775,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                 checked={r.paused}
                 onChange={() => changeRule(r.id, { paused: !r.paused })}
               />
-              {l('Paused', 'Pausado')}
+              {t('strength.paused')}
             </label>
           </fieldset>
         ))}
@@ -801,7 +794,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
             update()
           }}
         >
-          + {l('Schedule', 'Calendario')}
+          + {t('strength.schedule')}
         </button>
         <div className="hstack align-items-end">
           <button
@@ -811,10 +804,10 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
               if (await save('plan', p)) plan(undefined)
             }}
           >
-            {l('Save', 'Guardar')}
+            {t('common.save')}
           </button>
           <button className="btn" onClick={() => plan(undefined)}>
-            {l('Cancel', 'Cancelar')}
+            {t('common.cancel')}
           </button>
         </div>
       </section>
@@ -823,15 +816,12 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
   return (
     <>
       <section className="card vstack">
-        <h2>{l('Templates', 'Plantillas')}</h2>
+        <h2>{t('strength.templates')}</h2>
         <p className="form-hint">
-          {l(
-            'A template saves one workout. Choose a starter to add it to your library, then start it in Sessions or schedule it for a date.',
-            'Una plantilla guarda una sesión. Elige una inicial para añadirla a tu biblioteca y luego úsala en Sesiones o programa una fecha.',
-          )}
+          {t('strength.templateHelp')}
         </p>
         <details open={!templates.some(active)}>
-          <summary>{l('Starter templates', 'Plantillas iniciales')}</summary>
+          <summary>{t('strength.starterTemplates')}</summary>
           <div className="hstack align-items-end">
             {Object.entries(d.starters).map(([focus, title]) => (
               <button key={focus} className="btn" onClick={() => save('starter', { focus, id: uid() })}>
@@ -847,7 +837,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
             </button>
             {active(x) && (
               <ScheduleAction
-                title={l('Schedule once', 'Programar una vez')}
+                title={t('strength.scheduleOnce')}
                 date={d.today}
                 apply={(date) => save('once', { id: uid(), template: x.id, date })}
               />
@@ -856,16 +846,13 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
           </div>
         ))}
         <button className="btn btn-primary" onClick={() => edit({ id: uid(), name: '', groups: [] })}>
-          + {l('Template', 'Plantilla')}
+          + {t('strength.template')}
         </button>
       </section>
       <section className="card vstack">
-        <h2>{l('Plans', 'Planes')}</h2>
+        <h2>{t('strength.plans')}</h2>
         <p className="form-hint">
-          {l(
-            'Save a template above first. Then create a plan to repeat it on a schedule and track goals.',
-            'Primero guarda una plantilla arriba. Después crea un plan para repetirla según un calendario y seguir tus objetivos.',
-          )}
+          {t('strength.saveATemplateAboveFirst')}
         </p>
         {Object.values(d.plans).map((x) => (
           <div key={x.id}>
@@ -876,7 +863,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
           </div>
         ))}
         <button className="btn" onClick={() => plan({ id: uid(), name: '', paused: false, schedules: [] })}>
-          + {l('Plan', 'Plan')}
+          + {t('strength.plan')}
         </button>
       </section>
     </>
@@ -887,7 +874,7 @@ export function Archive({ d, save, id, onArchived }: Props & { id: string; onArc
   if (d.archived[id])
     return (
       <button className="btn" onClick={() => save('restore', { id })}>
-        {l('Restore', 'Restaurar')}
+        {t('strength.restore')}
       </button>
     )
   const exercise = d.exercises[id]
@@ -901,17 +888,14 @@ export function Archive({ d, save, id, onArchived }: Props & { id: string; onArc
   ).filter((x) => x.id !== id && !d.archived[x.id])
   return (
     <details>
-      <summary>{exercise ? l('Delete exercise', 'Eliminar ejercicio') : l('Archive', 'Archivar')}</summary>
+      <summary>{exercise ? t('strength.deleteExercise') : t('strength.archive')}</summary>
       {exercise && (
         <p>
-          {l(
-            `Archive ${exercise.name}? Your workout history stays intact. You can restore it later.`,
-            `¿Archivar ${exercise.name}? Se conserva tu historial de entrenamientos. Puedes restaurarlo después.`,
-          )}
+          {t('strength.archiveExerciseConfirm', { name: exercise.name })}
         </p>
       )}
       <p>
-        {l('Linked: ', 'Vinculados: ')}
+        {t('strength.linked')}
         {refs.map((x) => x.name).join(', ') || '—'}
       </p>
       <form
@@ -923,23 +907,23 @@ export function Archive({ d, save, id, onArchived }: Props & { id: string; onArc
         }}
       >
         {choices.length > 0 && (!exercise || refs.length > 0) && (
-          <select name="replacement" aria-label={l('Replacement', 'Reemplazo')}>
+          <select name="replacement" aria-label={t('strength.replacement')}>
             <option value="">
               {d.templates[id]
-                ? l('Cancel future uses', 'Cancelar usos futuros')
-                : l('Keep references marked archived', 'Mantener referencias archivadas')}
+                ? t('strength.cancelFutureUses')
+                : t('strength.keepReferencesMarkedArchived')}
             </option>
             {choices.map((x) => (
               <option key={x.id} value={x.id}>
-                {l('Replace with', 'Sustituir por')} {x.name}
+                {t('strength.replaceWith')} {x.name}
               </option>
             ))}
           </select>
         )}
         <button className="btn">
           {exercise
-            ? l('Confirm deletion', 'Confirmar eliminación')
-            : l('Confirm archive', 'Confirmar archivo')}
+            ? t('strength.confirmDeletion')
+            : t('strength.confirmArchive')}
         </button>
       </form>
     </details>

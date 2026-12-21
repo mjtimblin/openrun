@@ -2,7 +2,7 @@ import { Button, ButtonLink, Card, CardHeader, Inline, Meter, Stack } from '../d
 import { fmtDistance } from '../units'
 import { useState } from 'react'
 import { api, fmtDate, localizeDates, useApi, type Decision, type Readiness, type Workout } from '../api'
-import { Banner, Icon, Markdown, Skeleton } from '../ui'
+import { Help, Banner, Icon, Markdown, Skeleton } from '../ui'
 import { BreakForm } from './Replan'
 import { t } from '../i18n'
 import { progressHash, tabHash } from '../routes'
@@ -76,7 +76,7 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
   const sources: Record<string, string> = { ble: t('readiness.source.ble'), garmin: t('readiness.source.garmin'), zepp: t('readiness.source.zepp'), self: t('readiness.source.self'), activities: t('readiness.source.activities') }
   return (
     <Card className="readiness">
-      <CardHeader><h2>{t('readiness.heading')}</h2><a href={progressHash('health')}>{t('progress.health')} <Icon name="chevronRight" size="sm" /></a></CardHeader>
+      <CardHeader><h2>{t('readiness.heading')}<Help label={t('readiness.heading')} text={t('help.readiness')} /></h2><a href={progressHash('health')}>{t('progress.health')} <Icon name="chevronRight" size="sm" /></a></CardHeader>
       <Inline className="gap-3 flex-nowrap">
         <div className={`ring ready-${st}`} style={{ background: `conic-gradient(currentColor ${r.score ?? 0}%, var(--surface-3) 0)` }} aria-label={r.score != null ? t('readiness.scoreOut100', { n: r.score }) : undefined}>
           {r.score != null ? <b className="num lead-text">{r.score}</b> : <Icon name={RICON[st]} size="lg" />}
@@ -95,7 +95,7 @@ export default function ReadinessCard({ onChanged, request }: { onChanged: () =>
         <div className="rparts">
           {[...r.components].sort((a, b) => a.score - b.score).map((c) => (
             <div key={c.key} className="rpart">
-              <span className="small">{c.label}</span>
+              <span className="small">{c.label}{c.key === 'hrv' && <Help label={c.label} text={t('help.hrv')} />}{c.key === 'rhr' && <Help label={c.label} text={t('help.restHr')} />}</span>
               <Meter percent={c.score} color={tone(c.score)} />
               <span className="small muted num">{c.value}</span>
               {c.date && <span className="small muted">{fmtDate(c.date)}{c.source && sources[c.source] ? ` · ${sources[c.source]}` : ''}{c.baseline_days ? ` · ${t('readiness.baselineDays', { n: c.baseline_days })}` : ''}</span>}

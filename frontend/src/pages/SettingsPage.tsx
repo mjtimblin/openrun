@@ -6,7 +6,7 @@ import { api, fmtDate, fmtDateTime, fmtHour, fmtTimeOfDay, useApi, type GStatus 
 import { browserTimezone, trainingTimezoneChanged } from '../trainingDay'
 import type { Me } from '../App'
 import { DONATE_URL, REPO_URL } from '../project'
-import { Banner, Icon, Segmented, Sheet, type IconName } from '../ui'
+import { Help, HelpField, Banner, Icon, Segmented, Sheet, type IconName } from '../ui'
 import { getLang, LANGS, setLang, t, type Lang } from '../i18n'
 import { isIOS, isStandalone } from '../device'
 import PrivacySheet from '../components/Privacy'
@@ -41,11 +41,11 @@ function McpToken({ onToken }: { onToken: (t: string | null) => void }) {
   )
 }
 
-function ConnHead({ icon, title, status, tone = 'good' }: { icon: IconName; title: string; status: string | null; tone?: 'good' | 'warn' }) {
+function ConnHead({ icon, title, help, status, tone = 'good' }: { icon: IconName; title: string; help?: string; status: string | null; tone?: 'good' | 'warn' }) {
   return (
     <Inline className="flex-nowrap">
       <div className="icon-tile"><Icon name={icon} size="lg" /></div>
-      <h3 className="grow">{title}</h3>
+      <h3 className="grow">{title}{help && <Help label={title} text={help} />}</h3>
       {status && <Chip className={`chip-${tone}`}>{status}</Chip>}
     </Inline>
   )
@@ -308,7 +308,7 @@ function HelioCard() {
 
   return (
     <Card>
-      <ConnHead icon="heart" title={t('settings.heartRateStrapHrv')} status={state === 'idle' ? null : t('settings.connected')} />
+      <ConnHead icon="heart" title={t('settings.heartRateStrapHrv')} help={t('help.hrv')} status={state === 'idle' ? null : t('settings.connected')} />
       <details className="mt-2">
         <summary className="small">{t('settings.howUseEG')}</summary>
         <p className="small text-2 mt-2">
@@ -349,7 +349,7 @@ function ImportCard() {
   }
   return (
     <Card>
-      <ConnHead icon="heart" title={t('settings.importZeppDataHrv')} status={null} />
+      <ConnHead icon="heart" title={t('settings.importZeppDataHrv')} help={t('help.hrv')} status={null} />
       <p className="small text-2 mt-2">{t('settings.zeppAppProfileSettings')}</p>
       <Field className="compact-panel">{t('settings.file')}
         <input className="pt-2" type="file" accept=".zip,.csv" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
@@ -448,9 +448,9 @@ function ProfileCard() {
       <div className="form-grid mt-3">
         <Field>{t('common.sex')}<select value={a.sex} onChange={(e) => setA({ ...a, sex: e.target.value })}><option value="male">{t('common.male')}</option><option value="female">{t('common.female')}</option></select></Field>
         <Field>{t('common.age')}<input type="number" inputMode="numeric" value={a.age ?? ''} onChange={(e) => setA({ ...a, age: num(e.target.value) })} /></Field>
-        <Field>{t('settings.maxHr')}<input type="number" inputMode="numeric" value={a.max_hr ?? ''} onChange={(e) => setA({ ...a, max_hr: num(e.target.value) })} /></Field>
-        <Field>{t('settings.restingHr')}<input type="number" inputMode="numeric" value={a.rest_hr ?? ''} onChange={(e) => setA({ ...a, rest_hr: num(e.target.value) })} /></Field>
-        <Field>{t('settings.thresholdHrLthr')}<input type="number" inputMode="numeric" value={a.lthr ?? ''} onChange={(e) => setA({ ...a, lthr: num(e.target.value) })} /></Field>
+        <HelpField label={t('settings.maxHr')} help={t('help.maxHr')}><input type="number" inputMode="numeric" value={a.max_hr ?? ''} onChange={(e) => setA({ ...a, max_hr: num(e.target.value) })} /></HelpField>
+        <HelpField label={t('settings.restingHr')} help={t('help.restHr')}><input type="number" inputMode="numeric" value={a.rest_hr ?? ''} onChange={(e) => setA({ ...a, rest_hr: num(e.target.value) })} /></HelpField>
+        <HelpField label={t('settings.thresholdHrLthr')} help={t('help.lthr')}><input type="number" inputMode="numeric" value={a.lthr ?? ''} onChange={(e) => setA({ ...a, lthr: num(e.target.value) })} /></HelpField>
       </div>
       <Inline className="mt-3">
         <Button variant="primary" onClick={() => api.put<Athlete>('/api/athlete', a).then((r) => { setA(r); setMsg({ tone: 'ok', text: t('common.saved') }) })}>{t('common.save')}</Button>
@@ -458,7 +458,7 @@ function ProfileCard() {
       </Inline>
       {a.hr_zones && (
         <div className="mt-3">
-          <div className="micro mb-2">{t('settings.hrZones')}</div>
+          <div className="micro mb-2">{t('settings.hrZones')}<Help label={t('settings.hrZones')} text={t('help.zones')} /></div>
           <div className="zone-strip">
             {a.hr_zones.map((z, i) => (
               <div key={z.zone} style={{ background: ZONE_COLORS[i] }}>
@@ -469,7 +469,7 @@ function ProfileCard() {
         </div>
       )}
       <hr />
-      <h3>{t('settings.newRaceResultTest')}</h3>
+      <h3>{t('settings.newRaceResultTest')}<Help label={t('settings.newRaceResultTest')} text={t('help.vdot')} /></h3>
       <p className="small muted">{t('settings.recalculatesVdotPacesAll')}</p>
       <Inline className="align-items-end">
         <Field className="short-field">{t('common.distance')}
@@ -477,7 +477,7 @@ function ProfileCard() {
             {[['mile', t('race.distance.mile')], ['3k', '3K'], ['5k', '5K'], ['10k', '10K'], ['15k', '15K'], ['half', t('common.half')], ['marathon', t('race.distance.marathon')]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </Field>
-        <Field className="short-field">{t('common.time')}<input placeholder={t('settings.mmSsHMm')} value={race.time} onChange={(e) => setRace({ ...race, time: e.target.value })} /></Field>
+        <HelpField className="short-field" label={t('common.time')} help={t('help.raceTime')}><input placeholder={t('settings.mmSsHMm')} value={race.time} onChange={(e) => setRace({ ...race, time: e.target.value })} /></HelpField>
         <Button disabled={!race.time} onClick={() => api.post<{ vdot: number; workouts_updated: number; garmin_updated?: number }>('/api/athlete/race-result', { ...race, recalibrate: true })
           .then((r) => { setMsg({ tone: 'ok', text: `VDOT ${r.vdot} · ${t('settings.workoutsRePaced', { n: r.workouts_updated })}${r.garmin_updated ? ` · ${t('settings.updatedGarmin', { n: r.garmin_updated })}` : ''}` }); setA({ ...a, vdot: r.vdot }) })
           .catch((e) => setMsg({ tone: 'bad', text: e.message }))}>{t('common.apply')}</Button>
@@ -522,7 +522,7 @@ function CoachCard({ admin }: { admin: boolean }) {
       {token && <><p className="muted">{t('settings.mcpRawToken')}</p><CopyBlock text={token} /></>}
       {httpUrl && (
         <>
-          <h3>{t('settings.mcpDirectHttp')}</h3>
+          <h3>{t('settings.mcpDirectHttp')}<Help label={t('settings.mcpDirectHttp')} text={t('help.mcp')} /></h3>
           <p className="muted">{t('settings.mcpDirectHttpHelp')} <a href={`${REPO_URL}/blob/main/docs/mcp.md#direct-http-connection`}>{t('settings.mcpClientSetup')}</a></p>
           <CopyBlock text={httpUrl} />
         </>
@@ -540,7 +540,7 @@ function CoachCard({ admin }: { admin: boolean }) {
   if (!admin)
     return (
       <Card>
-        <ConnHead icon="sparkles" title={t('navigation.aiCoach')} status={data.configured ? t('settings.ready') : t('settings.notConfigured')} tone={data.configured ? 'good' : 'warn'} />
+        <ConnHead icon="sparkles" title={t('navigation.aiCoach')} help={t('help.provider')} status={data.configured ? t('settings.ready') : t('settings.notConfigured')} tone={data.configured ? 'good' : 'warn'} />
         <p className="small text-2 mt-2">{t('settings.askCoachCoachTab')}</p>
         <details>
           <summary className="small">{t('settings.advancedUseDataClaude')}</summary>
@@ -552,7 +552,7 @@ function CoachCard({ admin }: { admin: boolean }) {
     )
   return (
     <Card>
-      <ConnHead icon="sparkles" title={t('navigation.aiCoach')} status={`${data.provider} · ${data.configured ? t('settings.ready') : t('settings.notConfigured')}`} tone={data.configured ? 'good' : 'warn'} />
+      <ConnHead icon="sparkles" title={t('navigation.aiCoach')} help={t('help.provider')} status={`${data.provider} · ${data.configured ? t('settings.ready') : t('settings.notConfigured')}`} tone={data.configured ? 'good' : 'warn'} />
       <p className="small text-2 mt-2">{t('settings.coachRunsInsideOpenrun')}</p>
       <Segmented label={t('settings.coachOption')} value={shown} onChange={setTab}
         options={[['nvidia', t('settings.freeNvidia')], ['gemini', t('settings.freeGemini')], ['api', t('settings.paidApi')], ['ollama', t('settings.localOllama')], ['mcp', t('settings.outsideAppMcp')]]} />
@@ -658,7 +658,7 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
           const zone = String(new FormData(e.currentTarget).get('timezone') ?? '').trim()
           void save({ timezone: zone || null })
         }}>
-          <Field>{t('settings.trainingTimezone')}<input key={st.timezone} name="timezone" defaultValue={st.timezone ?? ''} placeholder={t('settings.serverTimezone')} /></Field>
+          <HelpField label={t('settings.trainingTimezone')} help={t('help.timezone')}><input key={st.timezone} name="timezone" defaultValue={st.timezone ?? ''} placeholder={t('settings.serverTimezone')} /></HelpField>
           <Button size="sm" type="submit">{t('common.save')}</Button>
           <Button size="sm" type="button" onClick={() => save({ timezone: browserTimezone() || null })}>{t('settings.useBrowserTimezone')}</Button>
         </Inline>
@@ -674,8 +674,8 @@ function AutomationCard({ selfHost }: { selfHost: boolean }) {
       <details className="mt-2">
         <summary className="small">{t('settings.locationWeather')} {st.lat != null ? `(${st.lat.toFixed(2)}, ${st.lon?.toFixed(2)})` : t('settings.automaticStartLatestRun')}</summary>
         <Inline className="mt-2 align-items-end">
-          <Field className="short-field">{t('settings.latitude')}<input type="number" step="0.01" defaultValue={st.lat ?? ''} onBlur={(e) => save({ lat: e.target.value === '' ? null : +e.target.value })} /></Field>
-          <Field className="short-field">{t('settings.longitude')}<input type="number" step="0.01" defaultValue={st.lon ?? ''} onBlur={(e) => save({ lon: e.target.value === '' ? null : +e.target.value })} /></Field>
+          <HelpField className="short-field" label={t('settings.latitude')} help={t('help.latitude')}><input type="number" step="0.01" defaultValue={st.lat ?? ''} onBlur={(e) => save({ lat: e.target.value === '' ? null : +e.target.value })} /></HelpField>
+          <HelpField className="short-field" label={t('settings.longitude')} help={t('help.longitude')}><input type="number" step="0.01" defaultValue={st.lon ?? ''} onBlur={(e) => save({ lon: e.target.value === '' ? null : +e.target.value })} /></HelpField>
           {'geolocation' in navigator && window.isSecureContext && (
             <Button size="sm" onClick={() => navigator.geolocation.getCurrentPosition((p) => save({ lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }))}>{t('settings.useMyLocation')}</Button>
           )}

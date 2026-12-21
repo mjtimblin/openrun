@@ -12,7 +12,8 @@ import { raceDetailHash } from '../routes'
 import { DragGhost } from '../components/dnd'
 import { useWorkoutDrag } from '../components/useWorkoutDrag'
 import { planPrefs } from '../planPrefs'
-import { Banner, Icon, Sheet, Skeleton } from '../ui'
+import { Help, HelpField, Banner, Icon, Sheet, Skeleton } from '../ui'
+import ZoneHelp from '../components/ZoneHelp'
 import { t } from '../i18n'
 import { useTrainingDay } from '../trainingDay'
 
@@ -137,13 +138,13 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
             {f.race_date && <Button type="button" iconOnly disabled={busy} onClick={() => set('race_date', '')} aria-label={t('plan.clearRaceDate')}><Icon name="x" /></Button>}
           </div>
         </div>
-        <Field>{t('plan.numberWeeks')}
+        <HelpField label={t('plan.numberWeeks')} help={t('help.weeks')}>
           <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={2} value={f.race_date ? '' : f.weeks} disabled={!!f.race_date}
             placeholder={f.race_date ? t('plan.setRaceDate') : 'auto'} onChange={(e) => set('weeks', e.target.value.replace(/\D/g, ''))} />
-        </Field>
-        <Field>{t('plan.goalTimeOptional')}
+        </HelpField>
+        <HelpField label={t('plan.goalTimeOptional')} help={t('help.goal')}>
           <input placeholder="1:45:00" inputMode="numeric" autoComplete="off" value={f.goal_time} onChange={(e) => set('goal_time', clock(e.target.value))} />
-        </Field>
+        </HelpField>
         <div className="field full-span">
           <label htmlFor="pf-start-week">{t('plan.startWeek')}</label>
           <div className="input-clear">
@@ -164,37 +165,37 @@ export function PlanForm({ onCreated, onCancel, initial, replacing }: { onCreate
             <span className="small muted">{t('plan.twelveDaysPlanBuilt')}</span>
           )}
         </div>
-        <Field>{t('plan.longRunDay')}
+        <HelpField label={t('plan.longRunDay')} help={t('help.longDay')}>
           <select value={longDay} onChange={(e) => set('long_run_day', +e.target.value)} disabled={!runDays.length}>
             {runDays.map((i) => <option key={i} value={i}>{DAY_NAMES[i]}</option>)}
           </select>
-        </Field>
-        <Field>{t('plan.maximumDistancePerWeek', { unit: distanceUnit() })}
+        </HelpField>
+        <HelpField label={t('plan.maximumDistancePerWeek', { unit: distanceUnit() })} help={t('help.cap')}>
           <input type="text" inputMode="decimal" maxLength={8} placeholder={t('plan.noLimit')} value={shownDistance('max_weekly_km')}
             onChange={(e) => setDistanceEdits((p) => ({ ...p, max_weekly_km: dec(e.target.value) }))} />
-        </Field>
-        <Field>{t('plan.currentDistanceWeek', { unit: distanceUnit() })}
+        </HelpField>
+        <HelpField label={t('plan.currentDistanceWeek', { unit: distanceUnit() })} help={t('help.weekly')}>
           <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('current_weekly_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, current_weekly_km: dec(e.target.value) }))} />
-        </Field>
-        <Field>{t('plan.longestRecentRun', { unit: distanceUnit() })}
+        </HelpField>
+        <HelpField label={t('plan.longestRecentRun', { unit: distanceUnit() })} help={t('help.longest')}>
           <input type="text" inputMode="decimal" maxLength={8} value={shownDistance('longest_recent_run_km')} onChange={(e) => setDistanceEdits((p) => ({ ...p, longest_recent_run_km: dec(e.target.value) }))} />
-        </Field>
-        <Field>{t('plan.level')}
+        </HelpField>
+        <HelpField label={t('plan.level')} help={t('help.level')}>
           <select value={f.level} onChange={(e) => set('level', e.target.value)}>
             <option value="beginner">{t('plan.beginner')}</option><option value="intermediate">{t('plan.intermediate')}</option><option value="advanced">{t('plan.advanced')}</option>
           </select>
-        </Field>
+        </HelpField>
         <Field>{t('plan.hillsNearby')}
           <select value={f.hills ? '1' : '0'} onChange={(e) => set('hills', e.target.value === '1')}>
             <option value="1">{t('plan.yes')}</option><option value="0">{t('plan.noSwapHillSessions')}</option>
           </select>
         </Field>
-        <Field>{t('plan.recentRaceDistance')}
+        <HelpField label={t('plan.recentRaceDistance')} help={t('help.vdot')}>
           <select value={f.recent_race_distance} onChange={(e) => set('recent_race_distance', e.target.value)}>{DIST.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        </Field>
-        <Field>{t('plan.recentRaceTime')}
+        </HelpField>
+        <HelpField label={t('plan.recentRaceTime')} help={t('help.raceTime')}>
           <input placeholder="45:30" inputMode="numeric" autoComplete="off" value={f.recent_race_time} onChange={(e) => set('recent_race_time', clock(e.target.value))} />
-        </Field>
+        </HelpField>
       </div>
       {err && <p className="err mt-3" role="alert">{localizeDates(err)}</p>}
       <div className="form-actions mt-3">
@@ -240,6 +241,7 @@ function PhaseTimeline({ plan, races }: { plan: Plan; races: Race[] }) {
       </div>
       <Inline className="spread small muted mt-2">
         <span>{fmtDate(start, { day: 'numeric', month: 'short' })}</span>
+        <span>{t('plan.phases')}<Help label={t('plan.phases')} text={t('help.phase')} /></span>
         <span>{fmtDate(plan.weeks[n - 1]?.end ?? start, { day: 'numeric', month: 'short' })}</span>
       </Inline>
     </div>
@@ -476,7 +478,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
               <span>{fmtDate(plan.start_date, { day: 'numeric', month: 'short' })} → {plan.race_date ? fmtDate(plan.race_date, { day: 'numeric', month: 'short' }) : fmtDate(plan.weeks[plan.weeks.length - 1].end, { day: 'numeric', month: 'short' })}</span>
               {plan.predictions_start?.[plan.goal] && plan.predictions_end?.[plan.goal]
                 ? <span className="num" title={`VDOT ${plan.vdot_start}${plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}`}>{t('plan.estimatedTime')} {plan.predictions_start[plan.goal].time} → <b>{plan.predictions_end[plan.goal].time}</b></span>
-                : <span className="num">{t('plan.startingVdot')} {plan.vdot_start}{plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}</span>}
+                : <span className="num">{t('plan.startingVdot')} {plan.vdot_start}{plan.vdot_goal ? ` → ${plan.vdot_goal}` : ''}<Help label="VDOT" text={t('help.vdot')} /></span>}
             </Inline>
           </div>
           <Inline>
@@ -493,7 +495,7 @@ export default function PlanPage({ plan, reload }: { plan: Plan | null | undefin
           <div className="table-wrap"><table className="mt-2">
             <tbody>
               {paces.map(([k, p]) => (
-                <tr key={k}><td><Inline as="span"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}</Inline></td><td className="n">{fmtPaceRange(p.slow, p.fast)}</td></tr>
+                <tr key={k}><td><Inline as="span"><span className="zbar" style={{ ['--zc' as string]: zoneVar(zoneLevel(k)) }} />{ZONE_LABEL[k] ?? k}<ZoneHelp zone={k} /></Inline></td><td className="n">{fmtPaceRange(p.slow, p.fast)}</td></tr>
               ))}
               {Object.entries(plan.predictions_start).map(([k, p]) => (
                 <tr key={k}><td>{t('plan.prediction')} {DIST_LABEL[k] ?? k}</td><td className="n">{p.time} → {plan.predictions_end[k]?.time}</td></tr>

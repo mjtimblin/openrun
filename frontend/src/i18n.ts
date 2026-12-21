@@ -1,8 +1,8 @@
-import { en, type Message, type MessageId } from './locales/en'
-import { es } from './locales/es'
+import { en, languageName as english, type Message, type MessageId } from './locales/en'
+import { es, languageName as spanish } from './locales/es'
 
 export type Lang = 'en' | 'es'
-export const LANGS: [Lang, string][] = [['en', 'English'], ['es', 'Español']]
+export const LANGS: [Lang, string][] = [['en', english], ['es', spanish]]
 const DICTS: Record<Lang, Record<MessageId, Message>> = { en, es }
 const PLURAL_RULES: Record<Lang, Intl.PluralRules> = { en: new Intl.PluralRules('en'), es: new Intl.PluralRules('es') }
 const KEY = 'lang'

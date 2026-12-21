@@ -10,7 +10,7 @@ import { NutrientFields, NutrientLabel } from '../components/NutrientFields'
 import { locale, t } from '../i18n'
 import { meals, nutrients, portion, suggestions, total, type Diary, type Entry, type Food, type Ingredient, type Meal, type Profile } from '../nutrition'
 import { useTrainingDay } from '../trainingDay'
-import { Banner, Segmented } from '../ui'
+import { HelpField, Banner, Segmented } from '../ui'
 import { LB_KG, unitSystem, weightUnit } from '../units'
 import './nutrition.css'
 
@@ -37,13 +37,13 @@ function Targets({ initial, save }: { initial: Profile; save: (p: Profile) => vo
       <Field>{t('nutrition.sex')}<select value={p.sex ?? ''} onChange={e => set({ ...p, sex: (e.target.value || null) as Profile['sex'] })}>
         <option value="">—</option><option value="male">{t('nutrition.male')}</option><option value="female">{t('nutrition.female')}</option>
       </select></Field>
-      <Field>{t('nutrition.activity')}<select value={p.activity} onChange={e => set({ ...p, activity: e.target.value as Profile['activity'] })}>
+      <HelpField label={t('nutrition.activity')} help={t('help.activity')}><select value={p.activity} onChange={e => set({ ...p, activity: e.target.value as Profile['activity'] })}>
         <option value="low">{t('nutrition.low')}</option><option value="light">{t('nutrition.light')}</option>
         <option value="moderate">{t('nutrition.moderate')}</option><option value="high">{t('nutrition.high')}</option>
-      </select></Field>
-      <Field>{t('nutrition.goal')}<select value={p.goal} onChange={e => set({ ...p, goal: e.target.value as Profile['goal'] })}>
+      </select></HelpField>
+      <HelpField label={t('nutrition.goal')} help={t('help.nutritionGoal')}><select value={p.goal} onChange={e => set({ ...p, goal: e.target.value as Profile['goal'] })}>
         <option value="maintain">{t('nutrition.maintain')}</option><option value="lose">{t('nutrition.lose')}</option><option value="gain">{t('nutrition.gain')}</option>
-      </select></Field>
+      </select></HelpField>
     </div>
     </details>
     <p className="muted">{estimates.calories ? t('nutrition.method') : t('nutrition.setup')}</p>

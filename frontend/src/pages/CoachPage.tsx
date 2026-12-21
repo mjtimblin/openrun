@@ -1,7 +1,7 @@
 import { Button, ButtonLink, Card, Chip, Inline } from '../design'
 import { useEffect, useRef, useState } from 'react'
 import { api, useApi } from '../api'
-import { Banner, Icon, Markdown } from '../ui'
+import { Help, Banner, Icon, Markdown } from '../ui'
 import { getLang, t } from '../i18n'
 import { tabHash } from '../routes'
 
@@ -141,7 +141,7 @@ export default function CoachPage({ active, onChange }: { active: boolean; onCha
       <Inline className="chat-toolbar spread">
         {info.data?.configured && !info.data.demo && (
           <details className="small"><summary>{t('navigation.aiCoach')}</summary><Chip>
-            <Icon name="sparkles" size="sm" />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}
+            <Icon name="sparkles" size="sm" />{PROVIDER_NAME[info.data.provider] ?? info.data.provider} · {info.data.model}<Help label={t('navigation.aiCoach')} text={t('help.provider')} />
           </Chip></details>
         )}
         {msgs.length > 0 && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { if (window.confirm(t('coach.confirmClear'))) api.del('/api/chat').then(() => { setMsgs([]); setFailure(null) }).catch(e => setFailure(e.message)) }}><Icon name="plus" size="sm" />{t('coach.newConversation')}</Button>}

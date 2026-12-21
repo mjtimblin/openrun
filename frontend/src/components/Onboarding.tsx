@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { api, fmtDate, type PlanWeek } from '../api'
 import { PlanForm } from '../pages/PlanPage'
 import { GarminCard, HistoryImportCard } from '../pages/SettingsPage'
-import { Banner, Icon } from '../ui'
+import { HelpField, Banner, Icon } from '../ui'
 import { t } from '../i18n'
 import { tabHash } from '../routes'
 import { browserTimezone, trainingTimezoneChanged } from '../trainingDay'
@@ -46,9 +46,9 @@ function AboutYou({ name, onNext }: { name: string; onNext: () => void }) {
         <Field>{t('common.sex')}<select value={a.sex} onChange={(e) => set('sex', e.target.value)}><option value="male">{t('common.male')}</option><option value="female">{t('common.female')}</option></select></Field>
         <Field>{t('common.age')}<input type="number" inputMode="numeric" min={10} max={100} required value={a.age} onChange={(e) => set('age', e.target.value)} /></Field>
         <Field>{t('onboarding.weight', { unit: weightUnit() })}<input type="number" inputMode="decimal" min={weightValue(30)} max={weightValue(200)} step="any" value={a.weight_kg} onChange={(e) => { setWeightEdited(true); set('weight_kg', e.target.value) }} /></Field>
-        <Field>{t('onboarding.maxHrOptional')}<input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></Field>
-        <Field>{t('onboarding.restingHrOptional')}<input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></Field>
-        <Field>{t('settings.trainingTimezone')}<input value={timezone} placeholder={t('settings.serverTimezone')} onChange={(e) => setTimezone(e.target.value)} /></Field>
+        <HelpField label={t('onboarding.maxHrOptional')} help={t('help.maxHr')}><input type="number" inputMode="numeric" min={120} max={230} value={a.max_hr} onChange={(e) => set('max_hr', e.target.value)} /></HelpField>
+        <HelpField label={t('onboarding.restingHrOptional')} help={t('help.restHr')}><input type="number" inputMode="numeric" min={30} max={100} value={a.rest_hr} onChange={(e) => set('rest_hr', e.target.value)} /></HelpField>
+        <HelpField label={t('settings.trainingTimezone')} help={t('help.timezone')}><input value={timezone} placeholder={t('settings.serverTimezone')} onChange={(e) => setTimezone(e.target.value)} /></HelpField>
       </div>
       <Inline><Button variant="primary" type="submit">{t('onboarding.continue')}<Icon name="chevronRight" size="sm" /></Button>{err && <span className="err small">{err}</span>}</Inline>
     </Stack>

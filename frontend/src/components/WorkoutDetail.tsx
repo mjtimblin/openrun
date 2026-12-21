@@ -4,8 +4,9 @@ import { useState } from 'react'
 import { api, fmtDate, fmtDur, localizeDates, PHASE_LABEL, STATUS_LABEL, useApi, workoutLevel, ZONE_LABEL, zoneLevel, zoneVar, type Step, type Workout } from '../api'
 import { useTrainingDay } from '../trainingDay'
 import { ExerciseList, RoutineBlock } from './Exercises'
-import { Banner, Icon, Sheet, Skeleton } from '../ui'
+import { Help, Banner, Icon, Sheet, Skeleton } from '../ui'
 import StepProfile from './StepProfile'
+import ZoneHelp from './ZoneHelp'
 import { KIND } from './stepProfileModel'
 import WorkoutChangeHistory from './WorkoutChangeHistory'
 import ActivityAnalysisSheet, { ShareImage } from './ActivityAnalysis'
@@ -35,7 +36,7 @@ export function Steps({ steps, hl, prefix = '' }: { steps: Step[]; hl?: string |
           <li key={i} className={hl === path ? 'hl' : ''}>
             <span className="stepbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />
             <div className="grow">
-              <div><strong>{KIND[s.kind]}</strong> · {dur(s)}{s.zone ? <span className="muted"> · {ZONE_LABEL[s.zone] ?? s.zone}</span> : null}</div>
+              <div><strong>{KIND[s.kind]}</strong> · {dur(s)}{s.zone ? <span className="muted"> · {ZONE_LABEL[s.zone] ?? s.zone}<ZoneHelp zone={s.zone} /></span> : null}</div>
               {s.pace_slow && s.pace_fast ? <div className="num fw-semibold">{fmtPaceRange(s.pace_slow, s.pace_fast)}</div> : null}
               {s.note ? <div className="muted small">{s.note}</div> : null}
             </div>
@@ -149,7 +150,7 @@ export default function WorkoutDetail({ w: initial, onClose, onChange }: { w: Wo
       <Inline className="small text-2 mb-3">
         <Chip><span className="zbar" style={{ ['--zc' as string]: zoneVar(lvl) }} />{fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' })}</Chip>
         <Chip><WorkoutMeta w={w} /></Chip>
-        {w.phase && <Chip>{PHASE_LABEL[w.phase] ?? w.phase}</Chip>}
+        {w.phase && <Chip>{PHASE_LABEL[w.phase] ?? w.phase}<Help label={PHASE_LABEL[w.phase] ?? w.phase} text={t('help.phase')} /></Chip>}
         <Chip className={`${w.status === 'done' ? 'chip-good' : w.status === 'skipped' ? 'chip-bad' : w.status === 'modified' ? 'chip-warn' : ''}`}>{STATUS_LABEL[w.status] ?? w.status}</Chip>
         {w.extra && <Chip className="chip-outline">{t('common.optional')}</Chip>}
         {w.garmin_workout_id && <Chip className="chip-good"><Icon name="watch" size="sm" />{t('common.garminLabel')}</Chip>}

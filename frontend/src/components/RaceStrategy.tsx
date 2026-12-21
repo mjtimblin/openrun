@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import ChartTooltip from './ChartTooltip'
 import { api, fmtDate, fmtPace, fmtTime, fmtTimeOfDay, type Race } from '../api'
-import { Banner, Icon, Skeleton } from '../ui'
+import { Help, HelpField, Banner, Icon, Skeleton } from '../ui'
 import type { Mark } from './RouteMap'
 import { t } from '../i18n'
 
@@ -60,7 +60,7 @@ function CourseCard({ st, onCourse, busy, disabled, setBusy }: {
   return (
     <Card as="section" className="strategy-card">
       <Inline>
-        <h3 className="grow">{t('common.course')}</h3>
+        <h3 className="grow">{t('common.course')}<Help label={t('common.course')} text={t('help.gpx')} /></h3>
         {st.course.approx && <Chip className="chip-wrap chip-warn">{t('race.strategy.approximate')}</Chip>}
         {st.course.flat && <Chip className="chip-wrap chip-warn">{t('race.strategy.noProfile')}</Chip>}
       </Inline>
@@ -192,10 +192,10 @@ export default function RaceStrategy({ race, onBack }: { race: Race; onBack: () 
                 <option value="custom">{MODE_LABEL.custom}</option>
               </select>
             </Field>
-            {mode === 'custom' && <Field>{t('race.strategy.myTime')}
+            {mode === 'custom' && <HelpField label={t('race.strategy.myTime')} help={t('help.goal')}>
               <input placeholder={st.mode === 'custom' ? fmtTime(st.race.strategy_target_s) : 'h:mm:ss'}
                 value={custom} disabled={busy} required={st.mode !== 'custom'} onChange={(e) => setCustom(e.target.value)} />
-            </Field>}
+            </HelpField>}
             <Field>{t('race.strategy.startTime')}<input type="time" value={start} disabled={busy} required onChange={(e) => setDraftStart(e.target.value)} /></Field>
           </div>
           <p className="small muted mb-0">

@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, XAxis, YAxis, type TooltipContentProps, type TooltipValueType } from 'recharts'
 import ChartTooltip from './ChartTooltip'
 import { api, fmtPace, fmtTime, type SelfEvaluation } from '../api'
-import { Banner, Icon, Skeleton } from '../ui'
+import { Help, Banner, Icon, Skeleton } from '../ui'
 import { t } from '../i18n'
 import type { Mark } from './RouteMap'
 
@@ -63,17 +63,17 @@ function Summary({ d }: { d: Detail }) {
   const a = d.activity
   const pace = a.distance_m && a.duration_s ? a.duration_s / (a.distance_m / 1000) : null
   const down = d.streams.ele ? descent(d.streams.ele) : 0
-  const cells: [string, React.ReactNode][] = [
+  const cells: [string, React.ReactNode, string?][] = [
     [t('common.distance'), a.distance_m ? <>{fmtDistance(a.distance_m, 2)}</> : '–'],
     [t('common.time'), fmtTime(a.duration_s)],
-    [t('activity.detail.avgPace'), pace ? <>{fmtPace(pace)} <small>{paceUnit()}</small></> : '–'],
-    [t('common.elevationGain'), a.elevation_gain != null || down ? <>↑{fmtElevation(a.elevation_gain ?? 0)}{down ? <small> ↓{fmtElevation(down)}</small> : null}</> : '–'],
-    [t('activity.detail.avgHr'), a.avg_hr ? <>{Math.round(a.avg_hr)}{a.max_hr ? <small> / {Math.round(a.max_hr)} {t('activity.detail.max')}</small> : null}</> : '–'],
-    [t('activity.detail.cadence'), a.avg_cadence ? <>{Math.round(a.avg_cadence)} <small>{t('activity.detail.spm')}</small></> : '–'],
+    [t('activity.detail.avgPace'), pace ? <>{fmtPace(pace)} <small>{paceUnit()}</small></> : '–', t('help.pace')],
+    [t('common.elevationGain'), a.elevation_gain != null || down ? <>↑{fmtElevation(a.elevation_gain ?? 0)}{down ? <small> ↓{fmtElevation(down)}</small> : null}</> : '–', t('help.gain')],
+    [t('activity.detail.avgHr'), a.avg_hr ? <>{Math.round(a.avg_hr)}{a.max_hr ? <small> / {Math.round(a.max_hr)} {t('activity.detail.max')}</small> : null}</> : '–', t('help.avgHr')],
+    [t('activity.detail.cadence'), a.avg_cadence ? <>{Math.round(a.avg_cadence)} <small>{t('activity.detail.spm')}</small></> : '–', t('help.cadence')],
   ]
   return (
     <div className="mini-stats mini-stats-3">
-      {cells.map(([k, v]) => <div key={k}><span className="micro">{k}</span><b>{v}</b></div>)}
+      {cells.map(([k, v, help]) => <div key={k}><span className="micro">{k}{help && <Help label={k} text={help} />}</span><b>{v}</b></div>)}
     </div>
   )
 }
@@ -218,7 +218,7 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
       {d.segments.length > 0 && (
         <div className="table-wrap" tabIndex={0} role="region" aria-label={t('activity.detail.activitySplits')}>
           <table>
-            <caption className="micro">{t('activity.detail.activitySplits')}</caption>
+            <caption className="micro">{t('activity.detail.activitySplits')}<Help label={t('activity.detail.activitySplits')} text={t('help.splits')} /></caption>
             <thead><tr><th>{distanceUnit()}</th><th className="n">{t('common.pace')}</th><th></th><th className="n">{t('common.hr')}</th><th className="n">{t('activity.detail.cad')}</th><th className="n">{t('activity.detail.climb')}</th></tr></thead>
             <tbody>
               {d.segments.map((x) => (
@@ -239,9 +239,9 @@ export default function ActivityDetail({ activityId }: { activityId: number }) {
         <div className="micro mb-2">{t('activity.detail.runningForm')}</div>
       <div className="mini-stats">
                 {dy.stride_cm && <div><span className="micro">{t('activity.detail.stride')}</span><b>{unitSystem() === 'imperial' ? (dy.stride_cm / 30.48).toFixed(2) : (dy.stride_cm / 100).toFixed(2)} <small>{elevationUnit()}</small></b></div>}
-        {dy.gct_ms && <div><span className="micro">{t('activity.detail.groundContact')}</span><b>{Math.round(dy.gct_ms)} <small>ms</small></b></div>}
-        {dy.vertical_osc_cm && <div><span className="micro">{t('activity.detail.vertOscillation')}</span><b>{fmtSmallLength(dy.vertical_osc_cm)}</b></div>}
-        {dy.power_w && <div><span className="micro">{t('activity.detail.power')}</span><b>{Math.round(dy.power_w)} <small>W</small></b></div>}
+        {dy.gct_ms && <div><span className="micro">{t('activity.detail.groundContact')}<Help label={t('activity.detail.groundContact')} text={t('help.contact')} /></span><b>{Math.round(dy.gct_ms)} <small>ms</small></b></div>}
+        {dy.vertical_osc_cm && <div><span className="micro">{t('activity.detail.vertOscillation')}<Help label={t('activity.detail.vertOscillation')} text={t('help.oscillation')} /></span><b>{fmtSmallLength(dy.vertical_osc_cm)}</b></div>}
+        {dy.power_w && <div><span className="micro">{t('activity.detail.power')}<Help label={t('activity.detail.power')} text={t('help.power')} /></span><b>{Math.round(dy.power_w)} <small>W</small></b></div>}
       </div>
       </div>)}
     </Stack>

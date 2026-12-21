@@ -99,9 +99,9 @@ class Exercise(Named):
     strategy: Literal["off", "weight", "reps", "sets", "duration", "assistance", "double"] = "off"
 
 
-def check(ok, en="Invalid strength data", es="Datos de fuerza no válidos"):
+def check(ok, message_id=i18n.N_("strength.invalidData")):
     if not ok:
-        raise ValueError(es if i18n.lang() == "es" else en)
+        raise ValueError(i18n._(message_id))
 
 
 def resolve(ex, machine="", *layers):
@@ -238,7 +238,7 @@ def snapshot(data, o):
     for group in template["groups"]:
         slots = group["slots"]
         kind = group["kind"]
-        check(len(slots) >= 3 if kind == "circuit" else len(slots) == (2 if kind == "superset" else 1), "Check group size", "Revisa el tamaño del grupo")
+        check(len(slots) >= 3 if kind == "circuit" else len(slots) == (2 if kind == "superset" else 1), i18n.N_("strength.groupSize"))
         for r in range(group["rounds"]):
             for slot in slots:
                 ex = data["exercises"][slot["exercise"]]
@@ -318,7 +318,7 @@ def snapshot(data, o):
                     sequence.append(generated)
             patterns.add(ex["pattern"])
         sequence.append(x)
-    check(set(o["overrides"]) <= valid, "Removed set has a local edit. Clear it or save a copy.", "Hay cambios locales. Bórralos o guarda una copia.")
+    check(set(o["overrides"]) <= valid, i18n.N_("strength.removedSetEdited"))
     o.update(name=template["name"], steps=sequence)
     if o.get("adjustment"):
         from .strength_guidance import reduce_work
@@ -767,7 +767,7 @@ def workspace(s, cmd=None) -> dict:
 
     context = Measurements.resolve(s)
     if cmd:
-        check(cmd.contract_revision == context.revision, "Units changed. Reload.", "Las unidades cambiaron. Recarga.")
+        check(cmd.contract_revision == context.revision, i18n.N_("strength.unitsChanged"))
     context.check(s, write=True)
     today = services.training_today(s).isoformat()
     row = services._lock_meta(s, "strength")
@@ -784,7 +784,7 @@ def workspace(s, cmd=None) -> dict:
     factor = LB_KG if context.imperial else 1
     result = dict(today=today, owner=current_user_id(), **context.metadata())
     if cmd:
-        check(cmd.revision == data["revision"], "Data changed. Reload.", "Los datos cambiaron. Recarga.")
+        check(cmd.revision == data["revision"], i18n.N_("strength.dataChanged"))
         before = deepcopy(data["sessions"])
         if cmd.action == "respond":
             respond(data, cmd.payload, guidance(s, data, today)["prompts"])
@@ -803,7 +803,7 @@ def workspace(s, cmd=None) -> dict:
         digest = hashlib.sha256(json.dumps([today, context.revision, data], sort_keys=True).encode()).hexdigest()
         if not cmd.approval:
             return result | dict(approval=digest, affected=convert(affected, 1 / factor))
-        check(cmd.approval == digest, "Preview expired", "Vista previa caducada")
+        check(cmd.approval == digest, i18n.N_("strength.previewExpired"))
         data["revision"] += 1
         row.value = data
         s.add(row)

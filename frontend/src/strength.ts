@@ -1,13 +1,10 @@
 import { api } from './api'
-import { getLang } from './i18n'
+import { t } from './i18n'
 
-export const l = (en: string, es: string) => (getLang() === 'es' ? es : en)
 export const uid = () => crypto.randomUUID()
+export const effortHelp = (key: string) => key === 'rir' ? t('help.rir') : key === 'rpe' ? t('help.rpe') : undefined
 export const targetPattern = String.raw`(?:[1-9]\d*(?:\+|s|-[1-9]\d*)?|AMRAP|\?)`
-export const targetHelp = l(
-  'Target: 8 reps (8), a range (8-10), at least 8 (8+), time (30s), as many reps as possible (AMRAP) or unknown (?).',
-  'Objetivo: 8 repeticiones (8), un intervalo (8-10), al menos 8 (8+), tiempo (30s), todas las posibles (AMRAP) o sin definir (?).',
-)
+export const targetHelp = t('strength.targetHelp')
 export type Config = Partial<
   Record<
     'increment' | 'ceiling' | 'amount' | 'limit' | 'successes' | 'review' | 'deload' | 'reduction' | 'amrap',
@@ -154,12 +151,12 @@ export async function send(d: Library, action: string, payload: object, confirmC
     confirmChanges &&
     affected.length &&
     !confirm(
-      l('Apply changes?', '¿Aplicar cambios?') +
+      t('strength.applyChanges') +
         '\n' +
         affected
           .map(
             (s) =>
-              `${s.date} · ${s.name} · ${s.status} ${'overlap' in s ? l('Overlapping exercises', 'Ejercicios repetidos') : ''} · ${[...new Set(s.steps?.map((x) => `${x.name} ${x.target} × ${fmt(x.weight)} ${d.units.weight}`))].join(', ')}`,
+              `${s.date} · ${s.name} · ${s.status} ${'overlap' in s ? t('strength.overlappingExercises') : ''} · ${[...new Set(s.steps?.map((x) => `${x.name} ${x.target} × ${fmt(x.weight)} ${d.units.weight}`))].join(', ')}`,
           )
           .join('\n'),
     )
@@ -168,24 +165,24 @@ export async function send(d: Library, action: string, payload: object, confirmC
   return api.post<Library>(endpoint, { ...body, approval })
 }
 export const loading: Record<string, string> = {
-  total: l('Total incl. bar', 'Total con barra'),
-  each: l('Per hand', 'Por mano'),
-  stack: l('Stack', 'Pila'),
-  plates: l('All plates', 'Discos totales'),
-  side: l('Plates per side', 'Discos por lado'),
-  additional: l('Added weight', 'Lastre'),
-  assistance: l('Assistance', 'Asistencia'),
-  none: l('Unloaded', 'Sin carga'),
-  band: l('Band', 'Banda'),
+  total: t('strength.totalInclBar'),
+  each: t('strength.perHand'),
+  stack: t('strength.stack'),
+  plates: t('strength.allPlates'),
+  side: t('strength.platesPerSide'),
+  additional: t('strength.addedWeight'),
+  assistance: t('strength.assistance'),
+  none: t('strength.unloaded'),
+  band: t('strength.band'),
 }
 export const strategies = {
-  off: l('Off', 'Desactivada'),
-  weight: l('Weight', 'Peso'),
-  reps: l('Reps', 'Repeticiones'),
-  sets: l('Sets', 'Series'),
-  duration: l('Time', 'Tiempo'),
-  assistance: l('Reduce assistance', 'Reducir asistencia'),
-  double: l('Double', 'Doble'),
+  off: t('strength.off'),
+  weight: t('strength.weight'),
+  reps: t('strength.reps'),
+  sets: t('strength.sets'),
+  duration: t('common.time'),
+  assistance: t('strength.reduceAssistance'),
+  double: t('strength.double'),
 }
 export const names = (items: Named[]) => Object.fromEntries(items.map((x) => [x.id, x.name]))
 export const fmt = (n?: number | null) => (n == null ? '—' : Number(n.toFixed(3)))
