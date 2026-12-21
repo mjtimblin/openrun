@@ -30,7 +30,7 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
       {items.map((g, i) => {
         const change = (v: Partial<Goal>) => set(items.map((x) => (x === g ? { ...x, ...v } : x)))
         return (
-          <fieldset key={i} className="grid">
+          <fieldset key={i} className="form-row">
             <label>
               {i ? l('Secondary goal', 'Objetivo secundario') : l('Primary goal', 'Objetivo principal')}
               <select value={g.kind} onChange={(e) => change({ kind: e.target.value })}>
@@ -43,7 +43,11 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
             </label>
             <label>
               {l('Description', 'Descripción')}
-              <input value={g.description} onChange={(e) => change({ description: e.target.value })} />
+              <input
+                placeholder={l('Improve squat depth', 'Mejorar la profundidad de la sentadilla')}
+                value={g.description}
+                onChange={(e) => change({ description: e.target.value })}
+              />
             </label>
             <label>
               {l('Exercise', 'Ejercicio')}
@@ -60,16 +64,27 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
             </label>
             {(['weight', 'reps', 'seconds'] as const).map((k, j) => (
               <label key={k}>
-                {[d.units.weight, l('Reps', 'Repeticiones'), 's'][j]}
+                {
+                  [
+                    l('Weight', 'Peso') + ' · ' + d.units.weight,
+                    l('Reps', 'Repeticiones'),
+                    l('Duration (s)', 'Duración (s)'),
+                  ][j]
+                }
                 <input
                   type="number"
-                  step="any"
+                  min={k === 'reps' ? 1 : 0}
+                  step={k === 'reps' ? 1 : 'any'}
                   value={g[k] ?? ''}
                   onChange={(e) => change({ [k]: e.target.value ? +e.target.value : null })}
                 />
               </label>
             ))}
-            <button className="btn" onClick={() => set(items.filter((x) => x !== g))}>
+            <button
+              aria-label={l('Remove goal', 'Eliminar objetivo')}
+              className="btn"
+              onClick={() => set(items.filter((x) => x !== g))}
+            >
               ×
             </button>
           </fieldset>
@@ -133,18 +148,23 @@ function Recommendation({ d, item, save }: { d: Library; item: Prompt; save: Sav
       </div>
       <details>
         <summary>{l('Customize', 'Personalizar')}</summary>
-        <select value={mode} onChange={(e) => choose(e.target.value)}>
-          <option value="sets">{l('Sets', 'Series')}</option>
-          <option value="reps">{l('Reps', 'Repeticiones')}</option>
-          <option value="weight">{l('Resistance', 'Resistencia')}</option>
-        </select>
-        <label>
-          − %
-          <input type="number" min="1" max="99" value={percent} onChange={(e) => adjust(+e.target.value)} />
-        </label>
-        <button className="btn" onClick={() => act('custom')}>
-          {l('Apply', 'Aplicar')}
-        </button>
+        <div className="form-row">
+          <label>
+            {l('Reduce', 'Reducir')}
+            <select value={mode} onChange={(e) => choose(e.target.value)}>
+              <option value="sets">{l('Sets', 'Series')}</option>
+              <option value="reps">{l('Reps', 'Repeticiones')}</option>
+              <option value="weight">{l('Resistance', 'Resistencia')}</option>
+            </select>
+          </label>
+          <label>
+            {l('Reduction (%)', 'Reducción (%)')}
+            <input type="number" min="1" max="99" value={percent} onChange={(e) => adjust(+e.target.value)} />
+          </label>
+          <button className="btn" onClick={() => act('custom')}>
+            {l('Apply', 'Aplicar')}
+          </button>
+        </div>
       </details>
     </div>
   )
@@ -156,21 +176,42 @@ export function Guidance({ d, save }: { d: Library; save: Save }) {
     <section className="card vstack">
       <details>
         <summary>{l('Training priorities', 'Prioridades de entrenamiento')}</summary>
+        <p className="form-hint">
+          {l(
+            'Choose which training takes priority when running and strength overlap.',
+            'Elige qué entrenamiento tiene prioridad cuando coincidan carrera y fuerza.',
+          )}
+        </p>
         {ranges.map((r, i) => {
           const change = (v: Partial<Priority>) => edit(ranges.map((x) => (x === r ? { ...x, ...v } : x)))
           return (
-            <div className="grid" key={i}>
-              <select value={r.focus} onChange={(e) => change({ focus: e.target.value })}>
-                {Object.entries(priorities).map(([k, n]) => (
-                  <option key={k} value={k}>
-                    {n}
-                  </option>
-                ))}
-              </select>
+            <div className="form-row" key={i}>
+              <label>
+                {l('Priority', 'Prioridad')}
+                <select value={r.focus} onChange={(e) => change({ focus: e.target.value })}>
+                  {Object.entries(priorities).map(([k, n]) => (
+                    <option key={k} value={k}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {(['start', 'end'] as const).map((k) => (
-                <input type="date" key={k} value={r[k]} onChange={(e) => change({ [k]: e.target.value })} />
+                <label key={k}>
+                  {k === 'start' ? l('From', 'Desde') : l('Through', 'Hasta')}
+                  <input
+                    type="date"
+                    min={k === 'end' ? r.start : undefined}
+                    value={r[k]}
+                    onChange={(e) => change({ [k]: e.target.value })}
+                  />
+                </label>
               ))}
-              <button className="btn" onClick={() => edit(ranges.filter((x) => x !== r))}>
+              <button
+                aria-label={l('Remove date range', 'Eliminar intervalo')}
+                className="btn"
+                onClick={() => edit(ranges.filter((x) => x !== r))}
+              >
                 ×
               </button>
             </div>

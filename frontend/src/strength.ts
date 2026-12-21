@@ -3,6 +3,11 @@ import { getLang } from './i18n'
 
 export const l = (en: string, es: string) => (getLang() === 'es' ? es : en)
 export const uid = () => crypto.randomUUID()
+export const targetPattern = String.raw`(?:[1-9]\d*(?:\+|s|-[1-9]\d*)?|AMRAP|\?)`
+export const targetHelp = l(
+  'Target: 8 reps (8), a range (8-10), at least 8 (8+), time (30s), as many reps as possible (AMRAP) or unknown (?).',
+  'Objetivo: 8 repeticiones (8), un intervalo (8-10), al menos 8 (8+), tiempo (30s), todas las posibles (AMRAP) o sin definir (?).',
+)
 export type Config = Partial<
   Record<
     'increment' | 'ceiling' | 'amount' | 'limit' | 'successes' | 'review' | 'deload' | 'reduction' | 'amrap',

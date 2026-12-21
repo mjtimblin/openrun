@@ -1,4 +1,13 @@
 import { useState } from 'react'
+import {
+  CalendarDays,
+  ChartNoAxesCombined,
+  Dumbbell,
+  History as HistoryIcon,
+  NotebookTabs,
+  Watch,
+} from 'lucide-react'
+import './strength.css'
 import { StrengthProgress, Thresholds } from '../components/StrengthProgress'
 import { StrengthWatch } from '../components/StrengthWatch'
 import StrengthSchedule, { Agenda, Archive } from '../components/StrengthSchedule'
@@ -38,7 +47,11 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
         <h2>{l('Gym', 'Gimnasio')}</h2>
         <label>
           {l('Name', 'Nombre')}
-          <input value={gym.name} onChange={(e) => configure({ ...gym, name: e.target.value })} />
+          <input
+            placeholder={l('Home gym', 'Gimnasio de casa')}
+            value={gym.name}
+            onChange={(e) => configure({ ...gym, name: e.target.value })}
+          />
         </label>
         <label>
           <input
@@ -48,12 +61,22 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           />{' '}
           {l('Default gym', 'Gimnasio predeterminado')}
         </label>
-        {gym.equipment.map((m) => (
+        <p className="form-hint">
+          {l(
+            'Equipment is optional. Use the same type as the exercise to match it automatically.',
+            'El equipo es opcional. Usa el mismo tipo que en el ejercicio para vincularlo automáticamente.',
+          )}
+        </p>
+        {gym.equipment.map((m, i) => (
           <fieldset key={m.id} className="vstack">
-            <div className="grid">
+            <legend>
+              {l('Equipment', 'Equipo')} {i + 1}
+            </legend>
+            <div className="form-row">
               <label>
                 {l('Machine / implement', 'Máquina / material')}
                 <input
+                  placeholder={l('Olympic bar', 'Barra olímpica')}
                   value={m.name}
                   onChange={(e) => {
                     m.name = e.target.value
@@ -64,6 +87,8 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               <label>
                 {l('Equipment type', 'Tipo de equipo')}
                 <input
+                  list="strength-equipment"
+                  placeholder={l('Barbell', 'Barra')}
                   value={m.kind}
                   onChange={(e) => {
                     configure({
@@ -97,9 +122,9 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               ))}
             </div>
             {m.plates.map((p, i) => (
-              <div className="grid" key={i}>
+              <div className="form-row" key={i}>
                 <label>
-                  {unit}
+                  {l('Plate weight', 'Peso del disco')} · {unit}
                   <input
                     type="number"
                     step="any"
@@ -114,6 +139,8 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                   {l('Count', 'Cantidad')}
                   <input
                     type="number"
+                    min={1}
+                    max={100}
                     value={p.count}
                     onChange={(e) => {
                       p.count = +e.target.value
@@ -123,6 +150,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
                 </label>
                 <button
                   className="btn"
+                  aria-label={l('Remove plate size', 'Eliminar tamaño de disco')}
                   onClick={() => {
                     m.plates.splice(i, 1)
                     update()
@@ -141,6 +169,16 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             >
               + {l('Plate size', 'Tamaño de disco')}
             </button>
+            {!d.gyms[gym.id]?.equipment.some((item) => item.id === m.id) && (
+              <button
+                className="btn btn-ghost"
+                onClick={() =>
+                  configure({ ...gym, equipment: gym.equipment.filter((item) => item.id !== m.id) })
+                }
+              >
+                {l('Remove equipment', 'Quitar equipo')}
+              </button>
+            )}
           </fieldset>
         ))}
         <button
@@ -154,17 +192,20 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
         >
           + {l('Equipment', 'Equipo')}
         </button>
-        <button
-          className="btn btn-primary"
-          onClick={async () => {
-            if (await save('gym', gym)) configure(undefined)
-          }}
-        >
-          {l('Save', 'Guardar')}
-        </button>
-        <button className="btn" onClick={() => configure(undefined)}>
-          {l('Cancel', 'Cancelar')}
-        </button>
+        <div className="hstack align-items-end">
+          <button
+            className="btn btn-primary"
+            disabled={!gym.name.trim() || gym.equipment.some((m) => !m.name.trim())}
+            onClick={async () => {
+              if (await save('gym', gym)) configure(undefined)
+            }}
+          >
+            {l('Save', 'Guardar')}
+          </button>
+          <button className="btn" onClick={() => configure(undefined)}>
+            {l('Cancel', 'Cancelar')}
+          </button>
+        </div>
       </section>
     )
   }
@@ -176,48 +217,94 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
     return (
       <section className="card vstack">
         <h2>{ex.name || l('New exercise', 'Nuevo ejercicio')}</h2>
-        <div className="grid">
-          {(['name', 'instructions', 'pattern', 'muscles', 'equipment'] as const).map((k, i) => (
-            <label key={k}>
-              {
-                [
-                  l('Name', 'Nombre'),
-                  l('Instructions', 'Instrucciones'),
-                  l('Pattern', 'Patrón'),
-                  l('Muscles', 'Músculos'),
-                  l('Equipment type', 'Tipo de equipo'),
-                ][i]
-              }
-              <input value={ex[k]} onChange={(e) => patch({ [k]: e.target.value })} />
-            </label>
-          ))}
+        <div className="form-row">
           <label>
-            Garmin Connect
-            <select value={ex.mapping} onChange={(e) => patch({ mapping: e.target.value })}>
-              <option value="">—</option>
-              {Object.entries(d.catalog).map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name} · {id}
-                </option>
-              ))}
-            </select>
+            {l('Exercise name', 'Nombre del ejercicio')}
+            <input
+              placeholder={l('Back squat', 'Sentadilla trasera')}
+              value={ex.name}
+              onChange={(e) => patch({ name: e.target.value })}
+            />
           </label>
           <label>
-            {l('Alternatives', 'Alternativas')}
-            <select
-              multiple
-              value={ex.substitutes}
-              onChange={(e) => patch({ substitutes: Array.from(e.target.selectedOptions, (x) => x.value) })}
-            >
-              {exercises
-                .filter((x) => x.id !== ex.id)
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
+            {l('Instructions (optional)', 'Instrucciones (opcional)')}
+            <input
+              placeholder={l('Pause at the bottom', 'Pausa al bajar')}
+              value={ex.instructions}
+              onChange={(e) => patch({ instructions: e.target.value })}
+            />
+          </label>
+        </div>
+        <h3>{l('Movement & equipment', 'Movimiento y equipo')}</h3>
+        <p className="form-hint">
+          {l(
+            'Choose a suggestion or enter your own. Match the equipment type to your gym for automatic selection.',
+            'Elige una sugerencia o escribe otro valor. Usa el mismo tipo de equipo que en tu gimnasio para la selección automática.',
+          )}
+        </p>
+        <div className="form-row">
+          <label>
+            {l('Movement pattern', 'Patrón de movimiento')}
+            <input
+              list="strength-pattern"
+              placeholder={l('Squat', 'Sentadilla')}
+              value={ex.pattern}
+              onChange={(e) => patch({ pattern: e.target.value })}
+            />
+          </label>
+          <label>
+            {l('Muscles (comma-separated)', 'Músculos (separados por comas)')}
+            <input
+              list="strength-muscles"
+              placeholder={l('Quads, glutes', 'Cuádriceps, glúteos')}
+              value={ex.muscles}
+              onChange={(e) => patch({ muscles: e.target.value })}
+            />
+          </label>
+          <label>
+            {l('Equipment type', 'Tipo de equipo')}
+            <input
+              list="strength-equipment"
+              placeholder={l('Barbell', 'Barra')}
+              value={ex.equipment}
+              onChange={(e) => patch({ equipment: e.target.value })}
+            />
+          </label>
+        </div>
+        <details>
+          <summary>{l('Alternatives & Garmin mapping', 'Alternativas y vínculo con Garmin')}</summary>
+          <div className="form-row">
+            <label>
+              Garmin Connect
+              <select value={ex.mapping} onChange={(e) => patch({ mapping: e.target.value })}>
+                <option value="">—</option>
+                {Object.entries(d.catalog).map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name} · {id}
                   </option>
                 ))}
-            </select>
-          </label>
+              </select>
+            </label>
+            <label>
+              {l('Alternatives', 'Alternativas')}
+              <select
+                multiple
+                value={ex.substitutes}
+                onChange={(e) => patch({ substitutes: Array.from(e.target.selectedOptions, (x) => x.value) })}
+              >
+                {exercises
+                  .filter((x) => x.id !== ex.id)
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </div>
+        </details>
+        <h3>{l('Weights & progression', 'Pesos y progresión')}</h3>
+        <div className="form-row">
           <label>
             {l('Progression', 'Progresión')}
             <select value={ex.strategy} onChange={(e) => patch({ strategy: e.target.value })}>
@@ -276,27 +363,34 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           </label>
         ))}
         {ex.specific && (
-          <select value={machine} onChange={(e) => pick(e.target.value)}>
-            <option value="home">{l('No gym', 'Sin gimnasio')}</option>
-            {gyms.map((g) => (
-              <optgroup key={g.id} label={g.name}>
-                {Object.entries(names(g.equipment)).map(([id, v]) => (
-                  <option key={id} value={id}>
-                    {v}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
+          <label>
+            {l('Machine', 'Máquina')}
+            <select value={machine} onChange={(e) => pick(e.target.value)}>
+              <option value="home">{l('No gym', 'Sin gimnasio')}</option>
+              {gyms.map((g) => (
+                <optgroup key={g.id} label={g.name}>
+                  {Object.entries(names(g.equipment)).map(([id, v]) => (
+                    <option key={id} value={id}>
+                      {v}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
         )}
         {ex.loading === 'band' && (
           <label>
             {loading.band}
-            <input value={load.band ?? ''} onChange={(e) => weight({ band: e.target.value })} />
+            <input
+              placeholder={l('Red · light', 'Roja · ligera')}
+              value={load.band ?? ''}
+              onChange={(e) => weight({ band: e.target.value })}
+            />
           </label>
         )}
         {ex.loading !== 'none' && (
-          <div className="grid">
+          <div className="form-row">
             {(['weight', 'right'] as const).map(
               (k) =>
                 (k === 'weight' || ex.independent) && (
@@ -317,11 +411,14 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
         )}
         <details>
           <summary>{l('Warm-ups', 'Calentamiento')}</summary>
-          <select value={ex.mode ?? 'adaptive'} onChange={(e) => patch({ mode: e.target.value })}>
-            <option value="adaptive">{l('Adaptive', 'Adaptativo')}</option>
-            <option value="manual">Manual</option>
-            <option value="full">{l('Full', 'Completo')}</option>
-          </select>
+          <label>
+            {l('Warm-up mode', 'Modo de calentamiento')}
+            <select value={ex.mode ?? 'adaptive'} onChange={(e) => patch({ mode: e.target.value })}>
+              <option value="adaptive">{l('Adaptive', 'Adaptativo')}</option>
+              <option value="manual">Manual</option>
+              <option value="full">{l('Full', 'Completo')}</option>
+            </select>
+          </label>
           <label>
             <input
               type="checkbox"
@@ -331,12 +428,14 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             {l('Heaviest set', 'Serie más pesada')}
           </label>
           {ex.warmups?.map((w, i) => (
-            <div key={i} className="grid">
+            <div key={i} className="form-row">
               {(['percent', 'reps', 'rest'] as const).map((k, j) => (
                 <label key={k}>
                   {['%', l('Reps', 'Repeticiones'), l('Rest (s)', 'Descanso (s)')][j]}
                   <input
                     type="number"
+                    min={k === 'rest' ? 0 : 1}
+                    max={k === 'percent' ? 100 : undefined}
                     value={w[k]}
                     onChange={(e) => {
                       w[k] = +e.target.value
@@ -354,20 +453,23 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
             className="btn"
             onClick={() => patch({ warmups: [...(ex.warmups ?? []), { percent: 50, reps: 5, rest: 30 }] })}
           >
-            +
+            + {l('Warm-up set', 'Serie de calentamiento')}
           </button>
         </details>
-        <button
-          className="btn btn-primary"
-          onClick={async () => {
-            if (await save('exercise', ex)) edit(undefined)
-          }}
-        >
-          {l('Save', 'Guardar')}
-        </button>
-        <button className="btn" onClick={() => edit(undefined)}>
-          {l('Cancel', 'Cancelar')}
-        </button>
+        <div className="hstack align-items-end">
+          <button
+            className="btn btn-primary"
+            disabled={!ex.name.trim()}
+            onClick={async () => {
+              if (await save('exercise', ex)) edit(undefined)
+            }}
+          >
+            {l('Save', 'Guardar')}
+          </button>
+          <button className="btn" onClick={() => edit(undefined)}>
+            {l('Cancel', 'Cancelar')}
+          </button>
+        </div>
         {d.exercises[ex.id] && <Archive d={d} save={save} id={ex.id} onArchived={() => edit(undefined)} />}
       </section>
     )
@@ -394,20 +496,32 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
     <>
       <section className="card vstack">
         <h2>{l('Exercises & weights', 'Ejercicios y pesos')}</h2>
-        <input
-          type="search"
-          placeholder={l('Search exercises', 'Buscar ejercicios')}
-          value={q}
-          onChange={(e) => search(e.target.value)}
-        />
-        <button className="btn btn-primary" onClick={() => create()}>
-          + {l('New exercise', 'Nuevo ejercicio')}
-        </button>
+        <p className="form-hint">
+          {l(
+            'Search Garmin Connect to start from an existing movement, or create your own.',
+            'Busca un movimiento en Garmin Connect o crea uno propio.',
+          )}
+        </p>
+        <div className="hstack align-items-end">
+          <input
+            aria-label={l('Search exercises', 'Buscar ejercicios')}
+            type="search"
+            placeholder={l('Search exercises', 'Buscar ejercicios')}
+            value={q}
+            onChange={(e) => search(e.target.value)}
+          />
+          <button className="btn btn-primary" onClick={() => create()}>
+            + {l('New exercise', 'Nuevo ejercicio')}
+          </button>
+        </div>
         {exercises
           .filter((x) => matches(x.name))
           .map((x) => (
             <button key={x.id} className="list-row" onClick={() => edit(x)}>
-              {x.name} · {loading[x.loading]} · {fmt(x.loads[x.specific ? 'home' : 'shared']?.weight)} {unit}
+              <span className="title">{x.name}</span>
+              <span className="meta">
+                {loading[x.loading]} · {fmt(x.loads[x.specific ? 'home' : 'shared']?.weight)} {unit}
+              </span>
             </button>
           ))}
         {archived.length > 0 && (
@@ -439,6 +553,12 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
       </section>
       <section className="card vstack">
         <h2>{l('Gyms', 'Gimnasios')}</h2>
+        <p className="form-hint">
+          {l(
+            'Optional: save machines, weight increments and plates for each location.',
+            'Opcional: guarda máquinas, incrementos y discos de cada lugar.',
+          )}
+        </p>
         {gyms.map((g) => (
           <button key={g.id} className="btn" onClick={() => configure(structuredClone(g))}>
             {g.default ? '★ ' : ''}
@@ -455,6 +575,62 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
     </>
   )
 }
+
+function Suggestions({ d }: { d: Library }) {
+  const exercises = Object.values(d.exercises)
+  const lists = {
+    equipment: [
+      ...Object.values(d.gyms).flatMap((g) => g.equipment.map((m) => m.kind)),
+      ...exercises.map((x) => x.equipment),
+      l('Barbell', 'Barra'),
+      l('Dumbbell', 'Mancuerna'),
+      l('Cable', 'Polea'),
+      l('Band', 'Banda'),
+      l('Machine', 'Máquina'),
+    ],
+    pattern: [
+      ...exercises.map((x) => x.pattern),
+      l('Squat', 'Sentadilla'),
+      l('Hinge', 'Bisagra'),
+      l('Push', 'Empuje'),
+      l('Pull', 'Tracción'),
+      l('Lunge', 'Zancada'),
+    ],
+    muscles: [
+      ...exercises.map((x) => x.muscles),
+      l('Quads, glutes', 'Cuádriceps, glúteos'),
+      l('Chest, triceps', 'Pecho, tríceps'),
+      l('Back, biceps', 'Espalda, bíceps'),
+    ],
+  }
+  return Object.entries(lists).map(([key, values]) => (
+    <datalist key={key} id={`strength-${key}`}>
+      {[...new Set(values.filter(Boolean))].map((v) => (
+        <option key={v} value={v} />
+      ))}
+    </datalist>
+  ))
+}
+
+const sections = [
+  { group: l('Train', 'Entrenar'), items: [{ title: l('Sessions', 'Sesiones'), icon: Dumbbell }] },
+  {
+    group: l('Prepare', 'Preparar'),
+    items: [
+      { title: l('Templates & plans', 'Plantillas y planes'), icon: CalendarDays },
+      { title: l('Exercises & gyms', 'Ejercicios y gimnasios'), icon: NotebookTabs },
+    ],
+  },
+  {
+    group: l('Review', 'Revisar'),
+    items: [
+      { title: l('Progress', 'Progreso'), icon: ChartNoAxesCombined },
+      { title: l('History', 'Historial'), icon: HistoryIcon },
+    ],
+  },
+  { group: l('Devices', 'Dispositivos'), items: [{ title: 'Garmin', icon: Watch }] },
+]
+const views = sections.flatMap((s) => s.items)
 
 export default function StrengthPage() {
   const { data: d, setData, error } = useApi<Library>(endpoint)
@@ -473,8 +649,11 @@ export default function StrengthPage() {
     }
   }
   const live = Object.values(d.sessions).find((x) => x.status === 'live')
+  const scheduled = Object.values(d.sessions).some((s) => s.status === 'planned' && s.date === d.today)
+  const hasTemplates = Object.values(d.templates).some((t) => !d.archived[t.id])
   return (
-    <div className="vstack">
+    <div className="strength vstack">
+      <Suggestions d={d} />
       {message && <p role="alert">{message}</p>}
       {live ? (
         <>
@@ -485,72 +664,113 @@ export default function StrengthPage() {
           </details>
         </>
       ) : (
-        <>
-          <nav className="d-flex gap-2 flex-wrap" aria-label={l('Strength', 'Fuerza')}>
-            {[
-              l('Sessions', 'Sesiones'),
-              l('Templates & plans', 'Plantillas y planes'),
-              l('Exercises & gyms', 'Ejercicios y gimnasios'),
-              l('Progress', 'Progreso'),
-              l('History', 'Historial'),
-              'Garmin',
-            ].map((title, i) => (
-              <button
-                key={i}
-                aria-pressed={view === i}
-                className={`btn ${view === i ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => switchView(i)}
-              >
-                {title}
-              </button>
-            ))}
-          </nav>
-          <div hidden={view !== 0}>
-            <div className="vstack">
-              <Starts d={d} save={save} />
-              {!Object.keys(d.templates).length && (
-                <div className="grid">
-                  <button className="btn" onClick={() => switchView(2)}>
-                    + {l('Create an exercise', 'Crear un ejercicio')}
-                  </button>
-                  <button className="btn" onClick={() => switchView(1)}>
-                    {l('Use a starter or build a plan', 'Usar una plantilla o crear un plan')}
-                  </button>
-                </div>
-              )}
-              <Agenda d={d} save={save}>
-                {(s) => (
+        <div className="strength-layout">
+          <nav className="strength-nav" aria-label={l('Strength', 'Fuerza')}>
+            {sections.map(({ group, items }) => (
+              <div key={group}>
+                <strong>{group}</strong>
+                {items.map((item) => (
                   <button
-                    className="btn btn-primary"
-                    onClick={() =>
-                      save('start', {
-                        id: s.id,
-                        at: Date.now(),
-                        performed:
-                          s.date < d.today ? prompt(l('Performed on', 'Realizado el'), s.date) : d.today,
-                      })
-                    }
+                    key={item.title}
+                    className="btn btn-ghost"
+                    aria-pressed={views[view] === item}
+                    onClick={() => switchView(views.indexOf(item))}
                   >
-                    {l('Start / log', 'Iniciar / registrar')}
+                    <item.icon size={18} />
+                    {item.title}
                   </button>
+                ))}
+              </div>
+            ))}
+            <select
+              aria-label={l('Strength section', 'Sección de fuerza')}
+              value={view}
+              onChange={(e) => switchView(+e.target.value)}
+            >
+              {sections.map(({ group, items }) => (
+                <optgroup key={group} label={group}>
+                  {items.map((item) => (
+                    <option key={item.title} value={views.indexOf(item)}>
+                      {item.title}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </nav>
+          <div>
+            <div hidden={view !== 0}>
+              <div className="vstack">
+                {!scheduled && <Starts d={d} save={save} />}
+                {!hasTemplates && !scheduled && (
+                  <section className="card vstack">
+                    <h2>{l('Want a guided workout?', '¿Prefieres una sesión guiada?')}</h2>
+                    <p className="form-hint">
+                      {l(
+                        'Save a starter template, then choose it above to follow each set. You can add your own exercises and weights anytime.',
+                        'Guarda una plantilla inicial y selecciónala arriba para seguir cada serie. Puedes añadir ejercicios y pesos cuando quieras.',
+                      )}
+                    </p>
+                    <div className="hstack align-items-end">
+                      <button className="btn" onClick={() => switchView(1)}>
+                        {l('Browse starter templates', 'Ver plantillas iniciales')}
+                      </button>
+                      <button className="btn btn-ghost" onClick={() => switchView(2)}>
+                        {l('Set up exercises', 'Configurar ejercicios')}
+                      </button>
+                    </div>
+                  </section>
                 )}
-              </Agenda>
+                <Agenda d={d} save={save}>
+                  {(s) => (
+                    <form
+                      className="hstack align-items-end"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        save('start', {
+                          id: s.id,
+                          at: Date.now(),
+                          performed: new FormData(e.currentTarget).get('performed') ?? d.today,
+                        })
+                      }}
+                    >
+                      {s.date < d.today && (
+                        <label>
+                          {l('Performed on', 'Realizado el')}
+                          <input type="date" name="performed" required max={d.today} defaultValue={s.date} />
+                        </label>
+                      )}
+                      <button className="btn btn-primary">
+                        {s.date < d.today
+                          ? l('Log session', 'Registrar sesión')
+                          : l('Start session', 'Iniciar sesión')}
+                      </button>
+                    </form>
+                  )}
+                </Agenda>
+                {scheduled && (
+                  <details className="card">
+                    <summary>{l('Start a different workout', 'Iniciar otra sesión')}</summary>
+                    <Starts d={d} save={save} />
+                  </details>
+                )}
+              </div>
             </div>
-          </div>
-          <div hidden={view !== 1}>
-            <div className="vstack">
-              <StrengthSchedule d={d} save={save} />
+            <div hidden={view !== 1}>
+              <div className="vstack">
+                <StrengthSchedule d={d} save={save} openLibrary={() => switchView(2)} />
+              </div>
             </div>
-          </div>
-          <div hidden={view !== 2}>
-            <div className="vstack">
-              <LibraryEditor d={d} save={save} />
+            <div hidden={view !== 2}>
+              <div className="vstack">
+                <LibraryEditor d={d} save={save} />
+              </div>
             </div>
+            {view === 3 && <StrengthProgress d={d} save={save} />}
+            {view === 4 && <History d={d} save={save} />}
+            {view === 5 && <StrengthWatch d={d} save={save} refresh={setData} />}
           </div>
-          {view === 3 && <StrengthProgress d={d} save={save} />}
-          {view === 4 && <History d={d} save={save} />}
-          {view === 5 && <StrengthWatch d={d} save={save} refresh={setData} />}
-        </>
+        </div>
       )}
     </div>
   )

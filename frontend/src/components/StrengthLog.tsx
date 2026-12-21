@@ -7,6 +7,8 @@ import {
   l,
   loading,
   send,
+  targetHelp,
+  targetPattern,
   uid,
   type Actual,
   type Library,
@@ -63,26 +65,27 @@ function plates(m: Machine, left: number, right: number, previous: number[] = []
 function Fields({ a, set, unit }: { a: Actual; set: (a: Actual) => void; unit: string }) {
   return (
     <>
-      <div className="grid">
+      <div className="form-row">
         {(['weight', 'right', 'reps', 'right_reps', 'seconds', 'rir', 'rpe', 'rest'] as const).map((k, i) => (
           <label key={k}>
             {
               [
-                unit,
+                l('Weight', 'Peso') + ' · ' + unit,
                 l('Right ', 'Derecha ') + unit,
                 l('Reps', 'Repeticiones'),
                 l('Right reps', 'Reps derecha'),
-                's',
-                'RIR',
-                'RPE',
+                l('Duration (s)', 'Duración (s)'),
+                l('Reps in reserve (RIR)', 'Repeticiones en reserva (RIR)'),
+                l('Effort (RPE 1–10)', 'Esfuerzo (RPE 1–10)'),
                 l('Rest (s)', 'Descanso (s)'),
               ][i]
             }
             <input
               type="number"
               inputMode="decimal"
-              step="any"
-              min="0"
+              step={k === 'reps' || k === 'right_reps' || k === 'rir' ? 1 : 'any'}
+              min={k === 'rpe' ? 1 : 0}
+              max={k === 'rpe' ? 10 : undefined}
               value={a[k] ?? ''}
               onChange={(e) => set({ ...a, [k]: number(e.target.value) })}
             />
@@ -91,7 +94,11 @@ function Fields({ a, set, unit }: { a: Actual; set: (a: Actual) => void; unit: s
       </div>
       <label>
         {l('Notes', 'Notas')}
-        <input value={a.notes ?? ''} onChange={(e) => set({ ...a, notes: e.target.value })} />
+        <input
+          placeholder={l('How did this set feel?', '¿Cómo te sentiste en esta serie?')}
+          value={a.notes ?? ''}
+          onChange={(e) => set({ ...a, notes: e.target.value })}
+        />
       </label>
       <label>
         <input type="checkbox" checked={!!a.failed} onChange={() => set({ ...a, failed: !a.failed })} />{' '}
@@ -316,7 +323,7 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
           </button>
         </div>
       )}
-      <div>
+      <div className="hstack align-items-end">
         {s.work.map((y, i) => (
           <button className={'btn ' + (y === x ? 'btn-primary' : '')} key={y.id} onClick={() => select(i)}>
             {i + 1} {actual[y.id]?.skip ? '×' : actual[y.id] ? '✓' : y.name}
@@ -345,15 +352,18 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
               {l('Previous', 'Anterior')}: {result(last)} {d.units.weight}
             </p>
           )}
-          <select value={ex.id} onChange={(e) => choose(e.target.value, !!extra)}>
-            {choices
-              .sort((a, b) => score(b) - score(a))
-              .map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-          </select>
+          <label>
+            {l('Exercise for this set', 'Ejercicio de esta serie')}
+            <select value={ex.id} onChange={(e) => choose(e.target.value, !!extra)}>
+              {choices
+                .sort((a, b) => score(b) - score(a))
+                .map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+            </select>
+          </label>
           {extra && (
             <label>
               <input type="checkbox" checked={warm} onChange={() => mark(!warm)} />
@@ -385,15 +395,31 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
               ))}
             </details>
           ) : null}
-          <button className="btn btn-primary" onClick={() => record()}>
-            {l('Confirm set', 'Confirmar serie')}
-          </button>
-          <button className="btn" onClick={() => (extra ? select() : record(true))}>
-            {l('Skip', 'Omitir')}
-          </button>
+          <div className="hstack align-items-end">
+            <button className="btn btn-primary" onClick={() => record()}>
+              {l('Confirm set', 'Confirmar serie')}
+            </button>
+            <button className="btn" onClick={() => (extra ? select() : record(true))}>
+              {l('Skip', 'Omitir')}
+            </button>
+          </div>
         </>
       )}
-      <select value="" onChange={(e) => choose(e.target.value, true)}>
+      {!ex && (
+        <p className="form-hint">
+          {choices.length
+            ? l('Choose an exercise below to log a set.', 'Elige un ejercicio para registrar una serie.')
+            : l(
+                'Add an exercise in the library below to log your first set.',
+                'Añade un ejercicio en la biblioteca de abajo para registrar tu primera serie.',
+              )}
+        </p>
+      )}
+      <select
+        aria-label={l('Add set', 'Añadir serie')}
+        value=""
+        onChange={(e) => choose(e.target.value, true)}
+      >
         <option value="">+ {l('Add set', 'Añadir serie')}</option>
         {choices.map((e) => (
           <option key={e.id} value={e.id}>
@@ -403,7 +429,14 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
       </select>
       <details>
         <summary>{l('Finish early', 'Terminar antes')}</summary>
-        <input placeholder={l('Reason', 'Motivo')} value={reason} onChange={(e) => why(e.target.value)} />
+        <label>
+          {l('Reason', 'Motivo')}
+          <input
+            placeholder={l('Ran out of time', 'Falta de tiempo')}
+            value={reason}
+            onChange={(e) => why(e.target.value)}
+          />
+        </label>
         <label>
           {l('Reschedule remaining', 'Reprogramar pendientes')}
           <input type="date" min={d.today} value={date} onChange={(e) => move(e.target.value)} />
@@ -421,32 +454,48 @@ export function Starts({ d, save }: Props) {
     [gym, selectGym] = useState(''),
     [template, pick] = useState('')
   return (
-    <div className="card vstack">
-      <label>
-        {l('Training date', 'Fecha de entrenamiento')}
-        <input type="date" max={d.today} value={day} onChange={(e) => date(e.target.value)} />
-      </label>
-      {Object.keys(d.gyms).length > 0 && (
-        <select aria-label={l('Gym', 'Gimnasio')} value={gym} onChange={(e) => selectGym(e.target.value)}>
-          <option value="">{l('Default gym', 'Gimnasio predeterminado')}</option>
-          {Object.values(d.gyms).map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.name}
-            </option>
-          ))}
-        </select>
-      )}
-      <select value={template} onChange={(e) => pick(e.target.value)}>
-        <option value="">{l('Empty workout', 'Sesión vacía')}</option>
-        {Object.values(d.templates)
-          .filter((t) => !d.archived[t.id])
-          .map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-      </select>
+    <div className="card vstack strength-start">
+      <h2>{l('Start a workout', 'Iniciar sesión de fuerza')}</h2>
+      <p className="form-hint">
+        {l(
+          'Start empty to add sets as you go, or choose a saved template. Pick an earlier date to log a past workout.',
+          'Empieza en blanco para añadir series sobre la marcha o elige una plantilla guardada. Selecciona una fecha anterior para registrar otra sesión.',
+        )}
+      </p>
+      <div className="form-row">
+        <label>
+          {l('Training date', 'Fecha de entrenamiento')}
+          <input type="date" max={d.today} value={day} onChange={(e) => date(e.target.value)} />
+        </label>
+        {Object.keys(d.gyms).length > 0 && (
+          <label>
+            {l('Gym', 'Gimnasio')}
+            <select value={gym} onChange={(e) => selectGym(e.target.value)}>
+              <option value="">{l('Default gym', 'Gimnasio predeterminado')}</option>
+              {Object.values(d.gyms).map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          {l('Workout', 'Sesión')}
+          <select value={template} onChange={(e) => pick(e.target.value)}>
+            <option value="">{l('Empty workout', 'Sesión vacía')}</option>
+            {Object.values(d.templates)
+              .filter((t) => !d.archived[t.id])
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
       <button
+        disabled={!day || day > d.today}
         className="btn btn-primary"
         onClick={() =>
           save('start', {
@@ -460,7 +509,7 @@ export function Starts({ d, save }: Props) {
           })
         }
       >
-        {l('Start / log', 'Iniciar / registrar')}
+        {day < d.today ? l('Log workout', 'Registrar sesión') : l('Start workout', 'Empezar a entrenar')}
       </button>
     </div>
   )
@@ -487,11 +536,14 @@ function Repeat({ d, save, s }: Props & { s: Session }) {
   return (
     <details>
       <summary>{l('Repeat session', 'Repetir sesión')}</summary>
-      <select value={mode} disabled={!!preview} onChange={(e) => choose(e.target.value)}>
-        <option value="current">{l('Current weights', 'Pesos actuales')}</option>
-        <option value="original">{l('Original targets', 'Objetivos originales')}</option>
-        <option value="actual">{l('Actual sets', 'Series realizadas')}</option>
-      </select>
+      <label>
+        {l('Use for this workout', 'Usar en esta sesión')}
+        <select value={mode} disabled={!!preview} onChange={(e) => choose(e.target.value)}>
+          <option value="current">{l('Current weights', 'Pesos actuales')}</option>
+          <option value="original">{l('Original targets', 'Objetivos originales')}</option>
+          <option value="actual">{l('Actual sets', 'Series realizadas')}</option>
+        </select>
+      </label>
       {error && <p role="alert">{error}</p>}
       {!preview ? (
         <button className="btn" onClick={prepare}>
@@ -517,8 +569,9 @@ function Repeat({ d, save, s }: Props & { s: Session }) {
             save('start', { id: preview.id, source: s.id, mode, at: Date.now(), edits })
           }}
         >
+          <p className="form-hint">{targetHelp}</p>
           {preview.steps.map((x) => (
-            <fieldset key={x.id}>
+            <fieldset className="form-row" key={x.id}>
               <legend>
                 {x.name} · {loading[x.details.loading]}
               </legend>
@@ -536,6 +589,7 @@ function Repeat({ d, save, s }: Props & { s: Session }) {
                     }
                     <input
                       name={`${x.id}:${k}`}
+                      pattern={i < 2 ? targetPattern : undefined}
                       type={i < 2 ? 'text' : 'number'}
                       min="0"
                       step="any"
@@ -561,6 +615,14 @@ export function History({ d, save }: { d: Library; save?: Save }) {
   return (
     <section className="card vstack">
       <h2>{l('Strength history', 'Historial de fuerza')}</h2>
+      {!finished(d).length && (
+        <p className="form-hint">
+          {l(
+            'Finish a workout to review or repeat it here.',
+            'Termina una sesión para revisarla o repetirla aquí.',
+          )}
+        </p>
+      )}
       {finished(d).map((s) => (
         <details key={s.id}>
           <summary>
@@ -651,7 +713,11 @@ export function History({ d, save }: { d: Library; save?: Save }) {
                 {l('Save template', 'Guardar plantilla')}
               </button>
               {!s.template && (
-                <select value="" onChange={(e) => save('link', { id: s.id, destination: e.target.value })}>
+                <select
+                  aria-label={l('Link to scheduled session', 'Vincular a sesión programada')}
+                  value=""
+                  onChange={(e) => save('link', { id: s.id, destination: e.target.value })}
+                >
                   <option value="">{l('Link to', 'Vincular a')}</option>
                   {Object.values(d.sessions)
                     .filter((o) => o.status === 'planned')

@@ -119,6 +119,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .main > .banner { margin-bottom: var(--s4); }
 .bottombar { display: none; }
 .vstack { gap: var(--s4); min-width: 0; align-self: auto; flex: initial; }
+.vstack > :where(.btn) { align-self: flex-start; }
 .vstack > p, .vstack > .card-header, .card > :last-child { margin-bottom: 0; }
 .grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .grid > * { min-width: 0; }
@@ -288,12 +289,26 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 @media (max-width: 767px) { input, select, textarea { font-size: 16px; } }
 .input-clear { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: -1px; border-color: transparent; }
-.field, .form-label { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s2); font-size: 13px; font-weight: 600; color: var(--text-2); min-width: 0; text-align: start; }
-:is(.field, .form-label) :is(input, select, textarea) { color: var(--text); font-weight: 400; font-size: 1rem; }
+/* Plain wrapping labels share the field defaults. Leave custom labels (file buttons, toggles) alone. */
+.field, .form-label, label:where(:not([class]):has(> :is(input, select, textarea))) {
+  display: flex; flex-direction: column; justify-content: flex-end; gap: var(--s2);
+  font-size: 13px; font-weight: 600; color: var(--text-2); min-width: 0; text-align: start;
+}
+:is(.field, .form-label, label:not([class])) :is(input, select, textarea) { color: var(--text); font-weight: 400; font-size: 1rem; }
+label:not([class]):has(> input[type="checkbox"]) { flex-direction: row; justify-content: flex-start; align-items: center; }
+fieldset:where(.vstack, .form-row) { min-width: 0; border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--s3); }
+.form-hint { font-size: .92rem; line-height: 1.5; color: var(--muted); max-width: 66ch; }
+/* Compact rows wrap by field type; use .form-grid for equal-width columns. */
+.form-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--s3); }
+.form-row > * { min-width: 0; }
+.form-row > :is(label, .field) { flex: 1 1 12rem; max-width: min(100%, 22rem); }
+.form-row > :is(label, .field):has(input[type="number"]) { flex-basis: 7rem; max-width: 10rem; }
+.form-row > :is(label, .field):has(input[type="date"]) { flex-basis: 11rem; }
+.form-row input[type="date"] { max-width: min(100%, 12rem); }
 .form-grid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
 .field-action { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s2); }
 .form-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--s2); }
-input[type="checkbox"] { width: 20px; min-height: 20px; height: 20px; accent-color: var(--accent); }
+input[type="checkbox"] { flex: none; width: 20px; min-height: 20px; height: 20px; accent-color: var(--accent); }
 
 /* ---------- segmented ---------- */
 .seg { display: inline-flex; flex-shrink: 0; flex-wrap: wrap; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--r-md); max-width: 100%; }

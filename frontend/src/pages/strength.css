@@ -1,0 +1,101 @@
+.strength {
+  width: min(100%, 69rem);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.strength-layout {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  gap: var(--s5);
+  align-items: start;
+}
+.strength-nav {
+  display: grid;
+  gap: var(--s4);
+}
+.strength-nav strong {
+  display: block;
+  margin: var(--s2) var(--s3);
+  color: var(--muted);
+  font-size: 0.73rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.strength-nav .btn {
+  width: 100%;
+  justify-content: start;
+  padding-inline: var(--s3);
+  text-align: start;
+  font-size: 0.92rem;
+}
+.strength-nav .btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.strength-nav select {
+  display: none;
+}
+.strength > .card,
+.strength > details {
+  width: min(100%, 50rem);
+  margin-inline: auto;
+}
+.strength :is(.card, fieldset, details, .list-row > div) {
+  min-width: 0;
+}
+.strength :is(h2, h3, p) {
+  margin-block: 0;
+}
+.strength h3,
+.strength legend {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.strength .strength-start {
+  border-top: 3px solid var(--accent);
+}
+.strength :is(input, select, textarea) {
+  max-width: min(100%, 22rem);
+}
+.strength input[type='date'] {
+  max-width: min(100%, 12rem);
+}
+.strength .strength-set {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--s3);
+  background: var(--surface-2);
+}
+.strength summary {
+  padding-block: var(--s2);
+  color: var(--accent-text);
+}
+.strength details[open] > :not(summary) {
+  margin-block-start: var(--s3);
+}
+.strength :is(div, details, p) > .btn + .btn {
+  margin-inline-start: var(--s1);
+}
+.strength :is(.hstack, .vstack, .d-flex, .strength-nav div) > .btn + .btn {
+  margin-inline-start: 0;
+}
+.strength .list-row {
+  flex-wrap: wrap;
+  gap: var(--s2);
+  justify-content: space-between;
+}
+.strength .list-row > div {
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .strength-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .strength-nav > div {
+    display: none;
+  }
+  .strength-nav select {
+    display: block;
+  }
+}

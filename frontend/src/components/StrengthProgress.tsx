@@ -51,7 +51,7 @@ export function Thresholds({
   set: (v: Config) => void
 }) {
   const fields = {
-    increment: `+ ${unit}`,
+    increment: l('Weight step', 'Incremento de peso') + ` · ${unit}`,
     ceiling: l('Maximum', 'Máximo') + ' ' + unit,
     amount: l('Step (reps, sets, s)', 'Paso (repeticiones, series, s)'),
     limit: l('Maximum (reps, sets, s)', 'Máximo (repeticiones, series, s)'),
@@ -59,18 +59,20 @@ export function Thresholds({
     review: l('Review after', 'Revisar tras'),
     deload: l('Deload after', 'Descargar tras'),
     reduction: l('Reduction %', 'Reducción %'),
-    amrap: 'AMRAP ≥',
+    amrap: l('Minimum AMRAP reps', 'Repeticiones mínimas en AMRAP'),
   }
   return (
     <details>
       <summary>{l('Progression rules', 'Reglas de progresión')}</summary>
-      <div className="grid">
+      <div className="form-row">
         {(Object.keys(fields) as (keyof typeof fields)[]).map((k, i) => (
           <label key={k}>
             {fields[k]}
             <input
               type="number"
-              step="any"
+              min={i < 2 ? 0 : 1}
+              max={k === 'reduction' ? 99 : undefined}
+              step={i < 2 ? 'any' : 1}
               placeholder={['—', '—', '1', '—', '2', '3', '5', '10', '—'][i]}
               value={config[k] ?? ''}
               onChange={(e) => set({ ...config, [k]: e.target.value ? +e.target.value : undefined })}
@@ -141,6 +143,14 @@ export function StrengthProgress({ d, save }: { d: Library; save?: Save }) {
   return (
     <section className="card vstack">
       <h2>{l('Strength trends', 'Evolución de fuerza')}</h2>
+      {!rows.length && (
+        <p className="form-hint">
+          {l(
+            'Log sets in Sessions to see your best lifts and training volume here.',
+            'Registra series en Sesiones para ver tus mejores marcas y el volumen de entrenamiento.',
+          )}
+        </p>
+      )}
       {save && (
         <>
           <label>
@@ -179,24 +189,29 @@ export function StrengthProgress({ d, save }: { d: Library; save?: Save }) {
               )}
             </div>
           ))}
-          <details>
-            <summary>{l('Decisions', 'Decisiones')}</summary>
-            {Object.values(d.decisions ?? {}).map((x) => (
-              <p key={x.id}>
-                {x.date} · {d.exercises[x.exercise].name} · {labels[x.kind]} · {labels[x.choice]}
-              </p>
-            ))}
-          </details>
+          {!!Object.keys(d.decisions ?? {}).length && (
+            <details>
+              <summary>{l('Decisions', 'Decisiones')}</summary>
+              {Object.values(d.decisions ?? {}).map((x) => (
+                <p key={x.id}>
+                  {x.date} · {d.exercises[x.exercise].name} · {labels[x.kind]} · {labels[x.choice]}
+                </p>
+              ))}
+            </details>
+          )}
         </>
       )}
-      <select value={filter} onChange={(e) => select(e.target.value)}>
-        <option value="">{l('All exercises', 'Todos los ejercicios')}</option>
-        {[...choices].map(([k, name]) => (
-          <option key={k} value={k}>
-            {name}
-          </option>
-        ))}
-      </select>
+      <label>
+        {l('Filter by exercise', 'Filtrar por ejercicio')}
+        <select value={filter} onChange={(e) => select(e.target.value)}>
+          <option value="">{l('All exercises', 'Todos los ejercicios')}</option>
+          {[...choices].map(([k, name]) => (
+            <option key={k} value={k}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
       {filter && (
         <details>
           <summary>
