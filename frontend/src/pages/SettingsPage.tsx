@@ -13,6 +13,7 @@ import PrivacySheet from '../components/Privacy'
 import { InstallGuide } from '../components/Tour'
 import { inviteHash, resetHash, tabHash } from '../routes'
 import { formatHrvMeasurement } from '../readiness'
+import { GarminStrengthSettings } from '../components/StrengthWatch'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
 type CoachInfo = { provider: string; model: string; configured: boolean
@@ -225,6 +226,7 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetent
       </div>
       {msg && <div className="mt-2"><Banner tone={msg.tone}>{msg.text}</Banner></div>}
       {showRetention && <><GarminCoverage key={`${st?.state}:${st?.last_sync}`} connected={!!st?.connected} onSynced={onChange} /><GarminWorkoutRetention /></>}
+      {showRetention && st?.connected && <GarminStrengthSettings />}
     </Card>
   )
 }

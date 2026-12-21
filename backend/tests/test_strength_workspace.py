@@ -189,6 +189,26 @@ def test_watch(monkeypatch):
     assert device.client().upload_strength_workout.call_count == 2
 
 
+def test_manual_delivery_only_reconciles_selected_workout(monkeypatch):
+    from unittest.mock import Mock
+
+    from app import strength_watch as watch
+
+    monkeypatch.setattr(watch, 'VERIFIED', True)
+    d = sample()
+    d['exercises']['x']['mapping'] = 'SQUAT:BARBELL_BACK_SQUAT'
+    apply(d, 'once', dict(id='other', template='t', date=DAY), DAY)
+    device = Mock()
+    device.client().upload_strength_workout.return_value = {'workoutId': 1}
+    watch.reconcile(d, DAY, 'account', device, lambda: None, revision=next(watch.batches(d, DAY))['revision'])
+    device.client().upload_strength_workout.assert_called_once()
+    d['sessions']['o']['excluded'] = True
+    device.client().upload_strength_workout.return_value = {'workoutId': 2}
+    watch.reconcile(d, DAY, 'account', device, lambda: None, revision=next(watch.batches(d, DAY))['revision'])
+    device.delete_workout.assert_not_called()
+    assert device.client().upload_strength_workout.call_count == 2
+
+
 def test_import():
     from app import strength_watch as watch
 

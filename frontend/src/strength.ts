@@ -110,6 +110,7 @@ export type Actual = Load & {
   source?: string
 }
 export type Session = Named & {
+  excluded?: boolean
   date: string
   status: string
   template: string

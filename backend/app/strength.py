@@ -924,14 +924,14 @@ def history(start: date | None = None, end: date | None = None, s: Session = Dep
 
 
 @router.post("/send")
-def manual(s: Session = Depends(get_session)):
+def manual(revision: str, s: Session = Depends(get_session)):
     if not watch.VERIFIED:
         raise HTTPException(409, "Forerunner 970")
-    deliver(s)
+    deliver(s, revision=revision)
     return workspace(s)
 
 
-def deliver(s, days=7):
+def deliver(s, days=7, *, revision=None):
     if not watch.VERIFIED:
         return
     with services.garmin.workout_lock:
@@ -951,7 +951,11 @@ def deliver(s, days=7):
             s.add(current)
             s.commit()
 
-        watch.reconcile(data, today, services.garmin.workout_account_id(), services.garmin, persist, days)
+        account = services.garmin.workout_account_id()
+        if revision is not None:
+            check(account and any(b['revision'] == revision and b['eligible'] for b in watch.batches(data, today, days)),
+                  i18n.N_('strength.previewExpired'))
+        watch.reconcile(data, today, account, services.garmin, persist, days, revision=revision)
 
 
 @router.get("")

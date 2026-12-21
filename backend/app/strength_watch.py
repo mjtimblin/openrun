@@ -106,13 +106,19 @@ def status(data, today, account):
         yield {k: v for k, v in b.items() if k not in ("payload", "steps")} | dict(state=state, previous=previous)
 
 
-def reconcile(data, today, account, device, persist, days=7):
+def reconcile(data, today, account, device, persist, days=7, *, revision=None):
     """Persist intent before IO. An ambiguous upload requires reconciliation, never blind retry."""
     if not VERIFIED or not account:
         return
     ledger = data.setdefault("deliveries", {}).setdefault(account, {})
     desired: dict[str, dict] = {b["revision"]: b for b in batches(data, today, days) if b["eligible"]}
+    if revision is not None:
+        if revision not in desired:
+            return
+        desired = {revision: desired[revision]}
     for rev, row in ledger.items():
+        if revision is not None and not set(row["ids"]).intersection(desired[revision]["ids"]):
+            continue
         if row["date"] < today or rev in desired or row.get("removed") or not row.get("remote"):
             continue
         if any(data["sessions"][k]["status"] in ("live", "early", "done") for k in row["ids"]):

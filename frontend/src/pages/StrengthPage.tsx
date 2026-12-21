@@ -7,11 +7,11 @@ import {
   Dumbbell,
   History as HistoryIcon,
   NotebookTabs,
-  Watch,
 } from 'lucide-react'
 import './strength.css'
 import { StrengthProgress, Thresholds } from '../components/StrengthProgress'
-import { StrengthWatch } from '../components/StrengthWatch'
+import { GarminReview, SessionWatch } from '../components/StrengthWatch'
+import { tabHash } from '../routes'
 import StrengthSchedule, { Agenda, DeleteItem } from '../components/StrengthSchedule'
 import { Logger, Starts, History } from '../components/StrengthLog'
 import { useApi } from '../api'
@@ -38,7 +38,6 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
   const [machine, pick] = useState('home')
   const gyms = Object.values(d.gyms),
     exercises = Object.values(d.exercises).filter((x) => !x.generic),
-
     unit = d.units.weight
   const matches = (s: string) => s.toLowerCase().includes(q.toLowerCase())
   if (gym) {
@@ -62,9 +61,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           />{' '}
           {t('strength.defaultGym')}
         </label>
-        <p className="form-hint">
-          {t('strength.equipmentHelp')}
-        </p>
+        <p className="form-hint">{t('strength.equipmentHelp')}</p>
         {gym.equipment.map((m, i) => (
           <fieldset key={m.id} className="vstack">
             <legend>
@@ -100,12 +97,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
               </label>
               {(['base', 'increment', 'maximum'] as const).map((k, i) => (
                 <label key={k}>
-                  {
-                    [t('strength.barSled'), t('strength.increment'), t('strength.maximum')][
-                      i
-                    ]
-                  }{' '}
-                  · {unit}
+                  {[t('strength.barSled'), t('strength.increment'), t('strength.maximum')][i]} · {unit}
                   <input
                     type="number"
                     min="0"
@@ -234,9 +226,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
           </label>
         </div>
         <h3>{t('strength.movementEquipment')}</h3>
-        <p className="form-hint">
-          {t('strength.suggestionHelp')}
-        </p>
+        <p className="form-hint">{t('strength.suggestionHelp')}</p>
         <div className="form-row">
           <HelpField label={t('strength.movementPattern')} help={t('help.pattern')}>
             <input
@@ -487,9 +477,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
     <>
       <section className="card vstack">
         <h2>{t('strength.exercisesWeights')}</h2>
-        <p className="form-hint">
-          {t('strength.garminSearchHelp')}
-        </p>
+        <p className="form-hint">{t('strength.garminSearchHelp')}</p>
         <div className="hstack align-items-end">
           <input
             aria-label={t('strength.searchExercises')}
@@ -526,9 +514,7 @@ function LibraryEditor({ d, save }: { d: Library; save: Save }) {
       </section>
       <section className="card vstack">
         <h2>{t('strength.gyms')}</h2>
-        <p className="form-hint">
-          {t('strength.gymSetupHelp')}
-        </p>
+        <p className="form-hint">{t('strength.gymSetupHelp')}</p>
         {gyms.map((g) => (
           <button key={g.id} className="btn" onClick={() => configure(structuredClone(g))}>
             {g.default ? '★ ' : ''}
@@ -598,14 +584,19 @@ const sections = [
       { title: t('strength.history'), icon: HistoryIcon },
     ],
   },
-  { group: t('strength.devices'), items: [{ title: 'Garmin', icon: Watch }] },
 ]
 const views = sections.flatMap((s) => s.items)
 
 export default function StrengthPage() {
   const { data: d, setData, error } = useApi<Library>(endpoint)
   const [message, notify] = useState('')
-  const [view, switchView] = useState(0)
+  const [view, switchView] = useState(() => (location.hash.endsWith('/history') ? 4 : 0))
+  function selectView(index: number) {
+    if (index === 4 || location.hash.endsWith('/history')) {
+      history.replaceState(null, '', tabHash('strength') + (index === 4 ? '/history' : ''))
+    }
+    switchView(index)
+  }
   if (!d) return <p>{error || '…'}</p>
   const save: Save = async (action, payload) => {
     try {
@@ -644,7 +635,7 @@ export default function StrengthPage() {
                     key={item.title}
                     className="btn btn-ghost"
                     aria-pressed={views[view] === item}
-                    onClick={() => switchView(views.indexOf(item))}
+                    onClick={() => selectView(views.indexOf(item))}
                   >
                     <item.icon size={18} />
                     {item.title}
@@ -655,7 +646,7 @@ export default function StrengthPage() {
             <select
               aria-label={t('strength.strengthSection')}
               value={view}
-              onChange={(e) => switchView(+e.target.value)}
+              onChange={(e) => selectView(+e.target.value)}
             >
               {sections.map(({ group, items }) => (
                 <optgroup key={group} label={group}>
@@ -675,9 +666,7 @@ export default function StrengthPage() {
                 {!hasTemplates && !scheduled && (
                   <section className="card vstack">
                     <h2>{t('strength.wantAGuidedWorkout')}</h2>
-                    <p className="form-hint">
-                      {t('strength.starterTemplateHelp')}
-                    </p>
+                    <p className="form-hint">{t('strength.starterTemplateHelp')}</p>
                     <div className="hstack align-items-end">
                       <button className="btn" onClick={() => switchView(1)}>
                         {t('strength.browseStarterTemplates')}
@@ -690,29 +679,36 @@ export default function StrengthPage() {
                 )}
                 <Agenda d={d} save={save}>
                   {(s) => (
-                    <form
-                      className="hstack align-items-end"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        save('start', {
-                          id: s.id,
-                          at: Date.now(),
-                          performed: new FormData(e.currentTarget).get('performed') ?? d.today,
-                        })
-                      }}
-                    >
-                      {s.date < d.today && (
-                        <label>
-                          {t('strength.performedOn')}
-                          <input type="date" name="performed" required max={d.today} defaultValue={s.date} />
-                        </label>
-                      )}
-                      <button className="btn btn-primary">
-                        {s.date < d.today
-                          ? t('strength.logSession')
-                          : t('strength.startSession')}
-                      </button>
-                    </form>
+                    <>
+                      <form
+                        className="hstack align-items-end"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          save('start', {
+                            id: s.id,
+                            at: Date.now(),
+                            performed: new FormData(e.currentTarget).get('performed') ?? d.today,
+                          })
+                        }}
+                      >
+                        {s.date < d.today && (
+                          <label>
+                            {t('strength.performedOn')}
+                            <input
+                              type="date"
+                              name="performed"
+                              required
+                              max={d.today}
+                              defaultValue={s.date}
+                            />
+                          </label>
+                        )}
+                        <button className="btn btn-primary">
+                          {s.date < d.today ? t('strength.logSession') : t('strength.startSession')}
+                        </button>
+                      </form>
+                      <SessionWatch d={d} session={s} save={save} refresh={setData} />
+                    </>
                   )}
                 </Agenda>
                 {scheduled && (
@@ -734,8 +730,12 @@ export default function StrengthPage() {
               </div>
             </div>
             {view === 3 && <StrengthProgress d={d} save={save} />}
-            {view === 4 && <History d={d} save={save} />}
-            {view === 5 && <StrengthWatch d={d} save={save} refresh={setData} />}
+            {view === 4 && (
+              <div className="vstack">
+                <GarminReview d={d} save={save} />
+                <History d={d} save={save} />
+              </div>
+            )}
           </div>
         </div>
       )}

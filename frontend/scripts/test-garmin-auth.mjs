@@ -41,6 +41,7 @@ function harness(api, component = 'GarminCard', props = {}) {
     },
     ConnHead: () => null,
     GarminCoverage: () => null,
+    GarminStrengthSettings: () => null,
     Icon: () => null,
     Banner: ({ children }) => React.createElement('div', null, children),
     locale: () => 'en-US',
