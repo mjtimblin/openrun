@@ -53,10 +53,14 @@ def test_edit_and_retire_library_items(client):
         assert client.delete(f'foods/{key}').is_success
         assert client.delete(f'foods/{key}').status_code == 404
     data = diary()
-    assert data['recent'] == [] and len(data['entries']) == 2
-    assert [f['id'] for f in data['foods'] if not f['archived']] == [shake]
-    assert next(f for f in data['foods'] if f['id'] == double)['nutrients']['calories'] == 480
-    assert client.put(f'foods/{shake}', json=recipe).is_success
+    assert data['recent'] == [] and not data['entries']
+    assert [f['id'] for f in data['foods']] == [shake]
+    assert not data['foods'][0]['ingredients'] and data['foods'][0]['fixed']
+    assert [e['nutrients']['calories'] for e in data['snapshots']] == [80, 480]
+    assert 'Skim' not in str(data) and 'Double' not in str(data)
+    assert client.put(f'foods/{shake}', json=recipe).status_code == 404
+    assert client.put(f'foods/{shake}', json={**recipe, 'ingredients': []}).json()['nutrients']['calories'] == 120
+    assert client.post('entries', json={'day': '2026-04-12', 'meal': 'lunch', 'food_id': milk, 'quantity': 1}).status_code == 404
     usda = client.post('foods', json={**body, 'fdc_id': 123}).json()['id']
     assert client.put(f'foods/{usda}', json=body).status_code == 422
     assert client.delete(f'foods/{usda}').status_code == 422

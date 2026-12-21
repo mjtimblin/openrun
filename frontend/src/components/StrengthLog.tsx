@@ -295,7 +295,7 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
     side = ex?.loading === 'side' || ex?.independent,
     left =
       side || a.weight == null ? a.weight : (a.weight - (ex?.loading === 'total' ? (m?.base ?? 0) : 0)) / 2
-  const choices = Object.values(d.exercises).filter((e) => !d.archived[e.id])
+  const choices = Object.values(d.exercises)
   const score = (e: typeof ex) =>
     Number(x?.details.substitutes.includes(e.id)) * 5 +
     Number(!!e.pattern && e.pattern === x?.details.pattern) +
@@ -451,7 +451,8 @@ export function Logger({ d, s, refresh }: { d: Library; s: Session; refresh: (d:
 export function Starts({ d, save }: Props) {
   const [day, date] = useState(d.today),
     [gym, selectGym] = useState(''),
-    [template, pick] = useState('')
+    [selected, pick] = useState('')
+  const template = d.templates[selected]?.groups.length ? selected : ''
   return (
     <div className="card vstack strength-start">
       <h2>{t('strength.startAWorkout')}</h2>
@@ -481,7 +482,7 @@ export function Starts({ d, save }: Props) {
           <select value={template} onChange={(e) => pick(e.target.value)}>
             <option value="">{t('strength.emptyWorkout')}</option>
             {Object.values(d.templates)
-              .filter((t) => !d.archived[t.id])
+              .filter(t => t.groups.length)
               .map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}

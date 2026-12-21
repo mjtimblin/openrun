@@ -45,7 +45,7 @@ class Ingredient(BaseModel):
 class Recipe(BaseModel):
     name: Name
     portions: Quantity
-    ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
+    ingredients: list[Ingredient] = Field(max_length=100)
 
 
 class Entry(Ingredient):
@@ -168,9 +168,21 @@ def diary(day: date, s: Session = DB):
               .order_by(func.max(MealEntry.id).desc()).limit(6))
     entries = s.exec(select(MealEntry).where(MealEntry.day == day.isoformat()).order_by(col(MealEntry.id))).all()
     foods = s.exec(select(Food).order_by(col(Food.favorite).desc(), col(Food.id).desc())).all()
-    needed = {e.food_id for e in entries} | {i['food_id'] for f in foods for i in f.ingredients}
+    deleted = {f.id: f for f in foods if f.archived}
+    snapshots = [dict(id=e.id, meal=e.meal, nutrients={k: v * e.quantity for k, v in deleted[e.food_id].nutrients.items()})
+                 for e in entries if e.food_id in deleted]
     return {'day': day, 'profile': nutrition_profile(s), 'recent': s.exec(recent).all(),
-            'foods': [f for f in foods if not f.archived or f.id in needed], 'entries': entries}
+            'foods': [public_food(f, deleted) for f in foods if not f.archived],
+            'entries': [e for e in entries if e.food_id not in deleted], 'snapshots': snapshots}
+
+
+def deleted_food_ids(s: Session):
+    return set(s.exec(select(Food.id).where(col(Food.archived).is_(True))))
+
+
+def public_food(food: Food, deleted) -> dict:
+    parts = [p for p in food.ingredients if p['food_id'] not in deleted]
+    return food.model_dump(exclude={'archived', 'ingredients'}) | dict(ingredients=parts, fixed=len(parts) != len(food.ingredients))
 
 
 @router.put('/profile')
@@ -186,7 +198,7 @@ def save_food(s: Session, food: Food):
     s.add(food)
     s.commit()
     s.refresh(food)
-    return food
+    return public_food(food, deleted_food_ids(s) if food.ingredients else set())
 
 
 @router.post('/foods')
@@ -198,7 +210,7 @@ def resolve_food(s: Session, body: FoodIn) -> Food:
     if 'calories' not in body.nutrients:
         raise HTTPException(422, 'calories')
     if body.fdc_id:
-        existing = s.exec(select(Food).where(Food.fdc_id == body.fdc_id)).first()
+        existing = s.exec(select(Food).where(Food.fdc_id == body.fdc_id, col(Food.archived).is_not(True))).first()
         if existing:
             if not existing.measures and body.measures:
                 existing.measures = [m.model_dump() for m in body.measures]
@@ -206,9 +218,9 @@ def resolve_food(s: Session, body: FoodIn) -> Food:
     return Food(**body.model_dump())
 
 
-def get_food(s: Session, food_id: int, *, allow_archived: bool = False):
+def get_food(s: Session, food_id: int):
     food = s.exec(select(Food).where(Food.id == food_id)).first()
-    if not food or (food.archived and not allow_archived):
+    if not food or food.archived:
         raise HTTPException(404)
     return food
 
@@ -226,6 +238,8 @@ def recipe(body: Recipe, s: Session = DB):
 
 
 def build_recipe(s: Session, body: Recipe) -> Food:
+    if not body.ingredients:
+        raise HTTPException(422)
     foods = {f.id: f for f in s.exec(select(Food).where(col(Food.id).in_([i.food_id for i in body.ingredients])))}
     if any(i.food_id not in foods or foods[i.food_id].archived for i in body.ingredients):
         raise HTTPException(404)
@@ -261,12 +275,12 @@ def apply_food_edit(s: Session, food: Food, body: FoodIn | Recipe) -> None:
     assert food_id is not None
     foods = {f.id: f for f in s.exec(select(Food)) if f.id is not None}
     if isinstance(body, Recipe):
-        previous = {i['food_id'] for i in food.ingredients}
-        if not previous:
+        fixed = [i for i in food.ingredients if foods[i['food_id']].archived]
+        if not food.ingredients or not (body.ingredients or fixed) or len(body.ingredients) + len(fixed) > 100:
             raise HTTPException(422)
-        if any(i.food_id not in foods or (foods[i.food_id].archived and i.food_id not in previous) for i in body.ingredients):
+        if any(i.food_id not in foods or foods[i.food_id].archived for i in body.ingredients):
             raise HTTPException(404)
-        food.ingredients = [i.model_dump() for i in body.ingredients]
+        food.ingredients = fixed + [i.model_dump() for i in body.ingredients]
         food.portions = body.portions
         food.serving = f'1/{body.portions:g}'
     else:
@@ -307,8 +321,7 @@ def retire_food(s: Session, food_id: int) -> None:
 
 @router.post('/entries')
 def log(body: Entry, s: Session = DB):
-    # Copies of existing diary entries may refer to a retired library item.
-    get_food(s, body.food_id, allow_archived=True)
+    get_food(s, body.food_id)
     s.add(MealEntry(**body.model_dump(mode='json')))
     s.commit()
     return True
@@ -324,7 +337,8 @@ def get_entry(s: Session, entry_id: int) -> MealEntry:
 @router.put('/entries/{entry_id}')
 def update_entry(entry_id: int, body: Entry, s: Session = DB):
     entry = get_entry(s, entry_id)
-    get_food(s, body.food_id, allow_archived=entry.food_id == body.food_id)
+    get_food(s, entry.food_id)
+    get_food(s, body.food_id)
     entry.sqlmodel_update(body.model_dump(mode='json'))
     s.commit()
     return True

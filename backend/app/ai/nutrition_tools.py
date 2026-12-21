@@ -46,7 +46,7 @@ TOOLS = [
           'clear': {'type': 'array', 'uniqueItems': True, 'items': {'type': 'string', 'enum': [k for k in UNITS if k != 'calories']}}}, 'food_id'),
     tool('update_recipe', 'Edit recipe name, yield or ingredients. Omitted fields stay unchanged. If changing ingredients, first get_food and send the complete replacement list with food_id, quantity and optional measure. Updates logged meals and dependent recipes.',
          {'food_id': ID, 'name': NAME, 'portions': AMOUNT, 'ingredients': INGREDIENTS}, 'food_id'),
-    tool('delete_food', 'Remove a custom food or recipe from the library only on explicit request. Existing meals and recipes keep their data. Use delete_meal_entry for a diary entry.',
+    tool('delete_food', 'Permanently delete a custom food or recipe only on explicit request. Existing meals and recipes keep nutrition totals. Use delete_meal_entry for a diary entry.',
          {'food_id': ID}, 'food_id'),
     tool('import_usda_food', 'Save the selected USDA result using the exact search query and fdc_id. Returns a local food_id.',
          {'query': QUERY, 'fdc_id': ID}, 'query', 'fdc_id'),
@@ -120,12 +120,14 @@ def food_view(food: Food | N.FoodIn) -> dict:
 
 def read_day(s, day, offset):
     data = N.diary(day, s)
-    foods = {f.id: f for f in data['foods']}
+    foods = {f.id: f for f in s.exec(select(Food))}
     entries = [entry_view(e, foods[e.food_id]) for e in data['entries']]
+    entries.extend(dict(entry_id=e['id'], date=day.isoformat(), meal=e['meal'], nutrients=e['nutrients']) for e in data['snapshots'])
+    entries.sort(key=lambda e: e['entry_id'])
     # A recipe may have protein from one ingredient but no reported value for another.
     pending = [e.food_id for e in data['entries']]
     seen = set()
-    incomplete = set()
+    incomplete = {k for e in data['snapshots'] for k in UNITS if k not in e['nutrients']}
     while pending:
         food_id = pending.pop()
         if food_id in seen:
@@ -162,7 +164,9 @@ def food_details(s: Session, food: Food) -> dict:
     if food.ingredients:
         parts = [N.Ingredient.model_validate(item) for item in food.ingredients]
         foods = {f.id: f for f in s.exec(select(Food).where(col(Food.id).in_([p.food_id for p in parts])))}
-        result.update(portions=food.portions, ingredients=[portion_view(p, foods[p.food_id]) for p in parts])
+        result.update(portions=food.portions, ingredients=[portion_view(p, foods[p.food_id]) for p in parts if not foods[p.food_id].archived])
+        if len(result['ingredients']) != len(parts):
+            result['fixed_nutrition'] = True
     return {'food': result}
 
 
@@ -174,10 +178,9 @@ def update_library(s: Session, name: str, a: dict) -> dict:
         raise ToolInputError('Specify at least one change.')
     title = a.get('name', food.name)
     if food.ingredients:
-        parts = food.ingredients
+        parts = N.public_food(food, N.deleted_food_ids(s))['ingredients']
         if 'ingredients' in a:
-            existing = {part['food_id'] for part in parts}
-            parts = [portion(N.get_food(s, p['food_id'], allow_archived=p['food_id'] in existing), **p)
+            parts = [portion(N.get_food(s, p['food_id']), **p)
                      for p in a['ingredients']]
         body = N.Recipe(name=title, portions=a.get('portions', food.portions), ingredients=parts)
     else:
@@ -232,7 +235,7 @@ def _dispatch(s: Session, name: str, a: dict, today: date) -> dict:
         return {'ok': True}
     if name in ('log_food', 'update_meal_entry'):
         old = N.get_entry(s, a['entry_id']) if name == 'update_meal_entry' else None
-        food = N.get_food(s, old.food_id if old else a['food_id'], allow_archived=old is not None)
+        food = N.get_food(s, old.food_id if old else a['food_id'])
         if 'measure' in a and 'quantity' not in a:
             raise ToolInputError('Provide quantity with a new measure.')
         if old and 'quantity' not in a:

@@ -31,7 +31,7 @@ function availableFoods(foods: Food[], original?: Food) {
       for (const f of foods) if (f.ingredients.some(i => excluded.has(i.food_id))) excluded.add(f.id)
     } while (excluded.size !== size)
   }
-  return foods.filter(f => !f.archived && !excluded.has(f.id))
+  return foods.filter(f => !excluded.has(f.id))
 }
 
 function CustomFood({ original, save }: { original?: Food; save: (food: Result) => void }) {
@@ -91,7 +91,7 @@ export default function FoodPicker({ foods, recent, run, log, meal, clearError, 
   function actions(food: Food) {
     return <>
       {!food.fdc_id && !recipe && <IconButton icon="pencil" variant="ghost" label={`${t('nutrition.edit')}: ${food.name}`}
-        onClick={() => food.ingredients.length ? startRecipe(food) : go({ page: 'custom', original: food })} />}
+        onClick={() => food.ingredients.length || food.fixed ? startRecipe(food) : go({ page: 'custom', original: food })} />}
       <IconButton icon="heart" variant="ghost" className="food-star" label={`${t('nutrition.favorite')}: ${food.name}`} aria-pressed={food.favorite}
         onClick={() => run(() => api.put(`/api/nutrition/foods/${food.id}/favorite?value=${!food.favorite}`, {}))} />
     </>
@@ -119,7 +119,8 @@ export default function FoodPicker({ foods, recent, run, log, meal, clearError, 
           return f && <div key={index}>{f.name} · {portion(f, i)}</div>
         })}
       </details>}
-      {!step.food.archived && <Inline>{actions(byId.get(step.food.id) ?? step.food)}</Inline>}
+      {step.food.fixed && <small>{t('nutrition.fixed')}</small>}
+      <Inline>{actions(byId.get(step.food.id) ?? step.food)}</Inline>
     </PortionForm>}
     {step.page === 'recipe' && recipe && <form className="food-step" onSubmit={e => {
       e.preventDefault()
@@ -129,6 +130,7 @@ export default function FoodPicker({ foods, recent, run, log, meal, clearError, 
         <Field>{t('common.name')}<input required maxLength={300} value={recipe.name} onChange={e => setRecipe({ ...recipe, name: e.target.value })} /></Field>
         <Field>{t('nutrition.yield')}<input type="number" inputMode="decimal" required min="0.001" max="10000" step="any" value={recipe.portions} onChange={e => setRecipe({ ...recipe, portions: e.target.value })} /></Field>
         <div><h3>{t('nutrition.ingredients')}</h3>
+          {recipe.original?.fixed && <small>{t('nutrition.fixed')}</small>}
           {recipe.parts.map((item, index) => {
             const f = byId.get(item.food_id)
             return <div className="food-line" key={index}>
@@ -141,7 +143,7 @@ export default function FoodPicker({ foods, recent, run, log, meal, clearError, 
         </div>
         <IconButton text icon="plus" label={t('nutrition.ingredient')} onClick={browse} />
       </Stack>
-      <div className="action-footer"><IconButton text type="submit" icon="check" label={t('common.save')} disabled={!recipe.parts.length} variant="primary" /></div>
+      <div className="action-footer"><IconButton text type="submit" icon="check" label={t('common.save')} disabled={!recipe.parts.length && !recipe.original?.fixed} variant="primary" /></div>
     </form>}
   </FoodDialog>
 }

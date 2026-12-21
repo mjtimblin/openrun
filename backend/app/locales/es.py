@@ -11,6 +11,7 @@ ES = {
     # The coach prompt requests the language by its English name.
     "coach.languageName": "Spanish",
     "coach.confirmDistanceUnit": "¿Puedes confirmar la distancia en {unit} y usar las unidades de tu perfil para las demás medidas?",
+    "strength.loggedSession": "Sesión de fuerza",
     "strength.invalidData": "Datos de fuerza no válidos",
     "strength.groupSize": "Revisa el tamaño del grupo",
     "strength.removedSetEdited": "Hay cambios locales. Bórralos o guarda una copia.",

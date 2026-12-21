@@ -46,8 +46,8 @@ export default function FoodBrowser({ hidden, foods, recent, choose, create, cus
   const items = term ? foods.filter(f => f.name.toLowerCase().includes(term)) : {
     recent: recent.map(id => byId.get(id)).filter(f => f !== undefined),
     favorites: foods.filter(f => f.favorite),
-    library: foods.filter(f => !f.ingredients.length),
-    recipes: foods.filter(f => f.ingredients.length),
+    library: foods.filter(f => !f.ingredients.length && !f.fixed),
+    recipes: foods.filter(f => f.ingredients.length || f.fixed),
   }[tab]
 
   async function search(code: string) {

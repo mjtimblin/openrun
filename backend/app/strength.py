@@ -337,7 +337,7 @@ def expand(data, today):
         if plan["paused"] or plan["id"] in data["archived"]:
             continue
         for rule in plan["schedules"]:
-            if rule["paused"] or rule["template"] in data["archived"]:
+            if rule["paused"] or not data['templates'][rule['template']]['groups']:
                 continue
             anchor = date.fromisoformat(rule["anchor"])
             start = max(today, plan["restart"] or today, rule["anchor"])
@@ -370,6 +370,7 @@ def legacy(data, key, title, items):
     groups = []
     for i, item in enumerate(items or []):
         eid = f"{key}_{i}"
+        check(eid not in data['archived'])
         # Preserve uncertain text verbatim instead of guessing a device variation or resistance.
         data["exercises"].setdefault(eid, Exercise(id=eid, name=item["name"], instructions=item.get("cue") or "").model_dump())
         text = str(item.get("reps", ""))
@@ -393,6 +394,85 @@ def migrate(s, data, today):
     data["migrated"] = True
 
 
+def delete_item(data, key, today, replacement=None):
+    exercises, templates, plans = data['exercises'], data['templates'], data['plans']
+    check(key in exercises or key in templates or key in plans)
+    if replacement:
+        check(replacement != key and replacement not in data['archived'])
+        check((key in exercises and replacement in exercises) or (key in templates and replacement in templates))
+    data['archived'][key] = True  # Reserve the ID even after the record disappears.
+    changed = {}
+    if key in exercises:
+        del exercises[key]
+        for ex in exercises.values():
+            ex['substitutes'] = [i for i in ex['substitutes'] if i != key]
+        for plan in plans.values():
+            plan['goals'] = [g for g in plan['goals'] if g['exercise'] != key]
+        for tid, template in templates.items():
+            for group in template['groups']:
+                slots = group['slots']
+                for slot in slots[:]:
+                    if slot['exercise'] != key:
+                        continue
+                    changed.setdefault(tid, set()).add(slot['id'])
+                    if replacement:
+                        slot.update(exercise=replacement, machine='', strategy='', progression=None)
+                        for target in slot['sets']:
+                            target['loads'] = {}
+                    else:
+                        slots.remove(slot)
+                        if len(slots) in (1, 2):
+                            group['kind'] = 'straight' if len(slots) == 1 else 'superset'
+            template['groups'] = [g for g in template['groups'] if g['slots']]
+    elif key in templates:
+        del templates[key]
+        for plan in plans.values():
+            for rule in plan['schedules'][:]:
+                if rule['template'] == key:
+                    if replacement:
+                        rule['template'] = replacement
+                    else:
+                        plan['schedules'].remove(rule)
+    else:
+        del plans[key]
+    for o in data['sessions'].values():
+        if o['status'] not in ('planned', 'paused', 'skipped'):
+            if o['status'] != 'deleted':
+                detach_history(o, data['archived'])
+            continue
+        tid = o['template']
+        if tid == key and replacement and o['date'] >= today and o['status'] != 'skipped':
+            o.update(template=replacement, machines={}, overrides={})
+            snapshot(data, o)
+        elif tid == key or o['plan'] == key or (tid in changed and not templates[tid]['groups']):
+            o['status'] = 'deleted'
+        elif tid in changed:
+            o['machines'] = {k: v for k, v in o['machines'].items() if k not in changed[tid]}
+            o['overrides'] = {k: v for k, v in o['overrides'].items() if not any(k.startswith(f'{slot}:{key}:') for slot in changed[tid])}
+            snapshot(data, o)
+        elif o.get('steps') and any(x['exercise'] == key for x in o['steps']):
+            o['steps'] = [x for x in o['steps'] if x['exercise'] != key]
+            if not o['steps']:
+                o['status'] = 'deleted'
+    for token, item in list(data.get('decisions', {}).items()):
+        if key in (item['exercise'], item['template']):
+            del data['decisions'][token]
+
+
+def detach_history(o, deleted):
+    # Preserve the session and unrelated sets, including substitutions.
+    if o['plan'] in deleted:
+        o.update(plan='', rule='')
+    if o['template'] in deleted:
+        o.update(template='', name=i18n._('strength.loggedSession'))
+    for field in ('steps', 'work', 'baseline', 'calendar_snapshot'):
+        if field in o:
+            o[field] = [x for x in o[field] if x['exercise'] not in deleted]
+    if 'actual' in o:
+        o['actual'] = {k: v for k, v in o['actual'].items() if v['exercise'] not in deleted}
+        o['audit'] = [a for a in o['audit'] if a['previous']['exercise'] not in deleted]
+
+
 def schedule(data, action, p, today):
     key = p["id"]
     if action == "starter":
@@ -405,6 +485,7 @@ def schedule(data, action, p, today):
         data["templates"][key] = template
     elif action == "convert":
         o = data["sessions"][key]
+        check(p['plan'] not in data['archived'])
         check(not o["plan"] and o["status"] == "planned" and o["date"] >= today and p["plan"] not in data["plans"])
         rule = Schedule(id=p["rule"], template=o["template"], anchor=o["date"], every=p["every"], gym=o["gym"])
         data["plans"][p["plan"]] = Plan(id=p["plan"], name=o["name"], schedules=[rule]).model_dump(mode="json")
@@ -422,37 +503,9 @@ def schedule(data, action, p, today):
     elif action == "once":
         check(key not in data["sessions"] and date.fromisoformat(p["date"]).isoformat() >= today and p["template"] not in data["archived"])
         data["sessions"][key] = occurrence(key, p["template"], p["date"], p.get("gym", ""))
-    elif action in ("archive", "restore"):
-        check(key in data["plans"] or key in data["templates"] or key in data["exercises"])
-        if action == "archive":
-            replacement = p.get("replacement")
-            if replacement:
-                check(replacement != key and replacement not in data["archived"])
-                if key in data["exercises"]:
-                    check(replacement in data["exercises"])
-                    for template in data["templates"].values():
-                        for group in template["groups"]:
-                            for slot in group["slots"]:
-                                if slot["exercise"] == key:
-                                    # Never carry another movement's load or progression to its replacement.
-                                    slot.update(exercise=replacement, machine="", strategy="", progression=None)
-                                    for target in slot["sets"]:
-                                        target["loads"] = {}
-                else:
-                    check(key in data["templates"] and replacement in data["templates"])
-                    for plan in data["plans"].values():
-                        for rule in plan["schedules"]:
-                            if rule["template"] == key:
-                                rule["template"] = replacement
-                    for o in data["sessions"].values():
-                        if o["template"] == key and o["date"] >= today and o["status"] in ("planned", "paused"):
-                            o["template"] = replacement
-            data["archived"][key] = True
-        else:
-            data["archived"].pop(key, None)
-        if key in data["plans"]:
-            data["plans"][key].update(paused=True, restart=today)
-    else:
+    elif action == 'delete':
+        delete_item(data, key, today, p.get('replacement'))
+    elif action in ('move', 'skip', 'override'):
         o = data["sessions"][key]
         check(o["status"] == "planned")
         if action == "move":
@@ -490,8 +543,8 @@ def schedule(data, action, p, today):
                     o["overrides"][p["step"]] = Target.model_validate({"id": "local", "target": "?"} | values).model_dump(include=set(values) - {"id"})
                 else:
                     o["overrides"].pop(p["step"], None)
-        else:
-            check(False)
+    else:
+        check(False)
 
 
 class Actual(Load):
@@ -571,8 +624,9 @@ def execute(data, action, p, today):
         o.update(status="live", started=p["at"], performed=performed, work=deepcopy(o["steps"]), actual={}, audit=[], events=[])
         return
     o = sessions[key]
+    check(o['status'] != 'deleted')
     if action == "save_template":
-        check(p["template"] not in data["templates"])
+        check(p["template"] not in data["templates"] and p['template'] not in data['archived'])
         groups = []
         for i, x in enumerate(o["work"]):
             a = o["actual"].get(x["id"], {})
@@ -640,6 +694,8 @@ def review(data, p, today):
     o = data["sessions"][key]
     if o["status"] == "planned":
         sent = entry.get("sent", {}).get(key)
+        if sent and (sent['template'] in data['archived'] or any(x['exercise'] in data['archived'] for x in sent['steps'])):
+            sent = None
         if sent:
             o["calendar_snapshot"] = deepcopy(o["steps"])
             o["steps"] = deepcopy(sent["steps"])
@@ -691,6 +747,8 @@ def match_import(data, entry, source, today):
 
 
 def apply(data, action, payload, today):
+    if action in ('exercise', 'starter', 'template', 'plan', 'delete'):
+        check(payload['id'] not in data['archived'])
     if action == "priorities":
         ranges = sorted([Priority.model_validate(v).model_dump(mode="json") for v in payload["ranges"]], key=lambda x: x["start"])
         check(all(v["start"] <= v["end"] and (not i or ranges[i - 1]["end"] < v["start"]) for i, v in enumerate(ranges)))
@@ -774,7 +832,11 @@ def workspace(s, cmd=None) -> dict:
     data = deepcopy(row.value) or dict(revision=0, exercises={}, gyms={}, sessions={}, templates={}, plans={}, archived={})
     if not data.get("migrated"):
         migrate(s, data, today)
-    if data.get("through") != today:
+    # Older workspaces kept archived records in the editable collections.
+    retired = [k for section in ('plans', 'templates', 'exercises') for k in data[section] if k in data['archived']]
+    for key in retired:
+        delete_item(data, key, today)
+    if retired or data.get("through") != today:
         expand(data, today)
         data["through"] = today
         row.value = deepcopy(data)
@@ -811,7 +873,8 @@ def workspace(s, cmd=None) -> dict:
     past = [o["date"] for o in data["sessions"].values() if o["date"] < today and o["status"] == "planned"]
     from .strength_progress import report
 
-    public = {k: v for k, v in data.items() if k not in ("imports", "deliveries")}
+    public = {k: v for k, v in data.items() if k not in ('imports', 'deliveries', 'archived', 'aliases', 'pairs', 'pair_rules', 'consent')}
+    public['sessions'] = {k: v for k, v in data['sessions'].items() if v['status'] != 'deleted'}
     public["progress"] = report(data, today)
     public.update(guidance(s, data, today))
     public["inbox"] = {

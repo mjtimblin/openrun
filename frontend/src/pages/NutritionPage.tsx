@@ -99,14 +99,19 @@ function EntryLine({ entry, food, busy, edit }: { entry: Entry; food: Food; busy
   </button>
 }
 
-type MealProps = { entries: Entry[]; foods: Map<number, Food>; busy: boolean; open: (panel: Entry | Meal) => void }
+type MealProps = { entries: Entry[]; snapshots: Diary['snapshots']; remove: (id: number) => void; foods: Map<number, Food>; busy: boolean; open: (panel: Entry | Meal) => void }
 
-function MealCard({ meal, entries, foods, busy, open }: MealProps & { meal: Meal }) {
+function MealCard({ meal, entries, snapshots, remove, foods, busy, open }: MealProps & { meal: Meal }) {
+  const logged = snapshots.filter(e => e.meal === meal)
   const { setNodeRef, isOver } = useDroppable({ id: meal })
   return <Card ref={setNodeRef} as="section" className="food-meal" data-meal={meal} data-over={isOver}>
-    <Inline className="spread"><div><h2>{names[meal]}</h2><span className="muted">{fmt(total(entries, foods, 'calories'))} kcal</span></div>
+    <Inline className="spread"><div><h2>{names[meal]}</h2><span className="muted">{fmt(total(entries, foods, 'calories', logged))} kcal</span></div>
       <IconButton text variant="ghost" icon="plus" label={t('nutrition.add')} aria-label={`${t('nutrition.add')}: ${names[meal]}`} disabled={busy} onClick={() => open(meal)} /></Inline>
     {entries.map(e => <EntryLine key={e.id} entry={e} food={foods.get(e.food_id)!} busy={busy} edit={() => open(e)} />)}
+    {logged.map(e => <Inline key={e.id} className="spread">
+      <span>{fmt(e.nutrients.calories ?? 0)} kcal</span>
+      <IconButton icon="trash" variant="ghost" disabled={busy} label={t('nutrition.delete')} onClick={() => remove(e.id)} />
+    </Inline>)}
   </Card>
 }
 
@@ -166,7 +171,9 @@ export default function NutritionPage() {
   const dialog = { busy, failure, close: () => { if (!busy) open(null) } }
   const foods = new Map(data.foods.map(f => [f.id, f]))
   const targets = { ...suggestions(data.profile), ...data.profile.overrides }
-  const calories = Math.round(total(data.entries, foods, 'calories'))
+  const snapshots = data.snapshots ?? []
+  const values = [...data.entries.map(e => foods.get(e.food_id)?.nutrients), ...snapshots.map(e => e.nutrients)]
+  const calories = Math.round(total(data.entries, foods, 'calories', snapshots))
   const left = Math.round((targets.calories ?? 0) - calories)
   return <Stack className="nutrition">
     <div className="food-toolbar">
@@ -191,14 +198,15 @@ export default function NutritionPage() {
         {targets.calories != null && <strong className="food-caption">{left < 0 ? t('nutrition.over', { n: fmt(-left) }) : t('nutrition.left', { n: fmt(left) })}</strong>}
         </div>
         <div className="food-nutrients">{nutrients.slice(1).map(k => {
-          const value = total(data.entries, foods, k), target = targets[k]
-          const unknown = data.entries.length > 0 && data.entries.every(e => foods.get(e.food_id)?.nutrients[k] == null)
+          const value = total(data.entries, foods, k, snapshots), target = targets[k]
+          const unknown = values.length > 0 && values.every(v => v?.[k] == null)
           return <div key={k}><Inline className="spread"><NutrientLabel name={k} /><span><b>{unknown ? '—' : fmt(value)}</b>{target != null && ` / ${fmt(target)}`}</span></Inline>
             {target != null && <Meter className="mt-2" percent={target ? value * 100 / target : 0} />}</div>
         })}</div>
-        {data.entries.some(e => nutrients.some(k => foods.get(e.food_id)?.nutrients[k] == null)) && <small className="muted">{t('nutrition.missing')}</small>}
+        {values.some(v => nutrients.some(k => v?.[k] == null)) && <small className="muted">{t('nutrition.missing')}</small>}
       </Card>
-      <MealList entries={data.entries} foods={foods} busy={busy} open={open} move={({ id, food_id, measure, quantity }, meal) =>
+      <MealList entries={data.entries} snapshots={snapshots} remove={id => run(() => api.del(`/api/nutrition/entries/${id}`))}
+        foods={foods} busy={busy} open={open} move={({ id, food_id, measure, quantity }, meal) =>
         run(() => api.put(`/api/nutrition/entries/${id}`, { food_id, measure, quantity, day, meal }))} />
     </div>
     {panel && (typeof panel === 'string' && panel !== 'targets'

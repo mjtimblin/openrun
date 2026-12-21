@@ -10,6 +10,7 @@ EN = {
     "route.settings": "settings",
     "coach.languageName": "English",
     "coach.confirmDistanceUnit": "Please confirm the distance in {unit} and use your profile units for other measurements.",
+    "strength.loggedSession": "Strength session",
     "strength.invalidData": "Invalid strength data",
     "strength.groupSize": "Check group size",
     "strength.removedSetEdited": "Removed set has a local edit. Clear it or save a copy.",

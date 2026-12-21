@@ -55,10 +55,9 @@ export function Goals({ d, items, set }: { d: Library; items: Goal[]; set: (v: G
               <select value={g.exercise} onChange={(e) => change({ exercise: e.target.value })}>
                 <option value="">—</option>
                 {Object.values(d.exercises)
-                  .filter((x) => !d.archived[x.id] || x.id === g.exercise)
                   .map((x) => (
-                    <option key={x.id} value={x.id} disabled={!!d.archived[x.id]}>
-                      {x.name} {d.archived[x.id] && t('strength.archived')}
+                    <option key={x.id} value={x.id}>
+                      {x.name}
                     </option>
                   ))}
               </select>
@@ -217,7 +216,6 @@ export function Guidance({ d, save }: { d: Library; save: Save }) {
         </button>
       </details>
       {Object.values(d.plans)
-        .filter((p) => !d.archived[p.id])
         .flatMap(
           (p) =>
             p.goals?.map((g, i) => {

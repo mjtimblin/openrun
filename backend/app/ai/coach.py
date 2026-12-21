@@ -229,7 +229,7 @@ def _dispatch(s: Session, name: str, args: dict) -> Any:
             end=args.get('end',start)
             if start>end:
                 raise ToolInputError('Check date range.')
-            out={k:d[k] for k in ('today','revision','exercises','gyms','plans','templates','archived','prompts','priorities','readiness') if k in d}
+            out={k:d[k] for k in ('today','revision','exercises','gyms','plans','templates','prompts','priorities','readiness') if k in d}
             out['sessions']=[{k:v for k,v in o.items() if k not in ('events','audit')} for o in d['sessions'].values() if start<=o.get('performed',o['date'])<=end]
             out['suggestions']=d['progress']['suggestions']
             return out

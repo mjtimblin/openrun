@@ -206,7 +206,7 @@ export function Agenda({ d, save, children }: { children?: (s: Session) => React
                   <div key={x.id} className="list-row">
                     <div>
                       <strong>
-                        {i + 1} · {x.name} {d.archived[x.exercise] && t('strength.archived')}
+                        {i + 1} · {x.name}
                       </strong>
                       <div>
                         {x.warmup && `${t('strength.warmUp')} · `}
@@ -358,10 +358,21 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
   const draftTemplate = structuredClone(templateDraft),
     p = structuredClone(planDraft)
   const gyms = Object.values(d.gyms),
-    templates = Object.values(d.templates),
-    active = (x: { id: string }) => !d.archived[x.id]
-  const archive = (id: string) => <Archive d={d} save={save} id={id} />
+    templates = Object.values(d.templates)
+  // The library can change while this editor is mounted in a hidden tab.
+  if (p?.goals) p.goals = p.goals.filter(g => !g.exercise || d.exercises[g.exercise])
   if (draftTemplate) {
+    for (const group of draftTemplate.groups) {
+      for (const slot of group.slots) {
+        if (slot.exercise && !d.exercises[slot.exercise]) {
+          slot.exercise = ''
+          slot.machine = ''
+          slot.strategy = ''
+          slot.progression = undefined
+          slot.sets.forEach(set => { set.loads = {} })
+        }
+      }
+    }
     const update = () => edit(draftTemplate)
     return (
       <form
@@ -386,7 +397,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
             onChange={(e) => edit({ ...draftTemplate, name: e.target.value })}
           />
         </label>
-        {!Object.values(d.exercises).some(active) && (
+        {!Object.keys(d.exercises).length && (
           <div className="hstack align-items-end">
             <p className="form-hint">
               {t('strength.firstExerciseHelp')}
@@ -461,12 +472,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
                           update()
                         }}
                       >
-                        {ex && d.archived[ex.id] && (
-                          <option value={ex.id} disabled>
-                            {ex.name} · {t('strength.archived')}
-                          </option>
-                        )}
-                        <Options items={names(Object.values(d.exercises).filter(active))} />
+                        <Options items={names(Object.values(d.exercises))} />
                       </select>
                     </label>
                     <label>
@@ -713,7 +719,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
               <label>
                 {t('strength.template')}
                 <select value={r.template} onChange={(e) => changeRule(r.id, { template: e.target.value })}>
-                  <Options items={names(templates.filter(active))} />
+                  <Options items={names(templates)} />
                 </select>
               </label>
               <label>
@@ -820,7 +826,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
         <p className="form-hint">
           {t('strength.templateHelp')}
         </p>
-        <details open={!templates.some(active)}>
+        <details open={!templates.length}>
           <summary>{t('strength.starterTemplates')}</summary>
           <div className="hstack align-items-end">
             {Object.entries(d.starters).map(([focus, title]) => (
@@ -835,14 +841,14 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
             <button className="btn" onClick={() => edit(structuredClone(x))}>
               {x.name}
             </button>
-            {active(x) && (
+            {!!x.groups.length && (
               <ScheduleAction
                 title={t('strength.scheduleOnce')}
                 date={d.today}
                 apply={(date) => save('once', { id: uid(), template: x.id, date })}
               />
             )}
-            {archive(x.id)}
+            <DeleteItem d={d} save={save} id={x.id} />
           </div>
         ))}
         <button className="btn btn-primary" onClick={() => edit({ id: uid(), name: '', groups: [] })}>
@@ -859,7 +865,7 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
             <button className="btn" onClick={() => plan(structuredClone(x))}>
               {x.name}
             </button>
-            {archive(x.id)}
+            <DeleteItem d={d} save={save} id={x.id} />
           </div>
         ))}
         <button className="btn" onClick={() => plan({ id: uid(), name: '', paused: false, schedules: [] })}>
@@ -870,48 +876,39 @@ export default function StrengthSchedule({ d, save, openLibrary }: Props & { ope
   )
 }
 
-export function Archive({ d, save, id, onArchived }: Props & { id: string; onArchived?: () => void }) {
-  if (d.archived[id])
-    return (
-      <button className="btn" onClick={() => save('restore', { id })}>
-        {t('strength.restore')}
-      </button>
-    )
+export function DeleteItem({ d, save, id, onDeleted }: Props & { id: string; onDeleted?: () => void }) {
   const exercise = d.exercises[id]
   const templates = Object.values(d.templates)
   const refs = [
     ...templates.filter((t) => t.groups.some((g) => g.slots.some((s) => s.exercise === id))),
-    ...Object.values(d.plans).filter((p) => p.schedules.some((r) => r.template === id)),
+    ...Object.values(d.plans).filter((p) => p.schedules.some((r) => r.template === id) || p.goals?.some((g) => g.exercise === id)),
   ]
   const choices = (
-    exercise ? Object.values(d.exercises).filter((x) => !x.generic) : d.templates[id] ? templates : []
-  ).filter((x) => x.id !== id && !d.archived[x.id])
+    exercise ? Object.values(d.exercises).filter((x) => !x.generic) : d.templates[id] ? templates.filter(x => x.groups.length) : []
+  ).filter((x) => x.id !== id)
   return (
     <details>
-      <summary>{exercise ? t('strength.deleteExercise') : t('strength.archive')}</summary>
-      {exercise && (
-        <p>
-          {t('strength.archiveExerciseConfirm', { name: exercise.name })}
-        </p>
-      )}
-      <p>
+      <summary>{exercise ? t('strength.deleteExercise') : t('strength.delete')}</summary>
+      <p>{t('strength.deleteConfirm', { name: (exercise ?? d.templates[id] ?? d.plans[id]).name })}</p>
+      <p>{exercise ? t('strength.deleteLinks') : t('strength.deleteSchedule')}</p>
+      {!!refs.length && <p>
         {t('strength.linked')}
-        {refs.map((x) => x.name).join(', ') || '—'}
-      </p>
+        {refs.map((x) => x.name).join(', ')}
+      </p>}
       <form
         className="vstack"
         onSubmit={async (e) => {
           e.preventDefault()
           const replacement = new FormData(e.currentTarget).get('replacement')
-          if (await save('archive', { id, replacement })) onArchived?.()
+          if (await save('delete', { id, replacement })) onDeleted?.()
         }}
       >
-        {choices.length > 0 && (!exercise || refs.length > 0) && (
+        {choices.length > 0 && (!exercise || refs.some(x => 'groups' in x)) && (
           <select name="replacement" aria-label={t('strength.replacement')}>
             <option value="">
               {d.templates[id]
                 ? t('strength.cancelFutureUses')
-                : t('strength.keepReferencesMarkedArchived')}
+                : t('strength.removeFromTemplates')}
             </option>
             {choices.map((x) => (
               <option key={x.id} value={x.id}>
@@ -920,10 +917,8 @@ export function Archive({ d, save, id, onArchived }: Props & { id: string; onArc
             ))}
           </select>
         )}
-        <button className="btn">
-          {exercise
-            ? t('strength.confirmDeletion')
-            : t('strength.confirmArchive')}
+        <button className="btn btn-danger">
+          {t('strength.confirmDeletion')}
         </button>
       </form>
     </details>

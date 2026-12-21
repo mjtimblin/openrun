@@ -4,14 +4,15 @@ export type Values = Partial<Record<Nutrient, number>>
 export const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 export type Meal = typeof meals[number]
 export type Result = { name: string; serving: string; nutrients: Values; fdc_id?: number; measures?: { label: string; grams: number }[] | null }
-export type Food = Result & { id: number; favorite: boolean; ingredients: Ingredient[]; portions: number; archived?: boolean | null }
+export type Food = Result & { id: number; favorite: boolean; ingredients: Ingredient[]; portions: number; fixed?: boolean }
 export type Ingredient = { food_id: number; quantity: number; measure?: number | null }
 export type Entry = Ingredient & { id: number; meal: Meal }
 export type Profile = {
   age: number | null; weight: number | null; height: number | null; sex: 'male' | 'female' | null
   activity: 'low' | 'light' | 'moderate' | 'high'; goal: 'lose' | 'maintain' | 'gain'; overrides: Values
 }
-export type Diary = { day: string; foods: Food[]; recent: number[]; entries: Entry[]; profile: Profile }
+export type Snapshot = { id: number; meal: Meal; nutrients: Values }
+export type Diary = { day: string; foods: Food[]; recent: number[]; entries: Entry[]; snapshots: Snapshot[]; profile: Profile }
 
 // Keep the USDA serving intact for storage, but let people enter cups, slices, etc. directly.
 export function servingUnit(label: string) {
@@ -52,6 +53,7 @@ export function suggestions({ age, weight, height, sex, activity, goal, override
     fiber: Math.round(energy * .014), addedSugar: Math.floor(energy / 40), saturatedFat: Math.floor(energy / 90), sodium: 2300 }
 }
 
-export function total(entries: Ingredient[], foods: Map<number, Food>, key: Nutrient) {
-  return entries.reduce((sum, e) => sum + (foods.get(e.food_id)?.nutrients[key] ?? 0) * e.quantity, 0)
+export function total(entries: Ingredient[], foods: Map<number, Food>, key: Nutrient, snapshots: Snapshot[] = []) {
+  const logged = snapshots.reduce((sum, e) => sum + (e.nutrients[key] ?? 0), 0)
+  return entries.reduce((sum, e) => sum + (foods.get(e.food_id)?.nutrients[key] ?? 0) * e.quantity, logged)
 }

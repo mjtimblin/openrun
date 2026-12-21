@@ -71,9 +71,33 @@ def test_calendar():
     assert [o["steps"][0]["target"] for o in d["sessions"].values()] == ["8+"] + ["8-12"] * 6
     apply(d, "move", dict(id="p:r:" + DAY, date="2026-12-19", future=True, rule="shift"), DAY)
     assert sorted(o["date"] for o in d["sessions"].values() if o["plan"] == "p" and o["status"] == "planned") == ["2026-12-19", "2026-12-23"]
-    apply(d, "archive", {"id": "q"}, DAY)
-    apply(d, "restore", {"id": "q"}, DAY)
-    assert d["plans"]["q"]["paused"]
+    apply(d, "delete", {"id": "q"}, DAY)
+    assert 'q' not in d['plans']
+    assert all(o['status'] == 'deleted' for o in d['sessions'].values() if o['plan'] == 'q')
+    with pytest.raises(ValueError):
+        apply(d, 'plan', dict(id='q', name='Recreated', schedules=[]), DAY)
+
+
+def test_delete_is_final_even_for_existing_archives():
+    from app import services
+
+    engine = create_engine('sqlite://')
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as s:
+        data = sample()
+        data.update(migrated=True, revision=1, archived={'x': True})
+        row = services._lock_meta(s, 'strength')
+        row.value = data
+        s.add(row)
+        s.commit()
+        d = workspace(s)
+        assert not d['exercises'] and not d['sessions'] and 'archived' not in d
+        assert not d['templates']['t']['groups']
+        for action in ('restore', 'archive', 'exercise'):
+            with pytest.raises((ValueError, KeyError)):
+                post(s, action, dict(id='x', name='Squat'))
+        post(s, 'delete', dict(id='t'))
+        assert not workspace(s)['templates']
 
 
 def test_migration():
@@ -215,13 +239,13 @@ def test_watch_revision_and_unmatched_sets(monkeypatch):
     assert not watch.observe(d, "different", dict(date=DAY, external_id="garmin:7"), raw).get("matches")
 
 
-def test_replace_archived_exercise():
+def test_replace_deleted_exercise():
     d = sample()
     old = complete(d)
     apply(d, "once", dict(id="next", template="t", date=DAY), DAY)
     apply(d, "exercise", dict(id="y", name="Leg press"), DAY)
-    apply(d, "archive", dict(id="x", replacement="y"), DAY)
-    assert old["steps"][0]["exercise"] == "x"
+    apply(d, "delete", dict(id="x", replacement="y"), DAY)
+    assert not old['steps'] and not old['work'] and not report(d, DAY)['rows']
     assert d["sessions"]["next"]["steps"][0]["weight"] is None
     assert d["sessions"]["next"]["steps"][0]["exercise"] == "y"
 

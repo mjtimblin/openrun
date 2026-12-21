@@ -196,7 +196,6 @@ export function StrengthWatch({
                     {t('strength.unresolvedUseLinkedSet')}
                   </option>
                   {Object.values(d.exercises)
-                    .filter((x) => !d.archived[x.id])
                     .map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.name}

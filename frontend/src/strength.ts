@@ -138,7 +138,6 @@ export type Library = import('./components/StrengthProgress').ProgressData &
     sessions: Record<string, Session>
     plans: Record<string, Plan>
     templates: Record<string, Template>
-    archived: Record<string, boolean>
     starters: Record<string, string>
     covered: string[]
   }
