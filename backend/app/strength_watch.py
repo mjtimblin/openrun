@@ -75,6 +75,10 @@ def preview(members) -> dict:
     )
 
 
+def upload(client, payload):
+    return client.upload_strength_workout(StrengthWorkout.model_validate(payload))
+
+
 def batches(data, today, days=7) -> Iterator[dict]:
     end = (date.fromisoformat(today) + timedelta(days=days)).isoformat()
     eligible = {k: o for k, o in data["sessions"].items() if o["status"] == "planned" and today <= o["date"] <= end and not o.get("excluded")}
@@ -134,7 +138,7 @@ def reconcile(data, today, account, device, persist, days=7, *, revision=None):
             ledger[rev] = row
             persist()
             try:
-                response = device.client().upload_strength_workout(b["payload"])
+                response = upload(device.client(), b["payload"])
                 if not response.get("workoutId"):
                     raise ValueError("No remote ID")
                 row.update(remote=str(response["workoutId"]), state="pending")

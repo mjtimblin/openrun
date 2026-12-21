@@ -20,6 +20,8 @@ Nine workspace tests and TypeScript passed. `test_progression_replay` covers two
 
 ## Compatibility matrix · Forerunner 970 (firmware unknown)
 
+Use **Settings → Devices & HRV → Garmin strength test** (`#settings/strength-test`) with a connected account. Send schedules a uniquely named bodyweight workout for today and checks Connect’s saved steps and calendar. Sync the watch, complete and save the named workout, sync the watch again, then select **Sync and verify**. The test checks the linked activity’s two air squat sets (3 and 5 reps) and does not enable production delivery. Delete from Garmin first, then OpenRun. Only a recording linked by workout ID is eligible for cleanup; an unlinked recording must be checked in Garmin Connect.
+
 |Probe|Library evidence|Connect acceptance|Watch|Returned activity|
 |---|---|---|---|---|
 |Catalogue|Pinned garminconnect.exercises documents upload/readback on 2026-11-25. Use its 1,830 category/variant pairs, not numeric FIT IDs. Exclude 38 category-only rows.|Library evidence only|Unverified|Unverified|

@@ -14,6 +14,7 @@ import { InstallGuide } from '../components/Tour'
 import { inviteHash, resetHash, tabHash } from '../routes'
 import { formatHrvMeasurement } from '../readiness'
 import { GarminStrengthSettings } from '../components/StrengthWatch'
+import GarminStrengthTest from './GarminStrengthTest'
 
 type Athlete = { name: string; sex: string; age: number | null; max_hr: number | null; rest_hr: number | null; lthr: number | null; vdot: number | null; vdot_source: string | null; hr_zones?: { zone: number; low: number; high: number }[] }
 type CoachInfo = { provider: string; model: string; configured: boolean
@@ -226,7 +227,10 @@ export function GarminCard({ onChange, onAuthChange = onChange, demo, showRetent
       </div>
       {msg && <div className="mt-2"><Banner tone={msg.tone}>{msg.text}</Banner></div>}
       {showRetention && <><GarminCoverage key={`${st?.state}:${st?.last_sync}`} connected={!!st?.connected} onSynced={onChange} /><GarminWorkoutRetention /></>}
-      {showRetention && st?.connected && <GarminStrengthSettings />}
+      {showRetention && st?.connected && <>
+        <GarminStrengthSettings />
+        <ButtonLink className="mt-3" size="sm" href={`${tabHash('settings')}/strength-test`}><Icon name="dumbbell" />{t('probe.title')}</ButtonLink>
+      </>}
     </Card>
   )
 }
@@ -1140,7 +1144,8 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
     ['account', 'user', t('settings.account'), me && <AccountCard me={me} onMe={onMe} />, me?.name || me?.username],
   ]
   if (me?.is_admin) sections.push(['admin', 'user', t('settings.administration'), <UsersCard me={me} />])
-  const selected = sections.find(([id]) => id === path)?.[0]
+  const testing = path === 'strength-test' && !me?.is_demo
+  const selected = testing ? 'devices' : sections.find(([id]) => id === path)?.[0]
   return (
     <div className={`settings-layout ${selected ? 'has-selection' : ''}`}>
       <Card as="nav" className="settings-index" aria-label={t('navigation.settings')}>
@@ -1149,8 +1154,9 @@ export default function SettingsPage({ onChange, onGarminAuthChange, onUnits, me
         </a>)}
       </Card>
       <Stack className="settings-detail">
-        <ButtonLink variant="ghost" id="settings-back" href={tabHash('settings')}> <Icon name="chevronLeft" />{t('settings.backIndex')}</ButtonLink>
-        {sections.map(([id, , , panel]) => (visited.has(id) || id === (selected || 'appearance')) && <Stack key={id} as="section" hidden={id !== (selected || 'appearance')}>{panel}</Stack>)}
+        <ButtonLink variant="ghost" id="settings-back" href={testing ? `${tabHash('settings')}/devices` : tabHash('settings')}> <Icon name="chevronLeft" />{testing ? t('settings.devicesHeading') : t('settings.backIndex')}</ButtonLink>
+        {testing && <GarminStrengthTest onChange={onChange} />}
+        {sections.map(([id, , , panel]) => (visited.has(id) || (!testing && id === (selected || 'appearance'))) && <Stack key={id} as="section" hidden={testing || id !== (selected || 'appearance')}>{panel}</Stack>)}
       </Stack>
     </div>
   )
