@@ -5,27 +5,27 @@ description = "Open-source, evidence-based running coach: training plans, Garmin
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = [
-    "anthropic>=2.20.0",
+    "anthropic>=2.25.0",
     "cryptography>=51.0.1",
-    "fastapi>=0.168.0",
+    "fastapi>=0.170.3",
     "fitdecode>=0.11.0",
-    "garminconnect>=0.3.22",
+    "garminconnect>=0.3.23",
     "pillow>=13.0.0",
     "httpx>=0.29.0",
-    "mcp>=2.3.0",
-    "openai>=3.68.0",
-    "opentelemetry-api>=1.46.1",
-    "python-multipart>=0.0.34",
+    "mcp>=2.4.1",
+    "openai>=3.76.1",
+    "opentelemetry-api>=1.46.2",
+    "python-multipart>=0.0.37",
     "pywebpush>=2.5.0",
-    "sqlmodel>=0.0.50",
-    "uvicorn[standard]>=0.56.0",
-    "psycopg[binary]>=3.3.10",
+    "sqlmodel>=0.0.58",
+    "uvicorn[standard]>=0.58.0",
+    "psycopg[binary]>=3.3.11",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
-    "ruff>=0.17.7",
+    "ruff>=0.17.8",
 ]
 
 [tool.uv]
